@@ -1,0 +1,77 @@
+import Foundation
+
+nonisolated struct NowPlaying: Equatable, Sendable {
+    var title: String
+    var artist = ""
+    var album = ""
+    var duration = 0.0
+    var elapsed = 0.0
+    /// When `elapsed` was true.
+    var asOf = Date.now
+    var isPlaying = false
+    var appID: String?
+    var artwork: ArtworkRef?
+
+    func position(at date: Date) -> Double {
+        let moved = isPlaying ? max(0, date.timeIntervalSince(asOf)) : 0
+        let now = max(0, elapsed + moved)
+        return duration > 0 ? min(now, duration) : now
+    }
+
+    /// Same song and state, at the position we already expected. Nothing to redraw.
+    func matches(_ other: NowPlaying, at date: Date) -> Bool {
+        var aligned = other
+        aligned.elapsed = elapsed
+        aligned.asOf = asOf
+        return self == aligned && abs(position(at: date) - other.position(at: date)) < 0.75
+    }
+}
+
+nonisolated enum ArtworkRef: Hashable, Sendable {
+    case file(String)
+    case spotify(URL)
+}
+
+protocol PlaybackSource: AnyObject {
+    var nowPlaying: NowPlaying? { get }
+    /// 0...100, or nil when this source has no volume of its own.
+    var volume: Int? { get }
+    func setVolume(_ value: Int)
+    func playPause()
+    func next()
+    func previous()
+    func seek(to seconds: Double)
+}
+
+nonisolated enum SourceChoice: String, CaseIterable, Sendable {
+    case auto, spotify, files
+    var title: String {
+        switch self {
+        case .auto: "Auto"
+        case .spotify: "Spotify"
+        case .files: "My files"
+        }
+    }
+}
+
+nonisolated enum SourceKind: Sendable { case files, spotify, system }
+
+/// Auto follows whatever is playing. When nothing is, it stays on what was playing last.
+nonisolated func pickSource(choice: SourceChoice, current: SourceKind, filesLoaded: Bool, filesPlaying: Bool,
+                            systemApp: String?, systemPlaying: Bool) -> SourceKind {
+    switch choice {
+    case .spotify: return .spotify
+    case .files: return .files
+    case .auto:
+        if filesPlaying { return .files }
+        let other: SourceKind = systemApp == SpotifyApp.bundleID ? .spotify : .system
+        if systemPlaying { return other }
+        if filesLoaded && (current == .files || systemApp == nil) { return .files }
+        return other
+    }
+}
+
+func clock(_ seconds: Double) -> String {
+    let s = Int(max(0, seconds.isFinite ? min(seconds, 359_999) : 0))
+    return s >= 3600 ? String(format: "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60) : String(format: "%d:%02d", s / 60, s % 60)
+}

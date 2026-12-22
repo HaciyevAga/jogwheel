@@ -1,0 +1,190 @@
+import AVFoundation
+import MediaPlayer
+import Observation
+
+nonisolated enum RepeatMode: String, CaseIterable, Sendable {
+    case off, all, one
+    var title: String { rawValue.capitalized }
+    var following: RepeatMode { Self.allCases[(Self.allCases.firstIndex(of: self)! + 1) % Self.allCases.count] }
+}
+
+/// The play order. `tracks` is what plays; `original` lets shuffle be undone.
+nonisolated struct PlayQueue: Sendable {
+    private let original: [Track]
+    private(set) var tracks: [Track]
+    private(set) var index: Int
+
+    init?(_ list: [Track], startAt start: Int, shuffle: Bool) {
+        guard list.indices.contains(start) else { return nil }
+        original = list
+        tracks = list
+        index = start
+        setShuffle(shuffle)
+    }
+
+    var current: Track { tracks[index] }
+
+    mutating func setShuffle(_ on: Bool) {
+        let now = current
+        if on {
+            var rest = tracks
+            rest.remove(at: index)
+            tracks = [now] + rest.shuffled()
+            index = 0
+        } else {
+            tracks = original
+            index = original.firstIndex(of: now) ?? 0
+        }
+    }
+
+    /// False when the queue is finished. Pressing Next leaves a repeated song; reaching its end does not.
+    mutating func advance(_ mode: RepeatMode, pressed: Bool) -> Bool {
+        if mode == .one && !pressed { return true }
+        if index + 1 < tracks.count { index += 1; return true }
+        guard mode != .off else { return false }
+        index = 0
+        return true
+    }
+
+    mutating func goBack() { index = max(0, index - 1) }
+}
+
+/// Plays the user's own files.
+@Observable final class LocalPlayer: NSObject, PlaybackSource, AVAudioPlayerDelegate {
+    private(set) var nowPlaying: NowPlaying?
+    private(set) var volume: Int? = UserDefaults.standard.object(forKey: "volume") as? Int ?? 70
+    var shuffle = UserDefaults.standard.bool(forKey: "shuffle") {
+        didSet { UserDefaults.standard.set(shuffle, forKey: "shuffle"); queue?.setShuffle(shuffle) }
+    }
+    var repeatMode = RepeatMode(rawValue: UserDefaults.standard.string(forKey: "repeat") ?? "") ?? .off {
+        didSet { UserDefaults.standard.set(repeatMode.rawValue, forKey: "repeat") }
+    }
+    @ObservationIgnored var onChange: () -> Void = {}
+    @ObservationIgnored var onProblem: (String) -> Void = { _ in }
+    @ObservationIgnored private var player: AVAudioPlayer?
+    @ObservationIgnored private var queue: PlayQueue?
+    @ObservationIgnored private var remoteReady = false
+
+    func play(_ tracks: [Track], startAt index: Int, shuffled: Bool? = nil) {
+        if let shuffled, shuffled != shuffle { shuffle = shuffled }
+        queue = PlayQueue(tracks, startAt: index, shuffle: shuffle)
+        load(play: true)
+    }
+
+    /// Loads the current song, moving past files that won't open.
+    private func load(play: Bool) {
+        guard queue != nil else { return }
+        var skipped = 0
+        while let track = queue?.current {
+            if let p = try? AVAudioPlayer(contentsOf: URL(fileURLWithPath: track.path)) {
+                player?.stop()
+                player = p
+                p.delegate = self
+                p.volume = Float(volume ?? 70) / 100
+                if play { p.play() }
+                if skipped > 0 { onProblem(skipped == 1 ? "Skipped a file that won't open" : "Skipped \(skipped) files that won't open") }
+                connectMediaKeys()
+                return publish()
+            }
+            skipped += 1
+            if skipped >= queue!.tracks.count || !queue!.advance(repeatMode == .one ? .off : repeatMode, pressed: true) { break }
+        }
+        stop()
+        onProblem("These files won't open. Is the music folder still there?")
+    }
+
+    func stop() {
+        player?.stop()
+        player = nil
+        queue = nil
+        publish()
+    }
+
+    private func publish() {
+        if let player, let track = queue?.current {
+            nowPlaying = NowPlaying(title: track.title, artist: track.artist, album: track.album, duration: player.duration,
+                                    elapsed: player.currentTime, asOf: .now, isPlaying: player.isPlaying,
+                                    appID: Bundle.main.bundleIdentifier, artwork: .file(track.path))
+        } else { nowPlaying = nil }
+        publishToSystem()
+        onChange()
+    }
+
+    // MARK: Controls
+
+    func playPause() {
+        guard let player else { return }
+        if player.isPlaying { player.pause() } else { player.play() }
+        publish()
+    }
+
+    func pause() { if player?.isPlaying == true { playPause() } }
+
+    func next() {
+        let playing = player?.isPlaying ?? false
+        guard queue?.advance(repeatMode, pressed: true) == true else { return }
+        load(play: playing)
+    }
+
+    func previous() {
+        if let player, player.currentTime > 3 || queue?.index == 0 { return seek(to: 0) }
+        let playing = player?.isPlaying ?? false
+        queue?.goBack()
+        load(play: playing)
+    }
+
+    func seek(to seconds: Double) {
+        guard let player else { return }
+        // Landing exactly on the end wraps AVAudioPlayer to the start.
+        player.currentTime = max(0, min(seconds, player.duration - 0.5))
+        publish()
+    }
+
+    func setVolume(_ value: Int) {
+        volume = max(0, min(100, value))
+        player?.volume = Float(volume!) / 100
+        UserDefaults.standard.set(volume, forKey: "volume")
+    }
+
+    private func finished() {
+        if queue?.advance(repeatMode, pressed: false) == true { load(play: true) } else { publish() }
+    }
+    nonisolated func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
+        Task { @MainActor in self.finished() }
+    }
+
+    // MARK: Media keys and Control Center
+
+    private func connectMediaKeys() {
+        guard !remoteReady else { return }
+        remoteReady = true
+        let center = MPRemoteCommandCenter.shared()
+        func on(_ command: MPRemoteCommand, _ action: @escaping @MainActor @Sendable (LocalPlayer) -> Void) {
+            command.addTarget { @Sendable [weak self] _ in
+                Task { @MainActor in if let self { action(self) } }
+                return .success
+            }
+        }
+        on(center.playCommand) { if $0.player?.isPlaying == false { $0.playPause() } }
+        on(center.pauseCommand) { $0.pause() }
+        on(center.togglePlayPauseCommand) { $0.playPause() }
+        on(center.nextTrackCommand) { $0.next() }
+        on(center.previousTrackCommand) { $0.previous() }
+        center.changePlaybackPositionCommand.addTarget { @Sendable [weak self] event in
+            guard let time = (event as? MPChangePlaybackPositionCommandEvent)?.positionTime else { return .commandFailed }
+            Task { @MainActor in self?.seek(to: time) }
+            return .success
+        }
+    }
+
+    private func publishToSystem() {
+        let center = MPNowPlayingInfoCenter.default()
+        guard let now = nowPlaying else { center.nowPlayingInfo = nil; center.playbackState = .stopped; return }
+        center.nowPlayingInfo = [
+            MPMediaItemPropertyTitle: now.title, MPMediaItemPropertyArtist: now.artist, MPMediaItemPropertyAlbumTitle: now.album,
+            MPMediaItemPropertyPlaybackDuration: now.duration, MPNowPlayingInfoPropertyElapsedPlaybackTime: now.elapsed,
+            MPNowPlayingInfoPropertyPlaybackRate: now.isPlaying ? 1.0 : 0.0,
+        ]
+        center.playbackState = now.isPlaying ? .playing : .paused
+    }
+}

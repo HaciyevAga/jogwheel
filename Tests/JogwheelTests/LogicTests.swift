@@ -1,0 +1,193 @@
+import AppKit
+import Testing
+@testable import Jogwheel
+
+@Suite struct WheelTests {
+    @Test func crossingTheTopDoesNotJump() {
+        var wheel = WheelTracker(at: .pi - 0.05)
+        #expect(wheel.move(to: -.pi + 0.05) == 0)
+        #expect(wheel.travelled < 0.11)
+    }
+    @Test func fullTurnIs24StepsEitherWay() {
+        for sign in [1.0, -1.0] {
+            var wheel = WheelTracker(at: 0), steps = 0
+            for i in 1...360 { steps += wheel.move(to: (sign * Double(i) * .pi / 180).remainder(dividingBy: 2 * .pi)) }
+            #expect(abs(steps - Int(sign) * 24) <= 1)
+        }
+    }
+    @Test func buttonsAreWhereTheyLook() {
+        #expect(WheelGeometry.button(x: 0, y: 0, radius: 95) == .select)
+        #expect(WheelGeometry.button(x: 0, y: -61, radius: 95) == .menu)
+        #expect(WheelGeometry.button(x: 0, y: 61, radius: 95) == .playPause)
+        #expect(WheelGeometry.button(x: 61, y: 0, radius: 95) == .next)
+        #expect(WheelGeometry.button(x: -61, y: 0, radius: 95) == .previous)
+        #expect(WheelGeometry.button(x: 90, y: 90, radius: 95) == nil)
+        #expect(WheelGeometry.angle(x: 1, y: 0) > 0)  // right of top is clockwise
+    }
+}
+
+/// Sends real mouse events through a real window.
+@Suite struct WheelInputTests {
+    @Test func draggingTurnsAndClickingPresses() {
+        let window = NSWindow(contentRect: NSRect(x: 100, y: 100, width: 190, height: 190), styleMask: .borderless, backing: .buffered, defer: false)
+        window.isMovableByWindowBackground = true
+        let wheel = WheelInput.InputView(frame: NSRect(x: 0, y: 0, width: 190, height: 190))
+        window.contentView = wheel
+        var steps = 0, presses: [WheelButton] = []
+        wheel.onTurn = { steps += $0 }
+        wheel.onPress = { presses.append($0) }
+        // Degrees clockwise from the top; window coordinates point up.
+        func send(_ type: NSEvent.EventType, _ degrees: Double, _ distance: Double = 75) {
+            let a = degrees * .pi / 180
+            let event = NSEvent.mouseEvent(with: type, location: NSPoint(x: 95 + sin(a) * distance, y: 95 + cos(a) * distance), modifierFlags: [], timestamp: 0,
+                                           windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
+            switch type { case .leftMouseDown: wheel.mouseDown(with: event); case .leftMouseUp: wheel.mouseUp(with: event); default: wheel.mouseDragged(with: event) }
+        }
+        let origin = window.frame.origin
+        send(.leftMouseDown, 0)
+        for d in stride(from: 5.0, through: 92, by: 3) { send(.leftMouseDragged, d) }
+        send(.leftMouseUp, 92)
+        #expect(steps == 6 && presses.isEmpty)
+        for (degrees, distance) in [(0.0, 61.0), (90, 61), (180, 61), (270, 61), (0, 5)] { send(.leftMouseDown, degrees, distance); send(.leftMouseUp, degrees, distance) }
+        #expect(presses == [.menu, .next, .playPause, .previous, .select])
+        #expect(window.frame.origin == origin && wheel.hitTest(NSPoint(x: 3, y: 3)) == nil)
+    }
+}
+
+@Suite struct MenuTests {
+    @Test func backReturnsToTheSameRow() {
+        var path = MenuPath()
+        path.move(by: 3, of: 5)
+        path.open(.settings)
+        #expect(path.selected == 0)
+        path.back()
+        #expect(path.screen == .main && path.selected == 3)
+        path.back()
+        #expect(path.screen == .main)
+    }
+    @Test func selectionStaysInside() {
+        var path = MenuPath()
+        path.move(by: 99, of: 5); #expect(path.selected == 4)
+        path.move(by: -99, of: 5); #expect(path.selected == 0)
+        path.move(by: 1, of: 0); #expect(path.selected == 0)
+    }
+    @Test func selectedRowIsAlwaysVisible() {
+        for count in 0...20 { for row in 0..<max(1, count) {
+            let first = MenuPath.firstVisible(selected: row, count: count, fits: 6)
+            #expect(first >= 0 && row >= first && row < first + 6)
+        } }
+    }
+}
+
+@Suite struct SystemTests {
+    let now = Date(timeIntervalSince1970: 1_000_000)
+    func report(_ json: String) -> NowPlaying? { SystemReport.decode(Data(json.utf8))?.nowPlaying(at: now) }
+
+    @Test func positionCountsFromTheTimestamp() {
+        let song = report(#"{"app":"a","playing":true,"title":"T","duration":200,"elapsed":10,"age":30}"#)!
+        #expect(abs(song.position(at: now) - 40) < 0.001)
+        #expect(song.position(at: now.addingTimeInterval(9999)) == 200)
+        let paused = report(#"{"app":"a","playing":false,"title":"T","duration":200,"elapsed":10,"age":30}"#)!
+        #expect(paused.position(at: now) == 10)
+    }
+    @Test func onlyRealChangesCauseRedraws() {
+        let song = NowPlaying(title: "T", duration: 200, elapsed: 10, asOf: now, isPlaying: true)
+        var later = NowPlaying(title: "T", duration: 200, elapsed: 15.2, asOf: now.addingTimeInterval(5), isPlaying: true)
+        #expect(song.matches(later, at: now.addingTimeInterval(5)))
+        later.elapsed = 60  // the user skipped ahead
+        #expect(!song.matches(later, at: now.addingTimeInterval(5)))
+        later = song; later.isPlaying = false
+        #expect(!song.matches(later, at: now))
+    }
+    @Test func badReportsAreHarmless() {
+        #expect(report("nonsense") == nil)
+        #expect(report("{}") == nil)
+        #expect(report(#"{"app":"a","playing":true,"title":""}"#) == nil)
+        #expect(report(#"{"app":"a","title":5}"#) == nil)
+        let odd = report(#"{"app":"a","title":"x\ny","duration":-5,"elapsed":1e300}"#)!
+        #expect(odd.title == "x y" && odd.duration == 0 && odd.elapsed <= 359_999)
+        #expect(report("{\"app\":\"a\",\"title\":\"\(String(repeating: "z", count: 5000))\"}")!.title.count == 300)
+    }
+    @Test func linesSplitAndOversizedInputIsRefused() {
+        var buffer = LineBuffer()
+        #expect(buffer.append(Data("{\"a\"".utf8)) == [])
+        #expect(buffer.append(Data(":1}\n{}\n{".utf8)) == [Data("{\"a\":1}".utf8), Data("{}".utf8)])
+        #expect(buffer.append(Data(count: LineBuffer.limit + 1)) == nil)
+    }
+    @Test func shortInterruptionsAreIgnored() {
+        let song = NowPlaying(title: "Song", isPlaying: true, appID: "browser"), other = NowPlaying(title: "Other", appID: "spotify")
+        #expect(shouldHold(shown: song, incoming: other, shownFor: 0.5))
+        #expect(shouldHold(shown: song, incoming: nil, shownFor: 0.5))
+        #expect(!shouldHold(shown: song, incoming: other, shownFor: 2))
+        #expect(!shouldHold(shown: song, incoming: NowPlaying(title: "Song", appID: "browser"), shownFor: 0.5))
+    }
+}
+
+@Suite struct SourceTests {
+    func pick(_ choice: SourceChoice = .auto, from current: SourceKind = .system, loaded: Bool = false, files: Bool = false, app: String? = nil, playing: Bool = false) -> SourceKind {
+        pickSource(choice: choice, current: current, filesLoaded: loaded, filesPlaying: files, systemApp: app, systemPlaying: playing)
+    }
+    @Test func autoFollowsWhatPlays() {
+        #expect(pick(app: "com.google.Chrome", playing: true) == .system)
+        #expect(pick(app: SpotifyApp.bundleID, playing: true) == .spotify)
+        #expect(pick(loaded: true, files: true, app: SpotifyApp.bundleID, playing: true) == .files)
+        #expect(pick(from: .files, loaded: true, app: "com.google.Chrome", playing: true) == .system)
+    }
+    @Test func pausingDoesNotSwitch() {
+        #expect(pick(from: .files, loaded: true, app: SpotifyApp.bundleID) == .files)
+        #expect(pick(from: .spotify, loaded: true, app: SpotifyApp.bundleID) == .spotify)
+    }
+    @Test func aChosenSourceStays() {
+        #expect(pick(.files, app: "x", playing: true) == .files)
+        #expect(pick(.spotify, loaded: true, files: true) == .spotify)
+    }
+}
+
+@Suite struct QueueTests {
+    let songs = (0..<5).map { Track(path: "\($0)", modified: 0, title: "\($0)", artist: "", album: "", number: $0, duration: 1) }
+
+    @Test func endingAndRepeating() {
+        var queue = PlayQueue(songs, startAt: 4, shuffle: false)!
+        #expect(!queue.advance(.off, pressed: false) && queue.index == 4)
+        let stayed = queue.advance(.one, pressed: false)
+        #expect(stayed && queue.index == 4)
+        let wrapped = queue.advance(.all, pressed: false)
+        #expect(wrapped && queue.index == 0)
+        queue.goBack()
+        #expect(queue.index == 0)
+    }
+    @Test func shuffleKeepsTheCurrentSongAndCanBeUndone() {
+        var queue = PlayQueue(songs, startAt: 2, shuffle: true)!
+        #expect(queue.current == songs[2] && Set(queue.tracks) == Set(songs))
+        queue.setShuffle(false)
+        #expect(queue.tracks == songs && queue.index == 2)
+        #expect(PlayQueue([], startAt: 0, shuffle: false) == nil)
+    }
+}
+
+@Suite struct SpotifySecurityTests {
+    @Test func pkceMatchesRFC7636() {
+        #expect(PKCE(verifier: "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk").challenge == "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM")
+        #expect(PKCE().verifier.count == 43 && PKCE().verifier != PKCE().verifier)
+    }
+    @Test func onlySpotifyIsReachable() {
+        for good in ["https://api.spotify.com/v1/me", "https://i.scdn.co/image/x"] { #expect(SpotifyHTTP.isAllowed(URL(string: good)!)) }
+        for bad in ["http://api.spotify.com/", "https://api.spotify.com.evil.com/", "https://evilscdn.co/", "https://u@api.spotify.com/", "https://api.spotify.com:8443/", "file:///etc/passwd"] {
+            #expect(!SpotifyHTTP.isAllowed(URL(string: bad)!), "\(bad)")
+        }
+    }
+    @Test func onlyPlainIDsReachAppleScript() {
+        #expect(SpotifyApp.isSafe(uri: "spotify:track:4uLU6hMCjMI75M1A2tKUQC"))
+        for bad in ["spotify:track:4uLU6hMCjMI75M1A2tKUQC\" & quit & \"", "spotify:track:", "spotify:track:4uLU6hMCjMI75M1A2tKUQC\n", "https://open.spotify.com"] { #expect(!SpotifyApp.isSafe(uri: bad)) }
+    }
+    @Test func loginReplyMustMatch() throws {
+        #expect(try SpotifyLibrary.code(from: URL(string: "x://callback?code=abc&state=s")!, expecting: "s") == "abc")
+        #expect(throws: (any Error).self) { try SpotifyLibrary.code(from: URL(string: "x://callback?code=abc&state=other")!, expecting: "s") }
+        #expect(throws: (any Error).self) { try SpotifyLibrary.code(from: URL(string: "x://callback?error=access_denied&state=s")!, expecting: "s") }
+    }
+    @Test func readsBothSongShapes() throws {
+        let json = #"{"items":[{"item":{"name":"A","uri":"u","artists":[{"name":"X"}]}},{"track":{"name":"B","uri":"v"}},null,{"track":true}],"next":null}"#
+        let page = try JSONDecoder().decode(SpotifyLibrary.Page<SpotifyLibrary.SongItem>.self, from: Data(json.utf8))
+        #expect(page.items?.map { $0?.details?.name } == ["A", "B", nil, nil])
+    }
+}

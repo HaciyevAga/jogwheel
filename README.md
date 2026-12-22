@@ -1,0 +1,62 @@
+# Jogwheel
+
+A small music player that floats on your Mac. You run it with a wheel you turn.
+
+- **Remote:** shows and controls what is playing in Spotify, or in other apps such as YouTube Music in a browser.
+- **Player:** plays your own MP3, AAC, ALAC, FLAC, WAV and AIFF files.
+- **Spotify playlists (optional):** browse your playlists and liked songs with the wheel.
+
+Needs macOS 15 or later. No account, no tracking.
+
+## Install
+
+1. Download `Jogwheel.zip` from Releases, open it, and move Jogwheel to Applications.
+2. Open it. macOS will block it, because the app isn't signed with a paid Apple developer account.
+3. Go to System Settings > Privacy & Security, scroll to Security, and click **Open Anyway**. You do this once per version.
+
+To check that a download was built from this code: `gh attestation verify Jogwheel.zip --repo HaciyevAga/jogwheel`
+
+## Use
+
+| To | Wheel | Keyboard |
+|---|---|---|
+| Move, or change volume | Drag around the ring, or scroll with two fingers | Up / Down |
+| Choose | Centre button | Return or Right |
+| Go back | Menu | Esc or Left |
+| Play or pause | Bottom of the ring | Space |
+| Previous / next song | Left / right of the ring | Command-Left / Command-Right |
+
+On Now Playing, press the centre button to switch the wheel between volume and position. Browsers have no separate volume here, so for them the wheel always moves through the song. Drag the body to move the player. Show, hide and quit are in the menu bar.
+
+**Source** is normally Auto, which follows whichever app is playing. If two apps play at once, macOS decides which one you see.
+
+### Spotify playlists
+
+The remote works without this. To browse playlists you need Spotify Premium and your own free Client ID, because Spotify limits each ID to five people. Choose Spotify > Connect playlists and follow the steps. Spotify ends the login after about six months, and only lists songs from playlists you made; others can still be played whole.
+
+## Privacy and security
+
+- Runs in Apple's App Sandbox.
+- Connects only to Spotify: for cover art while Spotify is playing, and for playlists if you connect them.
+- Can read only the music folders you choose, and can't change them.
+- Asks for permission to control the Spotify app, and no other app. If you decline, Spotify still works through the general route, without cover art or volume.
+- Your Spotify login is read-only and stored in your Mac's keychain. Disconnect Spotify in Settings deletes it.
+- Has no third-party code.
+
+macOS may ask for these permissions again after an update, and you may need to add your music folder again.
+
+## Known limits
+
+- Reading other apps relies on a private part of macOS. An update may break it; Spotify and your own files would keep working.
+- Cover art for browsers isn't available, and covers embedded in FLAC files aren't read. A `cover.jpg` in the folder is.
+
+## Build
+
+Needs Xcode 26 or later.
+
+```
+swift test
+scripts/bundle.sh && open build/Jogwheel.app
+```
+
+MIT license. Not affiliated with Apple, Spotify or Google.
