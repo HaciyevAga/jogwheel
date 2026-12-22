@@ -6,7 +6,7 @@ import Testing
 @testable import Jogwheel
 
 /// Off by default. Set AUDIO_DIR to a folder of tagged songs, SNAPSHOT_DIR to save pictures of the screens,
-/// MUSIC_CHECK=1 to read and quietly play your first Music playlist.
+/// MUSIC_CHECK=1 to read and quietly play your first Music playlist, WINDOW_CHECK=1 to briefly open the player over your windows.
 nonisolated private func folder(_ name: String) -> URL? { ProcessInfo.processInfo.environment[name].map { URL(fileURLWithPath: $0) } }
 
 @Suite(.serialized) struct ManualChecks {
@@ -69,6 +69,18 @@ nonisolated private func folder(_ name: String) -> URL? { ProcessInfo.processInf
         try await Task.sleep(for: .seconds(1))
         #expect(music.nowPlaying?.isPlaying != true && music.volume == volume)
         music.setActive(false)
+    }
+
+    /// Needs another app in front, such as the terminal this runs in.
+    @Test(.enabled(if: folder("WINDOW_CHECK") != nil)) func opensAboveOtherAppsWithoutKeepOnTop() async throws {
+        let panel = DevicePanel(model: PlayerModel())
+        panel.level = .normal
+        panel.show()
+        defer { panel.orderOut(nil) }
+        try await Task.sleep(for: .milliseconds(300))
+        let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
+        let normal = windows.filter { $0[kCGWindowLayer as String] as? Int == 0 }.compactMap { $0[kCGWindowNumber as String] as? Int }
+        #expect(normal.count > 1 && normal.first == panel.windowNumber)
     }
 
     /// A silent song with a cover next to it, both made here, so no one else's files are needed.
