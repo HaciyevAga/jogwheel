@@ -16,7 +16,7 @@ nonisolated private func folder(_ name: String) -> URL? { ProcessInfo.processInf
         for t in tracks.sorted(by: { $0.path < $1.path }) {
             let player = LocalPlayer()
             player.setVolume(0)
-            player.play([t], startAt: 0, shuffled: false)
+            player.play([t], startAt: 0, shuffled: .off)
             print("AUDIO", (t.path as NSString).lastPathComponent, "|", t.title, "|", t.artist, "|", t.album, "|", t.number, "|", clock(t.duration), "| art", await AudioTags.artwork(path: t.path)?.count ?? 0, "| plays", player.nowPlaying?.isPlaying ?? false)
             player.stop()
         }
@@ -209,7 +209,7 @@ nonisolated private func folder(_ name: String) -> URL? { ProcessInfo.processInf
         model.system.accept(SystemReport(app: "browser", playing: false, title: "Fog Signal", artist: "The Pilots", album: "North", duration: 213, elapsed: 80, age: 0))
         model.choice = .files
         model.files.setVolume(60)
-        model.files.shuffle = false
+        model.files.shuffle = .off
         model.files.repeatMode = .all
         model.files.play([song, song], startAt: 0)
         model.files.seek(to: 80)
@@ -221,6 +221,8 @@ nonisolated private func folder(_ name: String) -> URL? { ProcessInfo.processInf
         try await shot("playing-moving-through-song")
         model.press(.select); model.turn(1)
         try await shot("playing-shuffle")
+        model.turn(1)
+        try await shot("playing-shuffle-albums")
         model.press(.menu); model.press(.menu)
         model.isLocked = true
         try await shot("main-with-cover-on-hold")

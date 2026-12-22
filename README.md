@@ -29,7 +29,7 @@ Needs macOS 15 or later. No account, no tracking.
 
 Spin the wheel faster to speed through long lists; in your own music, a large letter shows where you are. Your albums show their covers, four to a screen. Turn the clicking sound off with **Clicker** in Settings. **Color** in Settings changes the body to silver, black or gray.
 
-On Now Playing, the wheel changes the volume. Press the centre button to move through the song instead, and again to shuffle your own files. Browsers have no separate volume here, so for them the wheel always moves through the song.
+On Now Playing, the wheel changes the volume. Press the centre button to move through the song instead, and again to shuffle your own files: **Songs** mixes the list you picked, **Albums** plays the current album in order, then a random other album from your library, and so on. Shuffle is in Settings too. Browsers have no separate volume here, so for them the wheel always moves through the song.
 
 Click the **Hold** switch on the top edge to switch the wheel and buttons off, so nothing happens by accident. Drag the body to move the player. Show, hide and quit are in the menu bar.
 

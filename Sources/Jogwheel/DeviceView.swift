@@ -481,7 +481,7 @@ struct NowPlayingView: View {
     /// Shuffle and repeat, when they are on.
     private var modes: some View {
         HStack(spacing: 4) {
-            if model.files.shuffle { Image(systemName: "shuffle").accessibilityLabel("Shuffle is on") }
+            if model.files.shuffle != .off { Image(systemName: "shuffle").accessibilityLabel("Shuffle: \(model.files.shuffle.title)") }
             if model.files.repeatMode != .off {
                 Image(systemName: model.files.repeatMode == .one ? "repeat.1" : "repeat").accessibilityLabel("Repeat: \(model.files.repeatMode.title)")
             }
@@ -539,9 +539,9 @@ struct NowPlayingView: View {
         HStack(spacing: 6) {
             Image(systemName: "shuffle").font(.system(size: 11, weight: .bold)).accessibilityHidden(true)
             HStack(spacing: 0) {
-                ForEach([false, true], id: \.self) { on in
-                    let picked = model.files.shuffle == on
-                    model.label(on ? "Songs" : "Off", 11)
+                ForEach(ShuffleMode.allCases, id: \.self) { mode in
+                    let picked = model.files.shuffle == mode
+                    model.label(mode.title, 11)
                         .foregroundStyle(picked ? .white : .black)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .background { if picked { vertical(ScreenColor.highlight) } else { glass(ScreenColor.bar) } }
@@ -550,8 +550,8 @@ struct NowPlayingView: View {
             .frame(height: 17)
             .border(ScreenColor.barLine, width: 0.5)
         }
-        .padding(.horizontal, 22)
+        .padding(.horizontal, 10)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Shuffle").accessibilityValue(model.files.shuffle ? "Songs" : "Off")
+        .accessibilityLabel("Shuffle").accessibilityValue(model.files.shuffle.title)
     }
 }

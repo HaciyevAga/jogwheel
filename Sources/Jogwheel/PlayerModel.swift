@@ -66,6 +66,7 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
         self.music = music
         self.account = account
         files.onChange = { [weak self] in self?.update() }
+        files.albums = { [library] in library.albums }
         spotify.onChange = { [weak self] in self?.update() }
         music.onChange = { [weak self] in self?.update() }
         system.onChange = { [weak self] in self?.update() }
@@ -149,7 +150,7 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
         }
     }
 
-    private func playFiles(_ tracks: [Track], at index: Int? = nil, shuffled: Bool? = nil) {
+    private func playFiles(_ tracks: [Track], at index: Int? = nil, shuffled: ShuffleMode? = nil) {
         makeWay(for: .files)
         files.play(tracks, startAt: index, shuffled: shuffled)
         open(.nowPlaying)
@@ -264,8 +265,10 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
             if path.selected == before { return }
         } else if bar == .shuffle {
             show(.shuffle)
-            if files.shuffle == (steps > 0) { return }
-            files.shuffle = steps > 0
+            // One choice at a time, or a flick would always skip the middle one.
+            let all = ShuffleMode.allCases, wanted = all.firstIndex(of: files.shuffle)! + steps.signum()
+            guard all.indices.contains(wanted) else { return }
+            files.shuffle = all[wanted]
         } else if let volume, bar != .position {
             show(.volume)
             let wanted = max(0, min(100, volume + steps * 3))
@@ -372,7 +375,7 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
             return BodyColor.allCases.map { c in Row(title: c.title, detail: c == color ? "✓" : "") { [self] in color = c } }
         case .settings:
             var rows = [link("About", .about), link("Color", .color, detail: color.title), row(.appleMusic), row(.spotify),
-                        Row(title: "Shuffle", detail: files.shuffle ? "Songs" : "Off") { [self] in files.shuffle.toggle() },
+                        Row(title: "Shuffle", detail: files.shuffle.title) { [self] in files.shuffle = files.shuffle.following },
                         Row(title: "Repeat", detail: files.repeatMode.title) { [self] in files.repeatMode = files.repeatMode.following },
                         link("Main Menu", .mainMenu),
                         Row(title: "Clicker", detail: clicks ? "On" : "Off") { [self] in clicks.toggle() },
@@ -452,7 +455,7 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
         case .source: { [self] in open(.source) }
         case .settings: { [self] in open(.settings) }
         // With nothing to shuffle, Music says how to add songs.
-        case .shuffleSongs: { [self] in if library.songs.isEmpty { open(.music) } else { playFiles(library.songs, shuffled: true) } }
+        case .shuffleSongs: { [self] in if library.songs.isEmpty { open(.music) } else { playFiles(library.songs, shuffled: .songs) } }
         case .nowPlaying: { [self] in open(.nowPlaying) }
         }
         return Row(title: item.title, opens: item != .shuffleSongs, action: action)

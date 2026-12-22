@@ -8,34 +8,49 @@ nonisolated enum RepeatMode: String, CaseIterable, Sendable {
     var following: RepeatMode { Self.allCases[(Self.allCases.firstIndex(of: self)! + 1) % Self.allCases.count] }
 }
 
+nonisolated enum ShuffleMode: String, CaseIterable, Sendable {
+    case off, songs, albums
+    var title: String { rawValue.capitalized }
+    var following: ShuffleMode { Self.allCases[(Self.allCases.firstIndex(of: self)! + 1) % Self.allCases.count] }
+
+    /// Earlier versions saved only on or off.
+    init(saved: Any?) { self = (saved as? String).flatMap(Self.init) ?? (saved as? Bool == true ? .songs : .off) }
+}
+
 /// The play order. `tracks` is what plays; `original` lets shuffle be undone.
 nonisolated struct PlayQueue: Sendable {
-    private let original: [Track]
+    private var original: [Track]
     private(set) var tracks: [Track]
     private(set) var index: Int
 
     /// Without a start, the whole list plays: from its first song, or from a random one when shuffled.
-    init?(_ list: [Track], startAt start: Int? = nil, shuffle: Bool) {
-        guard let start = start ?? (shuffle ? list.indices.randomElement() : 0), list.indices.contains(start) else { return nil }
+    init?(_ list: [Track], startAt start: Int? = nil, shuffle: ShuffleMode, albums: [Album] = []) {
+        guard let start = start ?? (shuffle == .songs ? list.indices.randomElement() : 0), list.indices.contains(start) else { return nil }
         original = list
         tracks = list
         index = start
-        setShuffle(shuffle)
+        setShuffle(shuffle, albums: albums)
     }
 
     var current: Track { tracks[index] }
 
-    mutating func setShuffle(_ on: Bool) {
+    /// The current song stays. `albums` is the whole library, which Albums plays on into.
+    mutating func setShuffle(_ mode: ShuffleMode, albums: [Album] = []) {
         let now = current
-        if on {
-            var rest = tracks
-            rest.remove(at: index)
+        // Albums may have left the picked list behind. Then the album that plays now takes its place.
+        if !original.contains(now) { original = albums.first { $0.songs.contains(now) }?.songs ?? [now] }
+        switch mode {
+        case .off: tracks = original
+        case .songs:
+            var rest = original
+            rest.remove(at: rest.firstIndex(of: now)!)
             tracks = [now] + rest.shuffled()
-            index = 0
-        } else {
-            tracks = original
-            index = original.firstIndex(of: now) ?? 0
+        case .albums:
+            // Only what the list has of this album: it may be one artist's part.
+            tracks = Album(name: now.album, songs: original.filter { $0.album == now.album }).songs
+                + albums.filter { $0.name != now.album }.shuffled().flatMap(\.songs)
         }
+        index = tracks.firstIndex(of: now)!
     }
 
     /// False when the queue is finished. Pressing Next leaves a repeated song; reaching its end does not.
@@ -54,21 +69,23 @@ nonisolated struct PlayQueue: Sendable {
 @Observable final class LocalPlayer: NSObject, PlaybackSource, AVAudioPlayerDelegate {
     private(set) var nowPlaying: NowPlaying?
     private(set) var volume: Int? = UserDefaults.standard.object(forKey: "volume") as? Int ?? 70
-    var shuffle = UserDefaults.standard.bool(forKey: "shuffle") {
-        didSet { UserDefaults.standard.set(shuffle, forKey: "shuffle"); if queue != nil { queue!.setShuffle(shuffle); publish() } }
+    var shuffle = ShuffleMode(saved: UserDefaults.standard.object(forKey: "shuffle")) {
+        didSet { UserDefaults.standard.set(shuffle.rawValue, forKey: "shuffle"); if queue != nil { queue!.setShuffle(shuffle, albums: albums()); publish() } }
     }
     var repeatMode = RepeatMode(rawValue: UserDefaults.standard.string(forKey: "repeat") ?? "") ?? .off {
         didSet { UserDefaults.standard.set(repeatMode.rawValue, forKey: "repeat") }
     }
+    /// The whole library, for shuffling albums.
+    @ObservationIgnored var albums: () -> [Album] = { [] }
     @ObservationIgnored var onChange: () -> Void = {}
     @ObservationIgnored var onProblem: (String) -> Void = { _ in }
     @ObservationIgnored private var player: AVAudioPlayer?
     @ObservationIgnored private var queue: PlayQueue?
     @ObservationIgnored private var remoteReady = false
 
-    func play(_ tracks: [Track], startAt index: Int? = nil, shuffled: Bool? = nil) {
+    func play(_ tracks: [Track], startAt index: Int? = nil, shuffled: ShuffleMode? = nil) {
         if let shuffled, shuffled != shuffle { shuffle = shuffled }
-        queue = PlayQueue(tracks, startAt: index, shuffle: shuffle)
+        queue = PlayQueue(tracks, startAt: index, shuffle: shuffle, albums: albums())
         load(play: true)
     }
 

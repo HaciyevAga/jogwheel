@@ -361,14 +361,19 @@ import Testing
         let model = PlayerModel(), before = (model.choice, model.files.shuffle, model.files.volume!)
         defer { model.choice = before.0; model.files.shuffle = before.1; model.files.setVolume(before.2) }
         model.choice = .files
-        model.files.shuffle = false
+        model.files.shuffle = .off
         model.files.setVolume(50)
         model.open(.nowPlaying)
         model.turn(1); #expect(model.bar == .volume && model.volume == 53)
         model.press(.select); #expect(model.bar == .position)
         model.press(.select); #expect(model.bar == .shuffle)
-        model.turn(1); #expect(model.files.shuffle)
-        model.turn(-1); #expect(!model.files.shuffle && model.volume == 53)
+        var clicks = 0
+        model.playClick = { clicks += 1 }
+        model.turn(1); #expect(model.files.shuffle == .songs)
+        model.turn(1); #expect(model.files.shuffle == .albums && clicks == 2)
+        model.turn(1); #expect(model.files.shuffle == .albums && clicks == 2)  // already at the end
+        model.turn(-9); #expect(model.files.shuffle == .songs)  // a flick doesn't skip the middle one
+        model.turn(-1); #expect(model.files.shuffle == .off && model.volume == 53)
         model.press(.menu); #expect(model.bar == .progress && model.path.screen == .nowPlaying)
         model.press(.menu); #expect(model.path.screen == .main)
     }
@@ -522,7 +527,7 @@ import Testing
     let songs = (0..<5).map { Track(path: "\($0)", modified: 0, title: "\($0)", artist: "", album: "", number: $0, duration: 1) }
 
     @Test func endingAndRepeating() {
-        var queue = PlayQueue(songs, startAt: 4, shuffle: false)!
+        var queue = PlayQueue(songs, startAt: 4, shuffle: .off)!
         #expect(!queue.advance(.off, pressed: false) && queue.index == 4)
         let stayed = queue.advance(.one, pressed: false)
         #expect(stayed && queue.index == 4)
@@ -532,17 +537,109 @@ import Testing
         #expect(queue.index == 0)
     }
     @Test func shuffleKeepsTheCurrentSongAndCanBeUndone() {
-        var queue = PlayQueue(songs, startAt: 2, shuffle: true)!
+        var queue = PlayQueue(songs, startAt: 2, shuffle: .songs)!
         #expect(queue.current == songs[2] && Set(queue.tracks) == Set(songs))
-        queue.setShuffle(false)
+        queue.setShuffle(.off)
         #expect(queue.tracks == songs && queue.index == 2)
-        #expect(PlayQueue([], startAt: 0, shuffle: false) == nil)
+        #expect(PlayQueue([], startAt: 0, shuffle: .off) == nil)
     }
     @Test func aWholeListStartsAtItsFirstSongUnlessShuffled() {
-        func starts(shuffle: Bool) -> Set<Track> { Set((0..<200).map { _ in PlayQueue(songs, shuffle: shuffle)!.current }) }
-        #expect(starts(shuffle: false) == [songs[0]])
-        #expect(starts(shuffle: true) == Set(songs))
-        #expect(PlayQueue([], shuffle: true) == nil)
+        func starts(shuffle: ShuffleMode) -> Set<Track> { Set((0..<200).map { _ in PlayQueue(songs, shuffle: shuffle)!.current }) }
+        #expect(starts(shuffle: .off) == [songs[0]] && starts(shuffle: .albums) == [songs[0]])
+        #expect(starts(shuffle: .songs) == Set(songs))
+        #expect(PlayQueue([], shuffle: .songs) == nil)
+    }
+}
+
+/// Shuffle set to Albums: the current album in order, then the other albums at random, each in order.
+@Suite struct AlbumShuffleTests {
+    let library: [Track], albums: [Album]
+    init() {
+        func song(_ album: String, _ n: Int) -> Track { Track(path: "\(album)\(n)", modified: 0, title: "\(9 - n)\(album)", artist: n == 3 ? "Guest" : "Band", album: album, number: n, duration: 1) }
+        library = ["A", "B", "C", "D", "E"].flatMap { album in (1...3).map { song(album, $0) } }.sorted { $0.title < $1.title }  // like the list of all songs
+        albums = Album.all(in: library)
+    }
+    func paths(_ queue: PlayQueue) -> [String] { queue.tracks.map(\.path) }
+    /// The names of the albums in the order they play, if each plays whole and in order.
+    func order(_ queue: PlayQueue) -> [String]? {
+        let names = stride(from: 0, to: queue.tracks.count, by: 3).map { queue.tracks[$0].album }
+        return paths(queue) == names.flatMap { name in (1...3).map { "\(name)\($0)" } } ? names : nil
+    }
+
+    @Test func theCurrentAlbumComesFirstAndTheOthersFollowWhole() throws {
+        let start = try #require(library.firstIndex { $0.path == "C2" })
+        var orders: Set<[String]> = []
+        for _ in 0..<50 {
+            let queue = PlayQueue(library, startAt: start, shuffle: .albums, albums: albums)!
+            #expect(queue.current.path == "C2" && queue.index == 1)
+            let names = try #require(order(queue))
+            #expect(names.first == "C" && names.sorted() == ["A", "B", "C", "D", "E"])
+            orders.insert(names)
+        }
+        #expect(orders.count > 1)
+    }
+    @Test func pickingAnAlbumLeadsOnToTheRestOfTheLibrary() {
+        let queue = PlayQueue(albums[1].songs, shuffle: .albums, albums: albums)!
+        #expect(queue.current.path == "B1" && order(queue)?.first == "B" && queue.tracks.count == 15)
+    }
+    @Test func oneArtistsPartOfAnAlbumStaysThatPart() {
+        let part = albums[0].songs.filter { $0.artist == "Band" }
+        let queue = PlayQueue(part, shuffle: .albums, albums: albums)!
+        #expect(paths(queue).prefix(2) == ["A1", "A2"] && !paths(queue).contains("A3") && queue.tracks.count == 14)
+    }
+    /// By then a song from outside the picked list may be playing. It has to stay the current one.
+    @Test func switchingModesInALaterAlbumStaysInThatAlbum() {
+        for mode in [ShuffleMode.off, .songs] {
+            var queue = PlayQueue(albums[0].songs, shuffle: .albums, albums: albums)!
+            for _ in 0..<4 { _ = queue.advance(.off, pressed: true) }
+            let now = queue.current
+            #expect(now.album != "A" && now.number == 2)
+            queue.setShuffle(mode, albums: albums)
+            #expect(queue.current == now && Set(queue.tracks.map(\.album)) == [now.album] && queue.tracks.count == 3)
+            if mode == .off { #expect(queue.tracks.map(\.number) == [1, 2, 3]) }
+        }
+    }
+    @Test func switchingToAlbumsAndBackKeepsTheList() {
+        var queue = PlayQueue(library, startAt: 7, shuffle: .off)!
+        let now = queue.current
+        queue.setShuffle(.albums, albums: albums); #expect(queue.current == now && order(queue)?.first == now.album)
+        queue.setShuffle(.off, albums: albums); #expect(queue.tracks == library && queue.index == 7)
+    }
+}
+
+@Suite struct ShuffleSettingTests {
+    @Test func theOldSwitchBecomesSongs() {
+        #expect(ShuffleMode(saved: true) == .songs && ShuffleMode(saved: false) == .off && ShuffleMode(saved: nil) == .off)
+        #expect(ShuffleMode(saved: "albums") == .albums && ShuffleMode(saved: "songs") == .songs && ShuffleMode(saved: "nonsense") == .off)
+    }
+    @Test func theSettingSurvivesAnUpdateAndARestart() {
+        let before = UserDefaults.standard.object(forKey: "shuffle")
+        defer { UserDefaults.standard.set(before, forKey: "shuffle") }
+        UserDefaults.standard.set(true, forKey: "shuffle")  // what earlier versions saved
+        let files = LocalPlayer()
+        #expect(files.shuffle == .songs)
+        files.shuffle = .albums
+        #expect(LocalPlayer().shuffle == .albums)
+        files.shuffle = .off
+        #expect(LocalPlayer().shuffle == .off)
+    }
+    @Test func settingsOfferAllThree() throws {
+        let model = PlayerModel(), before = model.files.shuffle
+        defer { model.files.shuffle = before }
+        model.files.shuffle = .off
+        model.open(.settings)
+        model.move(to: try #require(model.rows.firstIndex { $0.title == "Shuffle" }))
+        let seen = (0..<4).map { _ in model.press(.select); return model.highlighted!.detail }
+        #expect(seen == ["Songs", "Albums", "Off", "Songs"])
+    }
+    @Test func shuffleSongsStillMeansSongs() {
+        let model = PlayerModel(), before = (model.files.shuffle, model.choice)
+        defer { (model.files.shuffle, model.choice) = before }
+        model.library.show([Track(path: "/a", modified: 0, title: "Compass", artist: "", album: "", number: 0, duration: 1)])
+        #expect(model.files.albums() == model.library.albums)
+        model.files.shuffle = .albums
+        model.rows.first { $0.title == "Shuffle Songs" }!.action()
+        #expect(model.files.shuffle == .songs)
     }
 }
 
