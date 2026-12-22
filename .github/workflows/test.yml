@@ -1,6 +1,6 @@
 name: Test
 on:
-  # Releases aren't built here: the merge skill builds them on the Mac, because GitHub's Mac runners often time out.
+  # Releases aren't built here: scripts/release.sh builds them on our own Mac, because GitHub's Mac runners often time out.
   pull_request:
 
 permissions:
