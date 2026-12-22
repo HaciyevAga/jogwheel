@@ -129,17 +129,20 @@ import Testing
     }
     @Test func mainMenuFitsWithoutScrolling() {
         let model = PlayerModel()
-        #expect(model.rows.map(\.title) == ["Music", "Source", "Settings", "Shuffle Songs", "Now Playing"])
+        #expect(model.rows.map(\.title) == ["Music", "Playlists", "Source", "Settings", "Shuffle Songs", "Now Playing"])
         #expect(model.rows.count <= model.path.fits)
     }
     @Test func mainMenuItemsCanBeAddedAndRemoved() {
+        // Saving the standard menu would count as a choice, and hide later changes to it.
+        func forget() { UserDefaults.standard.removeObject(forKey: "mainMenu") }
+        forget()
+        defer { forget() }
         let model = PlayerModel()
-        defer { model.mainMenu = MainItem.standard }
         func choose(_ title: String) { model.rows.first { $0.title == title }!.action() }
         model.open(.mainMenu)
         #expect(!model.rows.contains { $0.title == "Settings" })
         choose("Spotify"); choose("Source")
-        #expect(PlayerModel().rows.map(\.title) == ["Music", "Spotify", "Settings", "Shuffle Songs", "Now Playing"])  // remembered
+        #expect(PlayerModel().rows.map(\.title) == ["Music", "Playlists", "Spotify", "Settings", "Shuffle Songs", "Now Playing"])  // remembered
     }
     @Test func theServicesAreInSettings() {
         let model = PlayerModel(music: AppleMusicApp(bundleID: "io.github.haciyevaga.not-an-app"))
@@ -251,6 +254,15 @@ import Testing
         spotify.reply(to: "playlists/party", 200, FakeSpotify.song); await songs.value
         model.press(.menu)
         #expect(model.path.screen == .playlists)
+    }
+    /// Whoever has just connected Spotify looks for their playlists in the main menu.
+    @Test func playlistsAreOnePressAwayFromTheMainMenu() async throws {
+        let spotify = FakeSpotify(), model = spotify.model()
+        model.move(to: try #require(model.rows.firstIndex { $0.title == "Playlists" }))
+        _ = await spotify.start { model.press(.select) }
+        spotify.reply(to: "me/playlists", 200, FakeSpotify.playlists)
+        while model.account.playlistsLoad.isLoading { await Task.yield() }
+        #expect(model.path.screen == .playlists && model.rows.contains { $0.title == "Party" })
     }
     @Test func oneServiceNeedsNoTags() {
         let model = PlayerModel(music: AppleMusicApp(bundleID: "io.github.haciyevaga.not-an-app"), account: SpotifyLibrary(access: ("token", .distantFuture)))
