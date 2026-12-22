@@ -144,7 +144,7 @@ struct WheelView: View {
             Circle().inset(by: -1.25).stroke(vertical(.black.opacity(0.15), .white.opacity(0.75)), lineWidth: 0.75)
             wheel.rotation3DEffect(.degrees(held == nil || held == .select || reduceMotion ? 0 : 5), axis: (x: -tilt.y, y: tilt.x, z: 0), perspective: 0.6)
                 .animation(held == nil ? .spring(duration: 0.28, bounce: 0.35) : .easeOut(duration: 0.06), value: held)
-            WheelInput(onTurn: model.turn, onPress: model.press, onHold: { held = $0 })
+            WheelInput(onTurn: model.spin, onPress: model.press, onHold: { held = $0 })
         }
         .accessibilityRepresentation {
             VStack {

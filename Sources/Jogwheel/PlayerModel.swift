@@ -26,10 +26,16 @@ import SwiftUI
         didSet { UserDefaults.standard.set(keepOnTop, forKey: "keepOnTop"); onKeepOnTop(keepOnTop) }
     }
 
+    var clicks = UserDefaults.standard.object(forKey: "clicks") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(clicks, forKey: "clicks") }
+    }
+
     @ObservationIgnored var onKeepOnTop: (Bool) -> Void = { _ in }
+    @ObservationIgnored var playClick: () -> Void = {}
     @ObservationIgnored var chooseFolder: () -> Void = {}
     @ObservationIgnored var showConnect: () -> Void = {}
     @ObservationIgnored private var artworkRef: ArtworkRef?
+    @ObservationIgnored private var speed = WheelSpeed()
     @ObservationIgnored private var scrubCommit: Task<Void, Never>?
     @ObservationIgnored private var messageTimer: Task<Void, Never>?
 
@@ -138,9 +144,27 @@ import SwiftUI
         }
     }
 
+    /// The wheel. Spinning fast speeds through long lists; the arrow keys use `turn`, so they always move one row.
+    func spin(_ steps: Int) {
+        turn(path.screen == .nowPlaying ? steps : speed.rows(for: steps, at: ProcessInfo.processInfo.systemUptime, of: rows.count))
+    }
+
     func turn(_ steps: Int) {
-        guard path.screen == .nowPlaying else { return move(to: path.selected + steps) }
-        if let volume, !isScrubbing { source.setVolume(volume + steps * 3) } else { scrub(steps) }
+        // At the end of a list or a bar nothing moves, so nothing clicks.
+        if path.screen != .nowPlaying {
+            let before = path.selected
+            move(to: before + steps)
+            if path.selected == before { return }
+        } else if let volume, !isScrubbing {
+            let wanted = max(0, min(100, volume + steps * 3))
+            if wanted == volume { return }
+            source.setVolume(wanted)
+        } else {
+            let before = scrubTarget
+            scrub(steps)
+            if scrubTarget == before { return }
+        }
+        if clicks { playClick() }
     }
 
     func move(to row: Int) {
@@ -225,6 +249,7 @@ import SwiftUI
             return SourceChoice.allCases.map { c in Row(title: c.title, detail: c == choice ? "✓" : "") { [self] in choice = c } }
         case .settings:
             var rows = [Row(title: "Keep on top", detail: keepOnTop ? "On" : "Off") { [self] in keepOnTop.toggle() },
+                        Row(title: "Wheel clicks", detail: clicks ? "On" : "Off") { [self] in clicks.toggle() },
                         Row(title: "Shuffle", detail: files.shuffle ? "On" : "Off") { [self] in files.shuffle.toggle() },
                         Row(title: "Repeat", detail: files.repeatMode.title) { [self] in files.repeatMode = files.repeatMode.following },
                         addFolder]

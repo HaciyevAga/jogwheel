@@ -26,6 +26,8 @@ To check that a download was built from this code: `gh attestation verify Jogwhe
 | Play or pause | Bottom of the ring | Space |
 | Previous / next song | Left / right of the ring | Command-Left / Command-Right |
 
+Spin the wheel faster to speed through long lists. Turn its clicking sound off with **Wheel clicks** in Settings.
+
 On Now Playing, press the centre button to switch the wheel between volume and position. Browsers have no separate volume here, so for them the wheel always moves through the song. Drag the body to move the player. Show, hide and quit are in the menu bar.
 
 **Source** is normally Auto, which follows whichever app is playing. If two apps play at once, macOS decides which one you see.
