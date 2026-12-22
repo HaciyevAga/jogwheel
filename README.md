@@ -11,11 +11,9 @@ Needs macOS 15 or later. No account, no tracking.
 
 ## Install
 
-1. Download `Jogwheel.zip` from Releases, open it, and move Jogwheel to Applications.
+1. Download `Jogwheel.dmg` from [Releases](https://github.com/HaciyevAga/jogwheel/releases), open it, and drag Jogwheel to Applications.
 2. Open it. macOS will block it, because the app isn't signed with a paid Apple developer account.
 3. Go to System Settings > Privacy & Security, scroll to Security, and click **Open Anyway**. You do this once per version.
-
-To check that a download was built from this code: `gh attestation verify Jogwheel.zip --repo HaciyevAga/jogwheel`
 
 ## Use
 

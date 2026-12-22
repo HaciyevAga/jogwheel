@@ -1,0 +1,16 @@
+name: Test
+on:
+  # Releases aren't built here: scripts/release.sh builds them on our own Mac, because GitHub's Mac runners often time out.
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: swift test
