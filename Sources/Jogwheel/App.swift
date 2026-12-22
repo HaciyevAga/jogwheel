@@ -29,15 +29,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         model.chooseFolder = { [weak self] in self?.chooseFolder() }
         model.showConnect = { [weak self] in self?.showConnect() }
         model.start()
-        panel.makeKeyAndOrderFront(nil)
+        panel.show()
     }
 
     func applicationWillTerminate(_ notification: Notification) { model.stop() }
-    func applicationShouldHandleReopen(_ app: NSApplication, hasVisibleWindows: Bool) -> Bool { panel?.makeKeyAndOrderFront(nil); return false }
+    func applicationShouldHandleReopen(_ app: NSApplication, hasVisibleWindows: Bool) -> Bool { panel?.show(); return false }
 
     func toggle() {
         guard let panel else { return }
-        if panel.isVisible { panel.orderOut(nil) } else { panel.makeKeyAndOrderFront(nil) }
+        if panel.isVisible { panel.orderOut(nil) } else { panel.show() }
     }
 
     private func chooseFolder() {
@@ -88,6 +88,12 @@ final class DevicePanel: NSPanel {
     }
 
     override var canBecomeKey: Bool { true }
+
+    /// Comes up above other apps' windows. makeKeyAndOrderFront stays behind them while another app is active.
+    func show() {
+        orderFrontRegardless()
+        makeKey()
+    }
 
     override func keyDown(with event: NSEvent) {
         let command = event.modifierFlags.contains(.command)
