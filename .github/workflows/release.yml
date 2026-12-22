@@ -1,7 +1,7 @@
 name: Build
 on:
+  # Not on main: every change was already tested in its pull request, and Mac runners can queue for a long time.
   push:
-    branches: [main]
     tags: ["v*"]
   pull_request:
 
