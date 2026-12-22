@@ -43,13 +43,16 @@ nonisolated enum WheelGeometry {
 struct WheelInput: NSViewRepresentable {
     var onTurn: (Int) -> Void
     var onPress: (WheelButton) -> Void
+    /// The button under the pointer while it is down, or nil once it is let go or starts turning.
+    var onHold: (WheelButton?) -> Void
 
     func makeNSView(context: Context) -> InputView { InputView() }
-    func updateNSView(_ view: InputView, context: Context) { view.onTurn = onTurn; view.onPress = onPress }
+    func updateNSView(_ view: InputView, context: Context) { view.onTurn = onTurn; view.onPress = onPress; view.onHold = onHold }
 
     final class InputView: NSView {
         var onTurn: (Int) -> Void = { _ in }
         var onPress: (WheelButton) -> Void = { _ in }
+        var onHold: (WheelButton?) -> Void = { _ in }
         private var tracker: WheelTracker?
         private var pressed: WheelButton?
         private var scrolled = 0.0
@@ -71,13 +74,14 @@ struct WheelInput: NSViewRepresentable {
             window?.makeKey()
             let p = offset(event)
             pressed = WheelGeometry.button(x: p.x, y: p.y, radius: bounds.width / 2)
+            onHold(pressed)
             tracker = pressed == .select ? nil : WheelTracker(at: WheelGeometry.angle(x: p.x, y: p.y))
         }
         override func mouseDragged(with event: NSEvent) {
             let p = offset(event)
             // Close to the centre, a tiny move is a huge angle.
             guard hypot(p.x, p.y) > bounds.width / 2 * WheelGeometry.hub * 0.5 else { return }
-            if let steps = tracker?.move(to: WheelGeometry.angle(x: p.x, y: p.y)), steps != 0 { turn(steps) }
+            if let steps = tracker?.move(to: WheelGeometry.angle(x: p.x, y: p.y)), steps != 0 { onHold(nil); turn(steps) }
         }
         override func mouseUp(with event: NSEvent) {
             let p = offset(event)
@@ -85,6 +89,7 @@ struct WheelInput: NSViewRepresentable {
             if let pressed, pressed == released, (tracker?.travelled ?? 0) < WheelTracker.step { onPress(pressed) }
             tracker = nil
             pressed = nil
+            onHold(nil)
         }
         override func scrollWheel(with event: NSEvent) {
             guard event.momentumPhase.isEmpty else { return }  // coasting would overshoot the row you want
