@@ -1,17 +1,12 @@
 import SwiftUI
 
-// An iPod classic (6th generation, silver), drawn from scratch. The real body is 103.5 x 61.8 mm with a
+// An iPod classic (6th generation), drawn from scratch. Its colors are in Colors.swift. The real body is 103.5 x 61.8 mm with a
 // 2.5-inch 4:3 screen, a wheel 61% of the body's width, and equal margins beside and above the screen.
-// How light falls on it was measured from photos: https://commons.wikimedia.org/wiki/File:IPod_Classic_6th_Generation_120_GB_-_front.jpg
-
-extension Color {
-    // Sky blue, a little deeper than the original's so that white text has about 3:1 contrast.
-    static let highlightTop = Color(red: 0.25, green: 0.65, blue: 0.92)
-    static let highlightBottom = Color(red: 0.04, green: 0.44, blue: 0.78)
-}
+// Its grain was measured from photos: https://commons.wikimedia.org/wiki/File:IPod_Classic_6th_Generation_120_GB_-_front.jpg
 
 private func face(_ size: CGFloat, _ weight: Font.Weight = .medium) -> Font { .custom("Helvetica Neue", fixedSize: size).weight(weight) }
-private func vertical(_ top: Color, _ bottom: Color) -> LinearGradient { LinearGradient(colors: [top, bottom], startPoint: .top, endPoint: .bottom) }
+private func vertical(_ colors: [Color]) -> LinearGradient { LinearGradient(colors: colors, startPoint: .top, endPoint: .bottom) }
+private func vertical(_ top: Color, _ bottom: Color) -> LinearGradient { vertical([top, bottom]) }
 
 /// Blasted aluminium's fine sparkle: light and dark specks, made once and tiled.
 private let grain: Image = {
@@ -31,12 +26,8 @@ private let grain: Image = {
     return Image(decorative: image, scale: 2).resizable(resizingMode: .tile)
 }()
 
-private func across(_ greys: [(at: Double, white: Double)]) -> LinearGradient {
-    LinearGradient(stops: greys.map { .init(color: Color(white: $0.white), location: $0.at) }, startPoint: .leading, endPoint: .trailing)
-}
-
-/// A soft diagonal band of reflected light. It slides as the player is moved across the desktop, like light on real metal and glass.
-/// Core Animation draws it, because redrawing the metal for every step of a drag took a whole processor core.
+/// A soft diagonal band of reflected light. It slides as the player is moved across the desktop, like light on real glass.
+/// Core Animation draws it, because redrawing the player for every step of a drag took a whole processor core.
 private struct Gleam: NSViewRepresentable {
     let strength: Double, spread: Double
 
@@ -88,20 +79,15 @@ struct DeviceView: View {
         .background { metal.gesture(WindowDragGesture()) }
     }
 
-    /// Light comes from the left. The faces curve away at every edge, and the far one catches a thin rim of light.
+    /// Light comes from above, and the bottom edge curves away from it.
     private var metal: some View {
-        let shell = RoundedRectangle(cornerRadius: 24, style: .continuous)
+        let shell = RoundedRectangle(cornerRadius: 24, style: .continuous), finish = model.color.finish
         return ZStack {
-            across([(0, 0.90), (0.015, 0.95), (0.05, 0.945), (0.08, 0.905), (0.12, 0.875), (0.2, 0.845), (0.3, 0.81), (0.45, 0.76), (0.6, 0.71),
-                    (0.75, 0.665), (0.88, 0.63), (0.93, 0.625), (0.96, 0.67), (0.98, 0.75), (1, 0.72)])
-            LinearGradient(stops: [.init(color: .black.opacity(0.32), location: 0), .init(color: .black.opacity(0.20), location: 0.025), .init(color: .black.opacity(0), location: 0.085),
-                                   .init(color: .black.opacity(0), location: 0.88), .init(color: .black.opacity(0.13), location: 0.955), .init(color: .black.opacity(0.36), location: 1)],
-                           startPoint: .top, endPoint: .bottom)
-            Gleam(strength: 0.24, spread: 0.26)
-            grain
+            LinearGradient(stops: zip(finish.body, [0, 0.5, 0.9, 1]).map { .init(color: $0, location: $1) }, startPoint: .top, endPoint: .bottom)
+            grain.opacity(finish.shine)
         }
         .clipShape(shell)
-        .overlay { shell.strokeBorder(vertical(.white.opacity(0.45), .black.opacity(0.35)), lineWidth: 0.75) }
+        .overlay { shell.strokeBorder(vertical(finish.edge), lineWidth: 0.75) }
         .contentShape(shell)
     }
 
@@ -113,16 +99,17 @@ struct DeviceView: View {
             .overlay { Rectangle().strokeBorder(.black.opacity(0.5), lineWidth: 1.5).blur(radius: 1.5).allowsHitTesting(false) }
             .clipShape(.rect(cornerRadius: 1.5))
             .padding(4)
-            .background(Color(white: 0.055), in: glass)
+            .background(ScreenColor.frame, in: glass)
             .overlay { Gleam(strength: 0.12, spread: 0.15).clipShape(glass).allowsHitTesting(false) }
             // The cut edge of the metal: shaded above, catching light below.
-            .overlay { glass.inset(by: -0.5).stroke(vertical(.black.opacity(0.65), .white.opacity(0.85)), lineWidth: 1).allowsHitTesting(false) }
+            .overlay { glass.inset(by: -0.5).stroke(vertical(.black.opacity(0.65), .white.opacity(0.85 * model.color.finish.shine)), lineWidth: 1).allowsHitTesting(false) }
     }
 }
 
 struct WheelView: View {
     static let size = 168.0
     let model: PlayerModel
+    private var finish: Finish { model.color.finish }
     @State private var held: WheelButton?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -141,7 +128,7 @@ struct WheelView: View {
         ZStack {
             // The groove around the wheel, in shadow at the top.
             Circle().inset(by: -1).fill(vertical(.black.opacity(0.85), .black.opacity(0.25)))
-            Circle().inset(by: -1.25).stroke(vertical(.black.opacity(0.15), .white.opacity(0.75)), lineWidth: 0.75)
+            Circle().inset(by: -1.25).stroke(vertical(.black.opacity(0.15), .white.opacity(0.75 * finish.shine)), lineWidth: 0.75)
             wheel.rotation3DEffect(.degrees(held == nil || held == .select || reduceMotion ? 0 : 5), axis: (x: -tilt.y, y: tilt.x, z: 0), perspective: 0.6)
                 .animation(held == nil ? .spring(duration: 0.28, bounce: 0.35) : .easeOut(duration: 0.06), value: held)
             WheelInput(onTurn: model.spin, onPress: model.press, onHold: { held = $0 })
@@ -161,7 +148,7 @@ struct WheelView: View {
 
     private var wheel: some View {
         ZStack {
-            Circle().fill(LinearGradient(colors: [Color(white: 0.985), Color(white: 0.905)], startPoint: .topLeading, endPoint: .bottomTrailing)
+            Circle().fill(vertical(finish.wheel)
                 .shadow(.inner(color: .black.opacity(0.28), radius: 1.5, y: 1)))
             // The pressed side dips out of the light.
             Circle().fill(LinearGradient(colors: [.black.opacity(0.16), .clear], startPoint: UnitPoint(x: 0.5 + tilt.x / 2, y: 0.5 + tilt.y / 2), endPoint: .center))
@@ -173,7 +160,7 @@ struct WheelView: View {
                 HStack(spacing: 3.5) { Image(systemName: "play.fill"); Image(systemName: "pause.fill") }.offset(y: 70)
             }
             .font(.system(size: 9, weight: .regular))
-            .foregroundStyle(Color(red: 0.47, green: 0.50, blue: 0.53))
+            .foregroundStyle(finish.labels)
             hub.frame(width: Self.size * WheelGeometry.hub, height: Self.size * WheelGeometry.hub)
         }
     }
@@ -183,10 +170,10 @@ struct WheelView: View {
         let down = held == .select
         return ZStack {
             Circle().fill(vertical(.black.opacity(0.6), .black.opacity(0.3)))
-            Circle().inset(by: 0.75).fill(LinearGradient(colors: [Color(white: 0.73), Color(white: 0.83)], startPoint: .topLeading, endPoint: .bottomTrailing)
+            Circle().inset(by: 0.75).fill(vertical(finish.button)
                 .shadow(.inner(color: .black.opacity(down ? 0.55 : 0.22), radius: down ? 5 : 2, y: down ? 2.5 : 1)))
-            grain.clipShape(Circle().inset(by: 0.75))
-            Circle().inset(by: -0.5).stroke(vertical(.clear, .white.opacity(0.9)), lineWidth: 0.75)
+            grain.opacity(finish.shine).clipShape(Circle().inset(by: 0.75))
+            Circle().inset(by: -0.5).stroke(vertical(.clear, .white.opacity(0.9 * finish.shine)), lineWidth: 0.75)
         }
         .scaleEffect(down && !reduceMotion ? 0.975 : 1)
     }
@@ -199,8 +186,8 @@ struct CoverView: View {
     var body: some View {
         if let image { Image(nsImage: image).resizable().aspectRatio(contentMode: .fill) }
         else {
-            vertical(Color(white: 0.96), Color(white: 0.80))
-                .overlay { Image(systemName: "music.note").font(.system(size: 38, weight: .medium)).foregroundStyle(Color(white: 0.62)) }
+            vertical(ScreenColor.noCover)
+                .overlay { Image(systemName: "music.note").font(.system(size: 38, weight: .medium)).foregroundStyle(ScreenColor.noCoverNote) }
         }
     }
 }
@@ -253,14 +240,14 @@ struct ScreenView: View {
                     Spacer()
                     if let now = model.nowPlaying {
                         Image(systemName: now.isPlaying ? "play.fill" : "pause.fill").font(.system(size: 9))
-                            .foregroundStyle(vertical(.highlightTop, .highlightBottom))
+                            .foregroundStyle(vertical(ScreenColor.highlight))
                             .accessibilityLabel(now.isPlaying ? "Playing" : "Paused")
                     }
                 }
                 .padding(.horizontal, 5)
                 .frame(height: 19.5)
-                .background(vertical(Color(white: 0.98), Color(white: 0.78)))
-                .overlay(alignment: .bottom) { Color(white: 0.6).frame(height: 0.5) }
+                .background(vertical(ScreenColor.titleBar))
+                .overlay(alignment: .bottom) { ScreenColor.titleLine.frame(height: 0.5) }
                 Group {
                     if model.path.screen == .nowPlaying { NowPlayingView(model: model) } else { MenuView(model: model) }
                 }
@@ -280,7 +267,7 @@ struct ScreenView: View {
         }
         .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: model.path.stack)
         .foregroundStyle(.black)
-        .background(vertical(.white, Color(white: 0.94)))
+        .background(vertical(ScreenColor.background))
         .overlay(alignment: .bottom) {
             if let message = model.message {
                 Text(message).font(face(11)).foregroundStyle(.white).multilineTextAlignment(.leading)
@@ -312,13 +299,7 @@ struct MenuView: View {
                 .padding(.horizontal, 5)
                 .frame(height: Self.rowHeight)
                 .foregroundStyle(on ? .white : .black)
-                .background {
-                    if on {
-                        vertical(.highlightTop, .highlightBottom)
-                            .overlay(alignment: .top) { Color.white.opacity(0.35).frame(height: 0.5) }
-                            .overlay(alignment: .bottom) { Color.black.opacity(0.22).frame(height: 0.5) }
-                    }
-                }
+                .background { if on { vertical(ScreenColor.highlight) } }
                 .contentShape(.rect)
                 .onTapGesture { model.move(to: i); model.press(.select) }
                 .accessibilityElement(children: .combine)
@@ -335,8 +316,8 @@ struct MenuView: View {
             if rows.count > Self.fits {
                 let track = Double(Self.fits) * Self.rowHeight, bar = max(14, track * Double(Self.fits) / Double(rows.count))
                 ZStack(alignment: .top) {
-                    Color(white: 0.9)
-                    Capsule().fill(vertical(.highlightTop, .highlightBottom)).frame(width: 6, height: bar)
+                    ScreenColor.scrollTrack
+                    Capsule().fill(vertical(ScreenColor.highlight)).frame(width: 6, height: bar)
                         .offset(y: (track - bar) * Double(first) / Double(rows.count - Self.fits))
                 }
                 .frame(width: 8, height: track)
@@ -405,12 +386,12 @@ struct NowPlayingView: View {
         GeometryReader { g in
             let filled = g.size.width * max(0, min(1, share))
             ZStack(alignment: .leading) {
-                Rectangle().fill(vertical(Color(white: 0.80), Color(white: 0.95)))
-                Rectangle().fill(vertical(.highlightTop, .highlightBottom)).frame(width: filled)
-                Rectangle().strokeBorder(Color(white: 0.55), lineWidth: 0.5)
+                Rectangle().fill(vertical(ScreenColor.bar))
+                Rectangle().fill(vertical(ScreenColor.highlight)).frame(width: filled)
+                Rectangle().strokeBorder(ScreenColor.barLine, lineWidth: 0.5)
                 // The diamond means the wheel is moving through the song.
                 if marker {
-                    Rectangle().fill(.white).stroke(Color.highlightBottom, lineWidth: 1.5).frame(width: 8, height: 8)
+                    Rectangle().fill(.white).stroke(ScreenColor.highlight[2], lineWidth: 1.5).frame(width: 8, height: 8)
                         .rotationEffect(.degrees(45)).offset(x: filled - 4)
                 }
             }
