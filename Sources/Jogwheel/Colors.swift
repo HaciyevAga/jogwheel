@@ -46,12 +46,30 @@ struct Finish {
 enum ScreenColor {
     static let highlight = [Color(hex: 0x3DB6E5), Color(hex: 0x0E9DD5), Color(hex: 0x0388CD)]
     static let titleBar = [Color(hex: 0xFAFBFD), Color(hex: 0xA4ACAE)]
-    static let titleLine = Color(white: 0.6)
-    static let background = [Color.white, Color(white: 0.94)]
+    // From here on, measured from the pictures in Apple's guide.
+    static let highlightLines = [Color(hex: 0x9ADDF8), Color(hex: 0x154E83)]  // above and below
+    static let titleLine = Color(hex: 0x6A6A6A)
+    static let background = Color.white
+    static let quietText = Color(hex: 0x4A4A4A)
+    static let icon = Color(hex: 0x2B2B2B)
+    static let playIcon = [Color(hex: 0x4DD7FB), Color(hex: 0x1F6FAE)]  // from the middle outward
     static let scrollTrack = Color(white: 0.9)
-    static let bar = [Color(white: 0.80), Color(white: 0.95)]
-    static let barLine = Color(white: 0.55)
+    static let bar = [Color(hex: 0xFFFFFF), Color(hex: 0xF0F0F0), Color(hex: 0xE3E3E3), Color(hex: 0xF0F0F0)]
+    static let barLine = Color(hex: 0xBFBFBF)
+    static let barFill = [Color(hex: 0x87ABFF), Color(hex: 0x6AA0F8), Color(hex: 0x3D89EB), Color(hex: 0x5CBBFF)]
+    static let barReflection = Color(hex: 0xDCEFFC)
+    static let battery = [Color(hex: 0xDDF8C8), Color(hex: 0xA1DE7D), Color(hex: 0x4F932D), Color(hex: 0x5EA43E)]
+    static let batteryLow = [Color(hex: 0xF0B2A8), Color(hex: 0xE67357), Color(hex: 0xA3300B), Color(hex: 0xB3421C)]
+    static let batteryEmpty = [Color(hex: 0x54585B), Color(hex: 0x65676D), Color(hex: 0x717479), Color(hex: 0xA0A4A6)]
+    static let batteryEdge = Color(hex: 0x4A4B49)
+    static let batterySign = Color(hex: 0x24331B)
+    static let hold = Color(hex: 0xF07C1D)
     static let noCover = [Color(white: 0.96), Color(white: 0.80)]
     static let noCoverNote = Color(white: 0.62)
     static let frame = Color(white: 0.055)
+}
+
+/// Shiny glass: two shades above the middle, two below, and a hard line between them.
+func glass(_ colors: [Color]) -> LinearGradient {
+    LinearGradient(stops: zip(colors, [0, 0.5, 0.5, 1]).map { .init(color: $0, location: $1) }, startPoint: .top, endPoint: .bottom)
 }

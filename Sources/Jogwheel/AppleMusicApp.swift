@@ -15,7 +15,11 @@ import Observation
     /// Counts loads, so that a slow reply can't fill a list opened after it.
     @ObservationIgnored private var visit = 0
 
-    init(bundleID: String = AppleMusicApp.bundleID) { super.init(bundleID: bundleID, suite: "hook", cover: "pPIS") }
+    /// Tests name another app, and bring their own playlists.
+    init(bundleID: String = AppleMusicApp.bundleID, playlists: [Playlist] = []) {
+        self.playlists = playlists
+        super.init(bundleID: bundleID, suite: "hook", cover: "pPIS")
+    }
 
     override func read(_ status: Status) -> NowPlaying {
         var song = super.read(status)
@@ -131,7 +135,7 @@ import Observation
     override func next() { if !move(1, from: nowPlaying?.artwork) { super.next() } }
     override func previous() { if !move(-1, from: nowPlaying?.artwork) { super.previous() } }
 
-    // ponytail: only noticed while Apple Music is on screen, because only then is Music asked. "Play all" needs no help.
+    // ponytail: only noticed while Apple Music is on screen, because only then is Music asked. "Play All" needs no help.
     override func stopped(after song: NowPlaying) {
         if song.isPlaying, song.position(at: .now) >= song.duration - 1.5 { _ = move(1, from: song.artwork) }
     }

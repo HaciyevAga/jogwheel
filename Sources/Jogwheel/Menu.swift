@@ -1,15 +1,16 @@
 import Foundation
 
 nonisolated enum Screen: Hashable, Sendable {
-    case main, nowPlaying, music, artists, artist(String), albums, album(String, by: String?), songs
+    case main, nowPlaying, music, playlists, artists, artist(String), albums, album(String, by: String?), songs
     case appleMusic, applePlaylist(id: String, name: String)
-    case spotify, liked, playlist(id: String, name: String, uri: String), source, settings, color
+    case spotify, liked, playlist(id: String, name: String, uri: String), source, settings, about, color, mainMenu
 
     var title: String {
         switch self {
         case .main: "Jogwheel"
         case .nowPlaying: "Now Playing"
-        case .music: "My Music"
+        case .music: "Music"
+        case .playlists: "Playlists"
         case .artists: "Artists"
         case .albums: "Albums"
         case .songs: "Songs"
@@ -22,7 +23,31 @@ nonisolated enum Screen: Hashable, Sendable {
         case .playlist(_, let name, _): name
         case .source: "Source"
         case .settings: "Settings"
+        case .about: "About"
         case .color: "Color"
+        case .mainMenu: "Main Menu"
+        }
+    }
+}
+
+/// What the main menu can show, in this order. The user picks in Settings > Main Menu.
+nonisolated enum MainItem: String, CaseIterable, Sendable {
+    case music, playlists, artists, albums, songs, appleMusic, spotify, source, settings, shuffleSongs, nowPlaying
+    static let standard: Set = [music, source, settings, shuffleSongs, nowPlaying]
+
+    var title: String {
+        switch self {
+        case .music: "Music"
+        case .playlists: "Playlists"
+        case .artists: "Artists"
+        case .albums: "Albums"
+        case .songs: "Songs"
+        case .appleMusic: "Apple Music"
+        case .spotify: "Spotify"
+        case .source: "Source"
+        case .settings: "Settings"
+        case .shuffleSongs: "Shuffle Songs"
+        case .nowPlaying: "Now Playing"
         }
     }
 }
@@ -36,19 +61,32 @@ struct Row {
 
 /// Where the user is in the menus. Going back returns to the row they left.
 nonisolated struct MenuPath: Equatable, Sendable {
-    private(set) var stack: [Screen] = [.main]
-    private var rows = [0]
-    var screen: Screen { stack.last! }
-    var selected: Int { rows.last! }
+    static let fits = 8  // rows on one screen
+    private struct Place: Equatable { var row = 0, top = 0 }
 
-    mutating func open(_ screen: Screen) { stack.append(screen); rows.append(0) }
-    mutating func back() { if stack.count > 1 { stack.removeLast(); rows.removeLast() } }
-    mutating func home() { self = MenuPath() }
-    mutating func select(_ row: Int, of count: Int) { rows[rows.count - 1] = max(0, min(row, count - 1)) }
+    private(set) var stack: [Screen] = [.main]
+    private var places = [Place()]
+    var screen: Screen { stack.last! }
+    var selected: Int { places.last!.row }
+
+    mutating func open(_ screen: Screen) { stack.append(screen); places.append(Place()) }
+    mutating func back() { if stack.count > 1 { stack.removeLast(); places.removeLast() } }
+    mutating func home() { stack = [stack[0]]; places = [places[0]] }
     mutating func move(by steps: Int, of count: Int) { select(selected + steps, of: count) }
 
-    /// First row to draw so that the selection stays visible.
-    static func firstVisible(selected: Int, count: Int, fits: Int) -> Int {
-        max(0, min(selected - fits / 2, count - fits))
+    /// The list only scrolls once the selection reaches the first or last row on the screen.
+    mutating func select(_ row: Int, of count: Int) {
+        let row = max(0, min(row, count - 1)), top = places.last!.top
+        places[places.count - 1] = Place(row: row, top: max(row - Self.fits + 1, min(top, row)))
     }
+
+    /// Rows that arrive above the selected one push it down, so that the same row stays selected. An untouched list stays at its top.
+    mutating func insert(_ count: Int, at row: Int, in screen: Screen) {
+        for i in stack.indices where stack[i] == screen && places[i].row > 0 && places[i].row >= row {
+            places[i] = Place(row: max(0, places[i].row + count), top: max(0, places[i].top + count))
+        }
+    }
+
+    /// First row to draw. A list that got shorter leaves no gap below it.
+    func top(of count: Int) -> Int { max(0, min(places.last!.top, count - Self.fits)) }
 }
