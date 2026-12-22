@@ -230,3 +230,27 @@ import Testing
         #expect(page.items?.map { $0?.details?.name } == ["A", "B", nil, nil])
     }
 }
+
+@Suite struct AppleMusicTests {
+    func fields(_ total: Double, _ texts: [String]) -> [AppScript.Field] { [.init(text: "", number: total)] + texts.map { .init(text: $0, number: 0) } }
+
+    @Test func onlyPersistentIDsReachScripts() {
+        #expect(AppleMusicApp.isSafe(id: "0123456789ABCDEF"))
+        for bad in ["", "0123456789ABCDE", "0123456789ABCDEF0", "0123456789ABCDEF\n", "0123456789ABCDE\"", "0123456789ABCDEG"] { #expect(!AppleMusicApp.isSafe(id: bad), "\(bad)") }
+    }
+    @Test func songsStayMatched() throws {
+        let a = "00000000000000AA", b = "00000000000000BB"
+        let page = try #require(AppleMusicApp.songs(from: fields(450, ["One", "Two \" & quit", "Three", "X", "", "Z", a, b, "bad"])))
+        #expect(page.total == 450)
+        #expect(page.songs == [.init(id: a, name: "One", artist: "X"), .init(id: b, name: "Two \" & quit", artist: "")])
+        #expect(AppleMusicApp.songs(from: fields(0, []))?.songs == [])
+        #expect(AppleMusicApp.songs(from: fields(2, ["One", "Two", "X", a])) == nil)
+        #expect(AppleMusicApp.songs(from: []) == nil)
+    }
+    @Test func closedAppIsNeverAsked() async {
+        let music = AppleMusicApp(bundleID: "io.github.haciyevaga.not-an-app")
+        await music.loadPlaylists()
+        await music.open("0123456789ABCDEF")
+        #expect(music.playlists.isEmpty && music.songs.isEmpty && !music.isLoading)
+    }
+}

@@ -6,6 +6,7 @@ import SwiftUI
 @Observable final class PlayerModel {
     let files = LocalPlayer()
     let spotify = SpotifyApp()
+    let music: AppleMusicApp
     let system = SystemNowPlaying()
     let library = MusicLibrary()
     let account = SpotifyLibrary()
@@ -39,9 +40,11 @@ import SwiftUI
     @ObservationIgnored private var scrubCommit: Task<Void, Never>?
     @ObservationIgnored private var messageTimer: Task<Void, Never>?
 
-    init() {
+    init(music: AppleMusicApp = AppleMusicApp()) {
+        self.music = music
         files.onChange = { [weak self] in self?.update() }
         spotify.onChange = { [weak self] in self?.update() }
+        music.onChange = { [weak self] in self?.update() }
         system.onChange = { [weak self] in self?.update() }
         files.onProblem = { [weak self] in self?.show($0) }
     }
@@ -96,6 +99,7 @@ import SwiftUI
             let data: Data? = switch ref {
             case .file(let path): await Task.detached { await AudioTags.artwork(path: path) }.value
             case .spotify(let url): try? await SpotifyHTTP.shared.fetch(URLRequest(url: url)).0
+            case .appleMusic(let id): await music.artwork(of: id)
             }
             if ref == artworkRef, let data, data.count < 20_000_000 { artwork = NSImage(data: data) }
         }

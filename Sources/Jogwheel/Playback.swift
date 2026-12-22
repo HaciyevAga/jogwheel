@@ -30,6 +30,8 @@ nonisolated struct NowPlaying: Equatable, Sendable {
 nonisolated enum ArtworkRef: Hashable, Sendable {
     case file(String)
     case spotify(URL)
+    /// The ID of a song in the Music app.
+    case appleMusic(String)
 }
 
 protocol PlaybackSource: AnyObject {
