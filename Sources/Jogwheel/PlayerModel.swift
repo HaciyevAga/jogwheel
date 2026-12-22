@@ -272,7 +272,7 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
         path.select(row, of: count)
         guard path.selected > count - 10 else { return }
         switch path.screen {
-        case .spotify: Task { await account.loadMorePlaylists() }
+        case .spotify, .playlists: Task { await account.loadMorePlaylists() }
         case .liked, .playlist: Task { await account.loadMoreSongs() }
         default: break
         }
@@ -322,24 +322,19 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
         case .nowPlaying: return []
         case .main: return MainItem.allCases.filter(mainMenu.contains).map(row)
         case .music:
-            guard !library.songs.isEmpty else { return library.isScanning ? [] : [addFolder] }
-            return [MainItem.artists, .albums, .songs].map(row) + [addFolder]
+            guard !library.songs.isEmpty else { return [row(.playlists)] + (library.isScanning ? [] : [addFolder]) }
+            return [MainItem.playlists, .artists, .albums, .songs].map(row) + [addFolder]
+        case .playlists:
+            // Spotify comes last, because its list grows at the end while you scroll.
+            return (library.songs.isEmpty ? [] : [link("My Files", .songs)]) + appleMusicPart + spotifyPart
         case .artists: return library.artists.map { link($0, .artist($0)) }
         case .artist(let name): return library.albums(by: name).map { link($0, .album($0, by: name)) }
         case .albums: return library.albums.map { link($0, .album($0, by: nil)) }
         case .album(let album, let artist): return songs(library.songs(on: album, by: artist), showArtist: false)
         case .songs: return songs(library.songs, showArtist: true)
         case .appleMusic:
-            if music.isDenied || (music.problem != nil && music.playlists.isEmpty) { return [Row(title: "Try Again") { [self] in Task { await music.loadPlaylists() } }] }
-            // Asking a closed app for its playlists would open it, so let the user decide.
-            guard music.isRunning else {
-                return [Row(title: "Open Music") { [self] in
-                    Task { if await music.launch() { await music.loadPlaylists() } else { show("The Music app couldn't be opened.") } }
-                }]
-            }
-            return music.playlists.map { p in
-                Row(title: p.name, opens: true) { [self] in open(.applePlaylist(id: p.id, name: p.name)); Task { await music.open(p.id) } }
-            }
+            if appleMusicFailed { return [Row(title: "Try Again") { [self] in Task { await loadAppleMusic() } }] }
+            return music.isRunning ? applePlaylists() : [openAppleMusic]
         case .applePlaylist(let id, _):
             guard !music.songs.isEmpty else { return [] }
             return [Row(title: "Play All") { [self] in playAppleMusic(id) }]
@@ -348,10 +343,7 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
             guard account.state == .connected else {
                 return [Row(title: account.state == .expired ? "Connect Again…" : "Connect Playlists…") { [self] in showConnect() }]
             }
-            return [Row(title: "Liked Songs", opens: true) { [self] in open(.liked); Task { await account.open(.liked) } }]
-                + account.playlists.map { p in
-                    Row(title: p.name, opens: true) { [self] in open(.playlist(id: p.id, name: p.name, uri: p.uri)); Task { await account.open(.playlist(p.id)) } }
-                }
+            return spotifyPlaylists()
         case .liked:
             return account.songs.map { s in Row(title: s.name, detail: s.artist) { [self] in playSpotify(s.uri) } }
         case .playlist(_, _, let uri):
@@ -393,13 +385,51 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
         }
     }
 
+    // MARK: Playlists
+
+    private var appleMusicFailed: Bool { music.isDenied || (music.problem != nil && music.playlists.isEmpty) }
+    /// Asking a closed app for its playlists would open it, so the user decides.
+    private var openAppleMusic: Row { Row(title: "Open Apple Music") { [self] in show("Opening Apple Music…"); Task { await loadAppleMusic(opening: true) } } }
+
+    private func applePlaylists(tag: String = "") -> [Row] {
+        music.playlists.map { p in
+            Row(title: p.name, detail: tag, opens: true) { [self] in open(.applePlaylist(id: p.id, name: p.name)); Task { await music.open(p.id) } }
+        }
+    }
+    private func spotifyPlaylists(tag: String = "") -> [Row] {
+        [Row(title: "Liked Songs", detail: tag, opens: true) { [self] in open(.liked); Task { await account.open(.liked) } }]
+            + account.playlists.map { p in
+                Row(title: p.name, detail: tag, opens: true) { [self] in open(.playlist(id: p.id, name: p.name, uri: p.uri)); Task { await account.open(.playlist(p.id)) } }
+            }
+    }
+
+    /// Each service's part of the list of all playlists, or the one row that gets it there. A failed service links to its own screen, which says why.
+    private var appleMusicPart: [Row] {
+        appleMusicFailed ? [row(.appleMusic)] : music.isRunning ? applePlaylists(tag: account.state == .connected ? "Apple" : "") : [openAppleMusic]
+    }
+    private var spotifyPart: [Row] {
+        guard account.state == .connected else { return [Row(title: "Connect Spotify…") { [self] in showConnect() }] }
+        return spotifyPlaylists(tag: music.isRunning && !music.playlists.isEmpty ? "Spotify" : "") + (account.playlistsLoad.problem == nil ? [] : [row(.spotify)])
+    }
+
+    private func loadAppleMusic(opening: Bool = false) async {
+        let before = appleMusicPart.count
+        if opening {
+            guard await music.launch() else { return show("The Music app couldn't be opened.") }
+            message = nil
+        }
+        await music.loadPlaylists()
+        path.insert(appleMusicPart.count - before, at: (library.songs.isEmpty ? 0 : 1) + before, in: .playlists)
+    }
+
     private func row(_ item: MainItem) -> Row {
         let action: () -> Void = switch item {
         case .music: { [self] in open(.music) }
+        case .playlists: { [self] in open(.playlists); Task { await loadAppleMusic() }; Task { await account.loadPlaylists() } }
         case .artists: { [self] in open(.artists) }
         case .albums: { [self] in open(.albums) }
         case .songs: { [self] in open(.songs) }
-        case .appleMusic: { [self] in open(.appleMusic); Task { await music.loadPlaylists() } }
+        case .appleMusic: { [self] in open(.appleMusic); Task { await loadAppleMusic() } }
         case .spotify: { [self] in open(.spotify); Task { await account.loadPlaylists() } }
         case .source: { [self] in open(.source) }
         case .settings: { [self] in open(.settings) }
@@ -415,6 +445,7 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
         switch path.screen {
         case .music where library.songs.isEmpty:
             library.isScanning ? "Reading your music…" : library.folders.isEmpty ? "Choose a folder of songs to play them here." : "No songs found in your folder."
+        case .playlists: music.isLoading || account.playlistsLoad.isLoading ? "Loading…" : nil
         case .appleMusic where music.isDenied: Self.allow("Music")
         case .appleMusic where !music.isRunning: "Open the Music app to see your playlists here."
         case .appleMusic: music.problem ?? (music.isLoading ? "Loading…" : music.playlists.isEmpty ? "No songs in Music yet." : nil)

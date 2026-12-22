@@ -15,7 +15,11 @@ import Observation
     /// Counts loads, so that a slow reply can't fill a list opened after it.
     @ObservationIgnored private var visit = 0
 
-    init(bundleID: String = AppleMusicApp.bundleID) { super.init(bundleID: bundleID, suite: "hook", cover: "pPIS") }
+    /// Tests name another app, and bring their own playlists.
+    init(bundleID: String = AppleMusicApp.bundleID, playlists: [Playlist] = []) {
+        self.playlists = playlists
+        super.init(bundleID: bundleID, suite: "hook", cover: "pPIS")
+    }
 
     override func read(_ status: Status) -> NowPlaying {
         var song = super.read(status)

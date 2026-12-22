@@ -103,7 +103,9 @@ nonisolated private func folder(_ name: String) -> URL? { ProcessInfo.processInf
 
     @Test(.enabled(if: folder("SNAPSHOT_DIR") != nil)) func pictures() async throws {
         // Pictures never show the playlists of whoever takes them.
-        let model = PlayerModel(music: AppleMusicApp(bundleID: "io.github.haciyevaga.not-an-app")), before = (model.choice, model.typeface, model.files.shuffle, model.files.repeatMode, model.files.volume!, model.color)
+        // Finder stands in for Music, because it always runs. It is never asked anything.
+        let spotify = FakeSpotify(), lists = ["Road Trip", "Focus", "Songs for a Long Winter Evening"].map { AppleMusicApp.Playlist(id: $0, name: $0) }
+        let model = spotify.model(music: AppleMusicApp(bundleID: "com.apple.finder", playlists: lists)), before = (model.choice, model.typeface, model.files.shuffle, model.files.repeatMode, model.files.volume!, model.color)
         let temporary = FileManager.default.temporaryDirectory.appending(path: "jogwheel-\(UUID())")
         defer {
             model.files.stop()
@@ -167,6 +169,9 @@ nonisolated private func folder(_ name: String) -> URL? { ProcessInfo.processInf
         try await shot("main")
         try await screen(.nowPlaying, "nothing-playing")
         try await screen(.music, "music")
+        let load = await spotify.start { await model.account.loadPlaylists() }
+        spotify.reply(to: "me/playlists", 200, FakeSpotify.playlists); await load.value
+        try await screen(.playlists, row: 1, "playlists")
         try await screen(.artists, row: 1, "artists")
         try await screen(.artist("Mara Quill"), "artist")
         try await screen(.albums, row: 1, "albums")

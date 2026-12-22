@@ -1,7 +1,7 @@
 import Foundation
 
 nonisolated enum Screen: Hashable, Sendable {
-    case main, nowPlaying, music, artists, artist(String), albums, album(String, by: String?), songs
+    case main, nowPlaying, music, playlists, artists, artist(String), albums, album(String, by: String?), songs
     case appleMusic, applePlaylist(id: String, name: String)
     case spotify, liked, playlist(id: String, name: String, uri: String), source, settings, about, color, mainMenu
 
@@ -10,6 +10,7 @@ nonisolated enum Screen: Hashable, Sendable {
         case .main: "Jogwheel"
         case .nowPlaying: "Now Playing"
         case .music: "Music"
+        case .playlists: "Playlists"
         case .artists: "Artists"
         case .albums: "Albums"
         case .songs: "Songs"
@@ -31,12 +32,13 @@ nonisolated enum Screen: Hashable, Sendable {
 
 /// What the main menu can show, in this order. The user picks in Settings > Main Menu.
 nonisolated enum MainItem: String, CaseIterable, Sendable {
-    case music, artists, albums, songs, appleMusic, spotify, source, settings, shuffleSongs, nowPlaying
+    case music, playlists, artists, albums, songs, appleMusic, spotify, source, settings, shuffleSongs, nowPlaying
     static let standard: Set = [music, source, settings, shuffleSongs, nowPlaying]
 
     var title: String {
         switch self {
         case .music: "Music"
+        case .playlists: "Playlists"
         case .artists: "Artists"
         case .albums: "Albums"
         case .songs: "Songs"
@@ -76,6 +78,13 @@ nonisolated struct MenuPath: Equatable, Sendable {
     mutating func select(_ row: Int, of count: Int) {
         let row = max(0, min(row, count - 1)), top = places.last!.top
         places[places.count - 1] = Place(row: row, top: max(row - Self.fits + 1, min(top, row)))
+    }
+
+    /// Rows that arrive above the selected one push it down, so that the same row stays selected. An untouched list stays at its top.
+    mutating func insert(_ count: Int, at row: Int, in screen: Screen) {
+        for i in stack.indices where stack[i] == screen && places[i].row > 0 && places[i].row >= row {
+            places[i] = Place(row: max(0, places[i].row + count), top: max(0, places[i].top + count))
+        }
     }
 
     /// First row to draw. A list that got shorter leaves no gap below it.

@@ -351,7 +351,12 @@ struct MenuView: View {
                 HStack(spacing: 0) {
                     model.label(row.title).lineLimit(1).layoutPriority(1)
                     Spacer(minLength: 5)
-                    if !row.detail.isEmpty { model.label(row.detail, 11).lineLimit(1).frame(minWidth: 26, alignment: .trailing).opacity(on ? 1 : 0.6) }
+                    if !row.detail.isEmpty {
+                        // Short ones stay whole next to a long title, rather than shrink to "S…".
+                        let short = row.detail.count < 12
+                        model.label(row.detail, 11).lineLimit(1).fixedSize(horizontal: short, vertical: false)
+                            .frame(minWidth: short ? nil : 26, alignment: .trailing).opacity(on ? 1 : 0.6)
+                    }
                     // Hidden rather than removed, so the text beside it stays put.
                     if row.opens { Image(systemName: "chevron.right").font(.system(size: 9, weight: .heavy)).padding(.leading, 4).opacity(on ? 1 : 0) }
                 }

@@ -154,7 +154,9 @@ import Testing
     @Test func browsingNeverOpensMusic() {
         let model = PlayerModel(music: AppleMusicApp(bundleID: "io.github.haciyevaga.not-an-app"))
         model.open(.appleMusic)
-        #expect(model.rows.map(\.title) == ["Open Music"] && model.note != nil)
+        #expect(model.rows.map(\.title) == ["Open Apple Music"] && model.note != nil)
+        model.open(.playlists)
+        #expect(model.rows.first?.title == "Open Apple Music")
     }
     @Test func selectedRowIsAlwaysVisible() {
         for count in 0...20 {
@@ -175,6 +177,55 @@ import Testing
         path.move(by: -1, of: 20); #expect(path.top(of: 20) == 0)
         path.move(by: 99, of: 20); #expect(path.top(of: 20) == 12)
         #expect(path.top(of: 9) == 1)  // the list got shorter
+    }
+}
+
+/// Music > Playlists: the user's files, Apple Music and Spotify in one list.
+@Suite(.timeLimit(.minutes(1))) struct PlaylistsTests {
+    let song = Track(path: "/a", modified: 0, title: "Compass", artist: "", album: "", number: 0, duration: 1)
+    // Stands in for Music, because it always runs. Nothing here talks to it.
+    func music(_ names: [String]) -> AppleMusicApp { AppleMusicApp(bundleID: "com.apple.finder", playlists: names.map { .init(id: $0, name: $0) }) }
+
+    @Test func everythingIsInOneList() async {
+        let spotify = FakeSpotify(), model = spotify.model(music: music(["Road Trip", "Focus"]))
+        model.library.show([song])
+        model.open(.music)
+        #expect(model.rows.map(\.title) == ["Playlists", "Artists", "Albums", "Songs", "Add Music…"])
+        model.open(.playlists)
+        let load = await spotify.start { await model.account.loadPlaylists() }
+        #expect(model.note == "Loading…")
+        spotify.reply(to: "me/playlists", 200, FakeSpotify.playlists); await load.value
+        #expect(model.rows.map(\.title) == ["My Files", "Road Trip", "Focus", "Liked Songs", "Party"] && model.note == nil)
+        #expect(model.rows.map(\.detail) == ["", "Apple", "Apple", "Spotify", "Spotify"])
+        // Choosing one opens it, whatever service it is from.
+        let songs = await spotify.start { model.rows[4].action() }
+        #expect(model.path.screen.title == "Party")
+        spotify.reply(to: "playlists/party", 200, FakeSpotify.song); await songs.value
+        model.press(.menu)
+        #expect(model.path.screen == .playlists)
+    }
+    @Test func oneServiceNeedsNoTags() {
+        let model = PlayerModel(music: AppleMusicApp(bundleID: "io.github.haciyevaga.not-an-app"), account: SpotifyLibrary(access: ("token", .distantFuture)))
+        model.open(.playlists)
+        #expect(model.rows.map(\.title) == ["Open Apple Music", "Liked Songs"] && model.rows.allSatisfy { $0.detail.isEmpty })
+    }
+    @Test func aServiceThatFailsLeavesTheOtherAlone() async {
+        let spotify = FakeSpotify(), model = spotify.model(music: music(["Road Trip"]))
+        model.open(.playlists)
+        let load = await spotify.start { await model.account.loadPlaylists() }
+        spotify.reply(to: "me/playlists", 500); await load.value
+        #expect(model.rows.map(\.title) == ["Road Trip", "Liked Songs", "Spotify"])  // the last one says what is wrong
+    }
+    @Test func lateArrivalsDontMoveTheSelection() {
+        var path = MenuPath()
+        path.open(.playlists)
+        path.insert(10, at: 1, in: .playlists); #expect(path.selected == 0)
+        path.select(3, of: 9)
+        path.insert(10, at: 1, in: .playlists); #expect(path.selected == 13 && path.top(of: 19) == 10)  // looks the same as before
+        path.insert(5, at: 14, in: .playlists); #expect(path.selected == 13)
+        path.open(.liked)
+        path.insert(-4, at: 1, in: .playlists); #expect(path.selected == 0)
+        path.back(); #expect(path.selected == 9)
     }
 }
 
@@ -477,8 +528,8 @@ import Testing
 final class FakeSpotify {
     private var waiting: [(url: String, done: CheckedContinuation<(Int, String), Never>)] = []
 
-    func model() -> PlayerModel {
-        PlayerModel(account: SpotifyLibrary(access: ("token", .distantFuture)) { [self] in await answer($0) })
+    func model(music: AppleMusicApp = AppleMusicApp(bundleID: "io.github.haciyevaga.not-an-app")) -> PlayerModel {
+        PlayerModel(music: music, account: SpotifyLibrary(access: ("token", .distantFuture)) { [self] in await answer($0) })
     }
     private func answer(_ request: URLRequest) async -> (Data, HTTPURLResponse) {
         let url = request.url!
@@ -496,6 +547,7 @@ final class FakeSpotify {
         waiting.remove(at: i).done.resume(returning: (status, json))
     }
     static let song = #"{"items":[{"item":{"name":"Compass","uri":"spotify:track:4uLU6hMCjMI75M1A2tKUQC"}}],"next":null}"#
+    static let playlists = #"{"items":[{"id":"party","name":"Party","uri":"spotify:playlist:4uLU6hMCjMI75M1A2tKUQC"}],"next":null}"#
     static func screen(_ id: String) -> Screen { .playlist(id: id, name: id, uri: "spotify:playlist:4uLU6hMCjMI75M1A2tKUQC") }
 }
 
