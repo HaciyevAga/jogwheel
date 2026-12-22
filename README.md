@@ -22,6 +22,7 @@ Needs macOS 15 or later. No account, no tracking.
 | Choose | Centre button | Return or Right |
 | Go back | Menu | Esc or Left |
 | Play or pause | Bottom of the ring | Space |
+| Play a whole album or playlist | Highlight it, then bottom of the ring | Highlight it, then Space |
 | Previous / next song | Left / right of the ring | Command-Left / Command-Right |
 | Rewind / fast-forward | Keep left / right of the ring pressed | |
 | Go to the main menu | Keep Menu pressed | |

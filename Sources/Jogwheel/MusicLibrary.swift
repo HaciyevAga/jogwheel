@@ -13,6 +13,23 @@ nonisolated struct Track: Codable, Hashable, Sendable {
     var duration: Double
 }
 
+/// An album, or one artist's part of it.
+nonisolated struct Album: Hashable, Sendable {
+    let name: String
+    /// In the order of the album.
+    let songs: [Track]
+
+    init(name: String, songs: [Track]) {
+        self.name = name
+        self.songs = songs.sorted { ($0.number, $0.path) < ($1.number, $1.path) }
+    }
+
+    /// Sorted by name.
+    static func all(in songs: some Sequence<Track>) -> [Album] {
+        Dictionary(grouping: songs, by: \.album).map(Album.init).sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+}
+
 /// Tags and cover art, read by macOS itself.
 nonisolated enum AudioTags {
     static let extensions: Set<String> = ["mp3", "m4a", "aac", "alac", "flac", "wav", "aif", "aiff"]
@@ -81,7 +98,7 @@ nonisolated enum AudioTags {
 @Observable final class MusicLibrary {
     private(set) var songs: [Track] = []
     private(set) var artists: [String] = []
-    private(set) var albums: [String] = []
+    private(set) var albums: [Album] = []
     private(set) var folders: [URL] = []
     private(set) var isScanning = false
     @ObservationIgnored private var scanAgain = false
@@ -141,18 +158,14 @@ nonisolated enum AudioTags {
     }
 
     func show(_ tracks: [Track]) {
-        func sorted(_ names: some Sequence<String>) -> [String] { Set(names).sorted { $0.localizedStandardCompare($1) == .orderedAscending } }
         songs = tracks.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
-        artists = sorted(tracks.lazy.map(\.artist))
-        albums = sorted(tracks.lazy.map(\.album))
+        artists = Set(tracks.lazy.map(\.artist)).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+        albums = Album.all(in: tracks)
     }
 
-    func albums(by artist: String) -> [String] {
-        Set(songs.lazy.filter { $0.artist == artist }.map(\.album)).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
-    }
+    func albums(by artist: String) -> [Album] { Album.all(in: songs.lazy.filter { $0.artist == artist }) }
 
     func songs(on album: String, by artist: String?) -> [Track] {
-        songs.filter { $0.album == album && (artist == nil || $0.artist == artist) }
-            .sorted { ($0.number, $0.path) < ($1.number, $1.path) }
+        Album(name: album, songs: songs.filter { $0.album == album && (artist == nil || $0.artist == artist) }).songs
     }
 }

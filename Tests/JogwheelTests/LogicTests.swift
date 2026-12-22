@@ -229,6 +229,56 @@ import Testing
     }
 }
 
+/// Play on a highlighted row: albums and playlists start as a whole, everything else pauses and resumes.
+@Suite(.timeLimit(.minutes(1))) struct PlayButtonTests {
+    func song(_ title: String, _ artist: String, _ album: String, _ number: Int) -> Track { Track(path: "/\(title)", modified: 0, title: title, artist: artist, album: album, number: number, duration: 1) }
+    /// Finder stands in for Music, because it always runs. It is never asked anything, so these tests look at what Play would start.
+    func model(_ spotify: FakeSpotify) -> PlayerModel {
+        let model = spotify.model(music: AppleMusicApp(bundleID: "com.apple.finder", playlists: [.init(id: "road", name: "Road Trip")]))
+        model.library.show([song("Undertow", "Mara", "Low Tide", 2), song("Compass", "Mara", "Low Tide", 1), song("Duet", "Pilots", "Low Tide", 3), song("Knots", "Pilots", "North", 1)])
+        return model
+    }
+
+    @Test func albumsPlayInTheirOwnOrder() {
+        let model = model(FakeSpotify())
+        func titles(_ row: Row) -> [String]? { if case .files(let songs) = row.plays { songs.map(\.title) } else { nil } }
+        model.open(.albums)
+        #expect(model.rows.map(titles) == [["Compass", "Undertow", "Duet"], ["Knots"]])
+        model.open(.artist("Mara"))
+        #expect(model.rows.map(titles) == [["Compass", "Undertow"]])  // what the album's screen lists, too
+    }
+    @Test func playlistsPlayWhateverServiceTheyAreFrom() async {
+        let spotify = FakeSpotify(), model = model(spotify)
+        model.open(.playlists)
+        let load = await spotify.start { await model.account.loadPlaylists() }
+        spotify.reply(to: "me/playlists", 200, FakeSpotify.playlists); await load.value
+        let party = Playable.spotify("spotify:playlist:4uLU6hMCjMI75M1A2tKUQC")
+        #expect(model.rows.map(\.title) == ["My Files", "Road Trip", "Liked Songs", "Party"])
+        #expect(model.rows.map(\.plays) == [.files(model.library.songs), .appleMusic("road"), nil, party])
+        model.open(.appleMusic); #expect(model.rows.map(\.plays) == [.appleMusic("road")])
+        model.open(.spotify); #expect(model.rows.map(\.plays) == [nil, party])
+    }
+    @Test func otherRowsStartNothing() {
+        let model = model(FakeSpotify())
+        for screen in [.main, .music, .artists, .songs, .album("Low Tide", by: nil), .applePlaylist(id: "road", name: ""), FakeSpotify.screen("party"), .liked, .source, .settings, .about, .color, .mainMenu] as [Screen] {
+            model.open(screen)
+            #expect(model.rows.allSatisfy { $0.plays == nil }, "\(screen)")
+        }
+    }
+    @Test func pressingPlayStartsTheHighlightedAlbum() {
+        let model = model(FakeSpotify()), before = model.choice
+        defer { model.choice = before }
+        model.choice = .files
+        model.open(.songs)
+        model.press(.playPause)
+        #expect(model.path.screen == .songs && model.message == nil)
+        model.open(.albums)
+        model.press(.playPause)
+        // These songs don't exist, so getting this far is how it shows.
+        #expect(model.path.screen == .nowPlaying && model.message?.hasPrefix("These files won't open") == true)
+    }
+}
+
 @Suite struct ButtonTests {
     func playing(_ model: PlayerModel, app: String = "browser") {
         model.system.accept(SystemReport(app: app, playing: false, title: "T", artist: "", album: "", duration: 200, elapsed: 50, age: 0))
@@ -439,6 +489,12 @@ import Testing
         queue.setShuffle(false)
         #expect(queue.tracks == songs && queue.index == 2)
         #expect(PlayQueue([], startAt: 0, shuffle: false) == nil)
+    }
+    @Test func aWholeListStartsAtItsFirstSongUnlessShuffled() {
+        func starts(shuffle: Bool) -> Set<Track> { Set((0..<200).map { _ in PlayQueue(songs, shuffle: shuffle)!.current }) }
+        #expect(starts(shuffle: false) == [songs[0]])
+        #expect(starts(shuffle: true) == Set(songs))
+        #expect(PlayQueue([], shuffle: true) == nil)
     }
 }
 

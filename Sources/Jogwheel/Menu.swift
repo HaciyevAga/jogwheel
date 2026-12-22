@@ -52,10 +52,15 @@ nonisolated enum MainItem: String, CaseIterable, Sendable {
     }
 }
 
+/// An album or playlist that can be played as a whole.
+nonisolated enum Playable: Equatable, Sendable { case files([Track]), appleMusic(String), spotify(String) }
+
 struct Row {
     var title: String
     var detail = ""
     var opens = false
+    /// What Play starts while this row is highlighted. Without it, Play pauses and resumes.
+    var plays: Playable?
     var action: () -> Void
 }
 

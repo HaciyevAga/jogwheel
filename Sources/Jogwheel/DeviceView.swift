@@ -173,11 +173,11 @@ struct WheelView: View {
         .accessibilityRepresentation {
             VStack {
                 Button("Select") { model.press(.select) }
-                    .accessibilityValue(model.path.screen == .nowPlaying ? "" : model.rows.indices.contains(model.path.selected) ? model.rows[model.path.selected].title : "")
+                    .accessibilityValue(model.highlighted?.title ?? "")
                     .accessibilityAdjustableAction { model.turn($0 == .increment ? 1 : -1) }
                 Button("Menu") { model.press(.menu) }
                 Button("Previous") { model.press(.previous) }
-                Button(model.nowPlaying?.isPlaying == true ? "Pause" : "Play") { model.press(.playPause) }
+                Button(model.nowPlaying?.isPlaying == true && model.highlighted?.plays == nil ? "Pause" : "Play") { model.press(.playPause) }
                 Button("Next") { model.press(.next) }
             }
         }

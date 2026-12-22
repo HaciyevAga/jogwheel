@@ -14,8 +14,9 @@ nonisolated struct PlayQueue: Sendable {
     private(set) var tracks: [Track]
     private(set) var index: Int
 
-    init?(_ list: [Track], startAt start: Int, shuffle: Bool) {
-        guard list.indices.contains(start) else { return nil }
+    /// Without a start, the whole list plays: from its first song, or from a random one when shuffled.
+    init?(_ list: [Track], startAt start: Int? = nil, shuffle: Bool) {
+        guard let start = start ?? (shuffle ? list.indices.randomElement() : 0), list.indices.contains(start) else { return nil }
         original = list
         tracks = list
         index = start
@@ -65,7 +66,7 @@ nonisolated struct PlayQueue: Sendable {
     @ObservationIgnored private var queue: PlayQueue?
     @ObservationIgnored private var remoteReady = false
 
-    func play(_ tracks: [Track], startAt index: Int, shuffled: Bool? = nil) {
+    func play(_ tracks: [Track], startAt index: Int? = nil, shuffled: Bool? = nil) {
         if let shuffled, shuffled != shuffle { shuffle = shuffled }
         queue = PlayQueue(tracks, startAt: index, shuffle: shuffle)
         load(play: true)
