@@ -81,6 +81,8 @@ nonisolated enum TokenStore {
     struct Playlist: Hashable { var id: String; var name: String; var uri: String }
     struct Song: Hashable { var name: String; var artist: String; var uri: String }
     enum List: Hashable { case liked, playlist(String) }
+    /// How loading is going. Counts visits, so that a slow reply can't disturb what was opened after it.
+    struct Load { var isLoading = false; var problem: String?; fileprivate var visit = 0 }
 
     nonisolated static let scheme = "io.github.haciyevaga.jogwheel"
     nonisolated static let redirect = "\(scheme)://callback"
@@ -88,21 +90,26 @@ nonisolated enum TokenStore {
     private(set) var state: State
     private(set) var playlists: [Playlist] = []
     private(set) var songs: [Song] = []
-    private(set) var openList: List?
-    private(set) var isLoading = false
-    private(set) var problem: String?
+    private(set) var playlistsLoad = Load()
+    private(set) var songsLoad = Load()
 
     @ObservationIgnored private var morePlaylists: URL?
     @ObservationIgnored private var moreSongs: URL?
     @ObservationIgnored private var access: (token: String, until: Date)?
+    @ObservationIgnored private let fetch: Fetch
     @ObservationIgnored private var refreshing: Task<String, Error>?
     @ObservationIgnored private var session: ASWebAuthenticationSession?
 
     var clientID: String { UserDefaults.standard.string(forKey: "spotifyClientID") ?? "" }
 
-    override init() {
+    typealias Fetch = @Sendable (URLRequest) async throws -> (Data, HTTPURLResponse)
+
+    /// Tests answer for Spotify, and bring a login so that they never touch the keychain.
+    init(access: (token: String, until: Date)? = nil, fetch: @escaping Fetch = { try await SpotifyHTTP.shared.fetch($0) }) {
+        self.access = access
+        self.fetch = fetch
         // The flag avoids a keychain prompt for people who never connected Spotify.
-        state = UserDefaults.standard.bool(forKey: "spotifyConnected") ? .connected : .disconnected
+        state = access != nil || UserDefaults.standard.bool(forKey: "spotifyConnected") ? .connected : .disconnected
     }
 
     nonisolated static func isValid(clientID: String) -> Bool { clientID.wholeMatch(of: /[0-9a-fA-F]{32}/) != nil }
@@ -164,7 +171,8 @@ nonisolated enum TokenStore {
         TokenStore.delete()
         UserDefaults.standard.removeObject(forKey: "spotifyConnected")
         access = nil
-        playlists = []; songs = []; openList = nil; morePlaylists = nil; moreSongs = nil
+        playlists = []; songs = []; morePlaylists = nil; moreSongs = nil
+        playlistsLoad = Load(visit: playlistsLoad.visit + 1); songsLoad = Load(visit: songsLoad.visit + 1)
         state = new
     }
 
@@ -177,7 +185,7 @@ nonisolated enum TokenStore {
         let safe = CharacterSet.alphanumerics.intersection(.init(charactersIn: "\0"..."\u{7F}")).union(.init(charactersIn: "-._~"))
         request.httpBody = Data(fields.map { "\($0)=\($1.addingPercentEncoding(withAllowedCharacters: safe)!)" }.joined(separator: "&").utf8)
         let data: Data, response: HTTPURLResponse
-        do { (data, response) = try await SpotifyHTTP.shared.fetch(request) } catch { throw Problem.offline }
+        do { (data, response) = try await fetch(request) } catch { throw Problem.offline }
         if response.statusCode == 400 || response.statusCode == 401 {
             struct Reason: Decodable { var error: String? }
             let why = (try? JSONDecoder().decode(Reason.self, from: data))?.error ?? "error \(response.statusCode)"
@@ -224,7 +232,7 @@ nonisolated enum TokenStore {
             var request = URLRequest(url: url)
             request.setValue("Bearer \(try await accessToken())", forHTTPHeaderField: "Authorization")
             let data: Data, response: HTTPURLResponse
-            do { (data, response) = try await SpotifyHTTP.shared.fetch(request) } catch { throw Problem.offline }
+            do { (data, response) = try await fetch(request) } catch { throw Problem.offline }
             switch response.statusCode {
             case 200:
                 guard let value = try? JSONDecoder().decode(T.self, from: data) else { throw Problem.forbidden }
@@ -238,60 +246,62 @@ nonisolated enum TokenStore {
         throw Problem.expired
     }
 
-    private func attempt(_ work: () async throws -> Void) async {
-        isLoading = true
-        problem = nil
-        do { try await work() } catch Problem.expired { forget(.expired) } catch { problem = error.localizedDescription }
-        isLoading = false
+    /// Fetches a page. Gives nil if that failed, or if something else has been opened since.
+    private func page<Item: Decodable>(_ url: URL, of type: Item.Type, _ load: ReferenceWritableKeyPath<SpotifyLibrary, Load>) async -> Page<Item>? {
+        let visit = self[keyPath: load].visit + 1
+        self[keyPath: load] = Load(isLoading: true, visit: visit)
+        do {
+            let page = try await get(url, as: Page<Item>.self)
+            guard self[keyPath: load].visit == visit else { return nil }
+            self[keyPath: load].isLoading = false
+            return page
+        } catch Problem.expired { forget(.expired) } catch {
+            if self[keyPath: load].visit == visit { self[keyPath: load] = Load(problem: error.localizedDescription, visit: visit) }
+        }
+        return nil
     }
 
     func loadPlaylists() async {
-        guard state == .connected, playlists.isEmpty, !isLoading else { return }
+        guard state == .connected, playlists.isEmpty, !playlistsLoad.isLoading else { return }
         await fetchPlaylists(URL(string: "https://api.spotify.com/v1/me/playlists?limit=50")!)
     }
 
     private func fetchPlaylists(_ url: URL) async {
-        await attempt {
-            let page = try await get(url, as: Page<PlaylistItem>.self)
-            playlists += (page.items ?? []).compactMap { p in
-                guard let p, let id = p.id, let uri = p.uri, SpotifyApp.isSafe(uri: uri) else { return nil }
-                return Playlist(id: id, name: p.name ?? "Untitled playlist", uri: uri)
-            }
-            morePlaylists = page.next
+        guard let page = await page(url, of: PlaylistItem.self, \.playlistsLoad) else { return }
+        playlists += (page.items ?? []).compactMap { p in
+            guard let p, let id = p.id, let uri = p.uri, SpotifyApp.isSafe(uri: uri) else { return nil }
+            return Playlist(id: id, name: p.name ?? "Untitled playlist", uri: uri)
         }
+        morePlaylists = page.next
     }
 
     func open(_ list: List) async {
-        openList = list
         songs = []
         moreSongs = nil
         switch list {
-        case .liked: await fetchSongs(URL(string: "https://api.spotify.com/v1/me/tracks?limit=50")!, for: list)
-        case .playlist(let id): await fetchSongs(URL(string: "https://api.spotify.com/v1/playlists")!.appending(path: id).appending(path: "items").appending(queryItems: [.init(name: "limit", value: "50")]), for: list)
+        case .liked: await fetchSongs(URL(string: "https://api.spotify.com/v1/me/tracks?limit=50")!)
+        case .playlist(let id): await fetchSongs(URL(string: "https://api.spotify.com/v1/playlists")!.appending(path: id).appending(path: "items").appending(queryItems: [.init(name: "limit", value: "50")]))
         }
     }
 
-    private func fetchSongs(_ url: URL, for list: List) async {
-        await attempt {
-            let page = try await get(url, as: Page<SongItem>.self)
-            guard openList == list else { return }
-            songs += (page.items ?? []).compactMap { s in
-                guard let d = s?.details, let uri = d.uri, SpotifyApp.isSafe(uri: uri) else { return nil }
-                return Song(name: d.name ?? "Untitled", artist: (d.artists ?? []).compactMap(\.name).joined(separator: ", "), uri: uri)
-            }
-            moreSongs = page.next
+    private func fetchSongs(_ url: URL) async {
+        guard let page = await page(url, of: SongItem.self, \.songsLoad) else { return }
+        songs += (page.items ?? []).compactMap { s in
+            guard let d = s?.details, let uri = d.uri, SpotifyApp.isSafe(uri: uri) else { return nil }
+            return Song(name: d.name ?? "Untitled", artist: (d.artists ?? []).compactMap(\.name).joined(separator: ", "), uri: uri)
         }
+        moreSongs = page.next
     }
 
     /// Call as the user nears the end of a list.
     func loadMorePlaylists() async {
-        guard !isLoading, let url = morePlaylists else { return }
+        guard !playlistsLoad.isLoading, let url = morePlaylists else { return }
         morePlaylists = nil
         await fetchPlaylists(url)
     }
     func loadMoreSongs() async {
-        guard !isLoading, let url = moreSongs, let list = openList else { return }
+        guard !songsLoad.isLoading, let url = moreSongs else { return }
         moreSongs = nil
-        await fetchSongs(url, for: list)
+        await fetchSongs(url)
     }
 }

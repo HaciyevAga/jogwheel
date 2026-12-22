@@ -9,7 +9,7 @@ import SwiftUI
     let music: AppleMusicApp
     let system = SystemNowPlaying()
     let library = MusicLibrary()
-    let account = SpotifyLibrary()
+    let account: SpotifyLibrary
 
     private(set) var path = MenuPath()
     private(set) var goingBack = false
@@ -40,8 +40,9 @@ import SwiftUI
     @ObservationIgnored private var scrubCommit: Task<Void, Never>?
     @ObservationIgnored private var messageTimer: Task<Void, Never>?
 
-    init(music: AppleMusicApp = AppleMusicApp()) {
+    init(music: AppleMusicApp = AppleMusicApp(), account: SpotifyLibrary = SpotifyLibrary()) {
         self.music = music
+        self.account = account
         files.onChange = { [weak self] in self?.update() }
         spotify.onChange = { [weak self] in self?.update() }
         music.onChange = { [weak self] in self?.update() }
@@ -82,9 +83,13 @@ import SwiftUI
         return system.isAvailable ? "Play something in any app, or pick a song in My Music."
             : "This version of macOS won't share what other apps play. Apple Music, Spotify and My Music still work."
     }
-    private func reason(for app: ScriptedApp, _ name: String) -> String {
-        app.isDenied ? Self.allow(name) : app.isRunning ? "Play something in \(name)." : "Open \(name) and play something."
+    private func reason(for app: ScriptedApp, _ name: String) -> String { Self.reason(name, app.trouble, isRunning: app.isRunning) }
+    static func reason(_ name: String, _ trouble: AppEvents.Failure?, isRunning: Bool) -> String {
+        if trouble == .denied { return allow(name) }
+        guard isRunning else { return "Open \(name) and play something." }
+        return trouble == .noAnswer ? silent(name) : "Play something in \(name)."
     }
+    private static func silent(_ name: String) -> String { "\(name) isn't answering. If macOS asks, allow Jogwheel to control it." }
     private static func allow(_ name: String) -> String { "Allow Jogwheel to control \(name) in System Settings, Privacy & Security, Automation." }
 
     private func update() {
@@ -136,7 +141,8 @@ import SwiftUI
                 update()
                 open(.nowPlaying)
             } else {
-                show(app.isDenied ? Self.allow(name) : app.isRunning ? "\(name) couldn't play that." : "\(name) couldn't be opened. Is it installed?")
+                show(app.isDenied ? Self.allow(name) : !app.isRunning ? "\(name) couldn't be opened. Is it installed?"
+                    : app.trouble == .noAnswer ? Self.silent(name) : "\(name) couldn't play that.")
             }
         }
     }
@@ -318,9 +324,9 @@ import SwiftUI
         case .applePlaylist: music.problem ?? (music.isLoading ? "Loading…" : music.songs.isEmpty ? "This playlist is empty." : nil)
         case .spotify where account.state == .expired: "Your Spotify login ended."
         case .spotify where account.state != .connected: "Spotify already works as a remote. Connect it to browse playlists too."
-        case .spotify: account.problem ?? (account.isLoading ? "Loading…" : nil)
+        case .spotify: account.playlistsLoad.problem ?? (account.playlistsLoad.isLoading ? "Loading…" : nil)
         case .liked, .playlist:
-            account.problem ?? (account.isLoading ? "Loading…" : account.songs.isEmpty ? "Spotify only lists songs from playlists you made." : nil)
+            account.songsLoad.problem ?? (account.songsLoad.isLoading ? "Loading…" : account.songs.isEmpty ? "Spotify only lists songs from playlists you made." : nil)
         case .source where choice == .auto: "Follows whichever app is playing."
         default: nil
         }

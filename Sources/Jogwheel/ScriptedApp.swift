@@ -12,7 +12,9 @@ import Observation
     @ObservationIgnored let events: AppEvents
     private(set) var nowPlaying: NowPlaying?
     private(set) var volume: Int?
-    private(set) var isDenied = false
+    /// Why the app can't be controlled, until it answers again.
+    private(set) var trouble: AppEvents.Failure?
+    var isDenied: Bool { trouble == .denied }
     @ObservationIgnored var onChange: () -> Void = {}
     @ObservationIgnored private let suite: String
     @ObservationIgnored private let cover: String
@@ -83,12 +85,14 @@ import Observation
         guard isRunning else { throw AppEvents.Failure.failed }
         do {
             let answer = try await events.run(work)
-            if isDenied { isDenied = false }
+            if trouble != nil { trouble = nil }
             return answer
-        } catch {
-            if case AppEvents.Failure.denied = error, !isDenied { isDenied = true }
-            throw error
-        }
+        } catch { note(error); throw error }
+    }
+
+    func note(_ error: any Error) {
+        guard let failure = error as? AppEvents.Failure, failure != .failed, failure != trouble else { return }
+        trouble = failure
     }
 
     private func tell(_ work: @escaping @Sendable (AppEvents) throws -> Void) {
