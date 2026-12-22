@@ -12,6 +12,7 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
     let music: AppleMusicApp
     let system = SystemNowPlaying()
     let library = MusicLibrary()
+    let covers = SmallCovers()
     let power = BatteryMonitor()
     let account: SpotifyLibrary
 
@@ -327,6 +328,11 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
         func songs(_ tracks: [Track], showArtist: Bool) -> [Row] {
             tracks.enumerated().map { i, t in Row(title: t.title, detail: showArtist ? t.artist : clock(t.duration)) { [self] in playFiles(tracks, at: i) } }
         }
+        func album(_ album: Album, by artist: String? = nil) -> Row {
+            let count = album.songs.count
+            return Row(title: album.name, detail: artist == nil ? album.artist : count == 1 ? "1 Song" : "\(count) Songs", opens: true,
+                       plays: .files(album.songs), cover: album.songs.first) { [self] in open(.album(album.name, by: artist)) }
+        }
         let addFolder = Row(title: "Add Music…") { [self] in chooseFolder() }
 
         switch path.screen {
@@ -339,8 +345,8 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
             // Spotify comes last, because its list grows at the end while you scroll.
             return (library.songs.isEmpty ? [] : [link("My Files", .songs, plays: .files(library.songs))]) + appleMusicPart + spotifyPart
         case .artists: return library.artists.map { link($0, .artist($0)) }
-        case .artist(let name): return library.albums(by: name).map { link($0.name, .album($0.name, by: name), plays: .files($0.songs)) }
-        case .albums: return library.albums.map { link($0.name, .album($0.name, by: nil), plays: .files($0.songs)) }
+        case .artist(let name): return library.albums(by: name).map { album($0, by: name) }
+        case .albums: return library.albums.map { album($0) }
         case .album(let album, let artist): return songs(library.songs(on: album, by: artist), showArtist: false)
         case .songs: return songs(library.songs, showArtist: true)
         case .appleMusic:

@@ -1,6 +1,7 @@
 import AudioToolbox
 import AVFoundation
-import Foundation
+import AppKit
+import ImageIO
 import Observation
 
 nonisolated struct Track: Codable, Hashable, Sendable {
@@ -18,10 +19,12 @@ nonisolated struct Album: Hashable, Sendable {
     let name: String
     /// In the order of the album.
     let songs: [Track]
+    let artist: String
 
     init(name: String, songs: [Track]) {
         self.name = name
         self.songs = songs.sorted { ($0.number, $0.path) < ($1.number, $1.path) }
+        artist = Set(songs.map(\.artist)).count > 1 ? "Various Artists" : songs.first?.artist ?? ""
     }
 
     /// Sorted by name.
@@ -77,6 +80,14 @@ nonisolated enum AudioTags {
         return names.lazy.compactMap { try? Data(contentsOf: url.deletingLastPathComponent().appending(path: $0)) }.first
     }
 
+    /// The cover at the size of a row in the album lists. It is decoded here, so that drawing it costs nothing.
+    static func smallCover(path: String) async -> CGImage? {
+        guard let data = await artwork(path: path), let picture = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+        let options: [CFString: Any] = [kCGImageSourceThumbnailMaxPixelSize: 80, kCGImageSourceCreateThumbnailFromImageAlways: true,
+                                        kCGImageSourceCreateThumbnailWithTransform: true, kCGImageSourceShouldCacheImmediately: true]
+        return CGImageSourceCreateThumbnailAtIndex(picture, 0, options as CFDictionary)
+    }
+
     /// Rereads only files that changed since `known`.
     static func scan(_ folders: [URL], known: [String: Track]) -> [Track] {
         var found: [String: Track] = [:]
@@ -91,6 +102,21 @@ nonisolated enum AudioTags {
             }
         }
         return Array(found.values)
+    }
+}
+
+/// The covers in the album lists, kept once they have been on the screen.
+@Observable final class SmallCovers {
+    /// An album without a cover is remembered as nil.
+    // ponytail: never emptied. A cover takes 25 KB, so a thousand albums take 25 MB; use NSCache if that gets too much.
+    private(set) var images: [Track: NSImage?] = [:]
+    @ObservationIgnored private var loading: Set<Track> = []
+
+    func load(_ song: Track) async {
+        guard images[song] == nil, loading.insert(song).inserted else { return }
+        let small = await Task.detached(priority: .userInitiated) { await AudioTags.smallCover(path: song.path) }.value
+        loading.remove(song)
+        images.updateValue(small.map { NSImage(cgImage: $0, size: .zero) }, forKey: song)
     }
 }
 

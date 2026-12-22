@@ -92,13 +92,18 @@ nonisolated private func folder(_ name: String) -> URL? { ProcessInfo.processInf
         silence.frameLength = 8000
         let file = try AVAudioFile(forWriting: song, settings: [AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: 8000, AVNumberOfChannelsKey: 1, AVLinearPCMBitDepthKey: 16])
         for _ in 0..<seconds { try file.write(from: silence) }
+        try drawCover(sky: [.orange, .pink, .indigo], sun: .yellow, sea: .indigo, in: folder)
+        return Track(path: song.path, modified: 0, title: "Harbour Lights", artist: "Mara Quill", album: "Low Tide", number: 1, duration: Double(seconds))
+    }
+
+    private func drawCover(sky: [Color], sun: Color, sea: Color, in folder: URL) throws {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let cover = ImageRenderer(content: ZStack {
-            LinearGradient(colors: [.orange, .pink, .indigo], startPoint: .top, endPoint: .bottom)
-            Circle().fill(.yellow).frame(width: 110).offset(y: 10)
-            Rectangle().fill(.indigo).frame(height: 110).offset(y: 95)
+            LinearGradient(colors: sky, startPoint: .top, endPoint: .bottom)
+            Circle().fill(sun).frame(width: 110).offset(y: 10)
+            Rectangle().fill(sea).frame(height: 110).offset(y: 95)
         }.frame(width: 300, height: 300))
         try NSBitmapImageRep(cgImage: cover.cgImage!).representation(using: .png, properties: [:])!.write(to: folder.appending(path: "cover.png"))
-        return Track(path: song.path, modified: 0, title: "Harbour Lights", artist: "Mara Quill", album: "Low Tide", number: 1, duration: Double(seconds))
     }
 
     @Test(.enabled(if: folder("SNAPSHOT_DIR") != nil)) func pictures() async throws {
@@ -120,9 +125,17 @@ nonisolated private func folder(_ name: String) -> URL? { ProcessInfo.processInf
             model.power.battery = Battery([["Type": "InternalBattery", "Current Capacity": left, "Max Capacity": 100, "Power Source State": state, "Is Charging": charging]])
         }
         let names = [("Ağ gəmi", "Dəniz", "Xəzər"), ("A Very Long Song Title That Keeps Going Past the Edge", "Somebody", "Album"), ("Compass", "Mara Quill", "Low Tide"),
-                     ("Fog Signal", "The Pilots", "North"), ("Knots", "The Pilots", "North"), ("Lanterns", "Mara Quill", "Low Tide"), ("Undertow", "Dəniz", "Xəzər")]
-        let song = try silentSong(in: temporary)
-        model.library.show([song] + names.enumerated().map { Track(path: "/\($0)", modified: 0, title: $1.0, artist: $1.1, album: $1.2, number: $0 + 2, duration: 200) })
+                     ("Fog Signal", "The Pilots", "North"), ("Knots", "The Pilots", "North"), ("Lanterns", "Mara Quill", "Low Tide"), ("Undertow", "Dəniz", "Xəzər"),
+                     ("Embers", "Mara Quill", "Songs from the Lighthouse at the End of the World"), ("Drift", "Mara Quill", "Salt")]
+        let song = try silentSong(in: temporary.appending(path: "Low Tide"))
+        // "Album" stays without a cover.
+        for (album, sky, sun, sea) in [("Xəzər", [.cyan, .blue], .white, .teal), ("North", [.black, .indigo, .green], .mint, .black), ("Salt", [.white, .gray], .red, .black),
+                                       ("Songs from the Lighthouse at the End of the World", [.purple, .orange], .yellow, .brown)] as [(String, [Color], Color, Color)] {
+            try drawCover(sky: sky, sun: sun, sea: sea, in: temporary.appending(path: album))
+        }
+        model.library.show([song] + names.enumerated().map { i, n in
+            Track(path: temporary.appending(path: "\(n.2)/\(i).mp3").path, modified: 0, title: n.0, artist: n.1, album: n.2, number: i + 2, duration: 200)
+        })
         var count = 0
         /// With a desktop color, the player is pictured in front of a plain window of that color.
         func shot(_ name: String, on desktop: NSColor? = nil) async throws {
@@ -175,6 +188,7 @@ nonisolated private func folder(_ name: String) -> URL? { ProcessInfo.processInf
         try await screen(.artists, row: 1, "artists")
         try await screen(.artist("Mara Quill"), "artist")
         try await screen(.albums, row: 1, "albums")
+        try await screen(.albums, row: 5, "albums-end")
         try await screen(.album("Low Tide", by: nil), row: 1, "album")
         try await screen(.songs, row: 5, "songs")
         try await screen(.songs, row: 0, "songs-long-title")

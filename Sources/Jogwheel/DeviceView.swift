@@ -6,10 +6,11 @@ import SwiftUI
 
 // The screen is copied from the 320 x 240 pictures in Apple's guide, where one of its pixels is 0.7 points here:
 // https://cdsassets.apple.com/live/6GJYWVAV/user/ma1195_ipod_classic_160gb_user_guide.pdf (pages 8, 13 and 24)
+// The guide has no picture of the album lists. Those are measured from a photo: https://the-gadgeteer.com/assets/apple-ipod-classic-26.jpg
 
 extension PlayerModel {
-    /// Text on the screen, in the typeface the user picked. `size` counts for Helvetica only.
-    fileprivate func label(_ text: String, _ size: CGFloat = 12) -> Text { Text(text).font(typeface.font(size, for: text)) }
+    /// Text on the screen, in the typeface the user picked. `size` and `weight` count for Helvetica only.
+    fileprivate func label(_ text: String, _ size: CGFloat = 12, _ weight: Font.Weight = .bold) -> Text { Text(text).font(typeface.font(size, weight, for: text)) }
 }
 
 private func vertical(_ colors: [Color]) -> LinearGradient { LinearGradient(colors: colors, startPoint: .top, endPoint: .bottom) }
@@ -219,12 +220,13 @@ struct WheelView: View {
 /// The song's cover, or a grey note when it has none.
 struct CoverView: View {
     let image: NSImage?
+    var note = 38.0
 
     var body: some View {
         if let image { Image(nsImage: image).resizable().aspectRatio(contentMode: .fill) }
         else {
             vertical(ScreenColor.noCover)
-                .overlay { Image(systemName: "music.note").font(.system(size: 38, weight: .medium)).foregroundStyle(ScreenColor.noCoverNote) }
+                .overlay { Image(systemName: "music.note").font(.system(size: note, weight: .medium)).foregroundStyle(ScreenColor.noCoverNote) }
         }
     }
 }
@@ -338,20 +340,43 @@ private struct TitleBar: View {
     }
 }
 
+/// An album's cover, at the left edge of its row.
+private struct RowCover: View {
+    let song: Track, covers: SmallCovers
+
+    var body: some View {
+        CoverView(image: covers.images[song] ?? nil, note: 18)
+            .frame(width: MenuView.albumHeight, height: MenuView.albumHeight).clipped()
+            .task(id: song) {
+                // Rows that fly past while the wheel spins aren't worth reading a file for.
+                try? await Task.sleep(for: .milliseconds(80))
+                if !Task.isCancelled { await covers.load(song) }
+            }
+            .accessibilityHidden(true)
+    }
+}
+
 struct MenuView: View {
-    static let rowHeight = 19.0
+    static let rowHeight = 19.0, albumHeight = 38.5  // 55 of the original's pixels, so that four fill the screen
     let model: PlayerModel
 
     var body: some View {
-        let rows = model.rows, selected = model.path.selected, fits = MenuPath.fits
+        let rows = model.rows, selected = model.path.selected, fits = model.path.fits, height = rows.first?.cover == nil ? Self.rowHeight : Self.albumHeight
         let first = model.path.top(of: rows.count)
         VStack(alignment: .leading, spacing: 0) {
             ForEach(first..<min(first + fits, rows.count), id: \.self) { i in
                 let row = rows[i], on = i == selected
                 HStack(spacing: 0) {
-                    model.label(row.title).lineLimit(1).layoutPriority(1)
+                    if let song = row.cover {
+                        RowCover(song: song, covers: model.covers).padding(.leading, -5).padding(.trailing, 7)
+                        VStack(alignment: .leading, spacing: 0) {
+                            model.label(row.title)
+                            model.label(row.detail, 11, .regular).opacity(on ? 1 : 0.6)
+                        }
+                        .lineLimit(1)
+                    } else { model.label(row.title).lineLimit(1).layoutPriority(1) }
                     Spacer(minLength: 5)
-                    if !row.detail.isEmpty {
+                    if !row.detail.isEmpty, row.cover == nil {
                         // Short ones stay whole next to a long title, rather than shrink to "S…".
                         let short = row.detail.count < 12
                         model.label(row.detail, 11).lineLimit(1).fixedSize(horizontal: short, vertical: false)
@@ -361,13 +386,15 @@ struct MenuView: View {
                     if row.opens { Image(systemName: "chevron.right").font(.system(size: 9, weight: .heavy)).padding(.leading, 4).opacity(on ? 1 : 0) }
                 }
                 .padding(.horizontal, 5)
-                .frame(height: Self.rowHeight)
+                .frame(height: height)
                 .foregroundStyle(on ? .white : .black)
                 .background {
                     if on {
                         vertical(ScreenColor.highlight)
                             .overlay(alignment: .top) { ScreenColor.highlightLines[0].frame(height: 0.5) }
                             .overlay(alignment: .bottom) { ScreenColor.highlightLines[1].frame(height: 0.5) }
+                    } else if row.cover != nil {
+                        Color.clear.overlay(alignment: .bottom) { ScreenColor.rowLine.frame(height: 0.5) }
                     }
                 }
                 .contentShape(.rect)
@@ -384,7 +411,7 @@ struct MenuView: View {
         .padding(.trailing, rows.count > fits ? 8 : 0)
         .overlay(alignment: .topTrailing) {
             if rows.count > fits {
-                let track = Double(fits) * Self.rowHeight, bar = max(14, track * Double(fits) / Double(rows.count))
+                let track = Double(fits) * height, bar = max(14, track * Double(fits) / Double(rows.count))
                 ZStack(alignment: .top) {
                     ScreenColor.scrollTrack
                     Capsule().fill(vertical(ScreenColor.highlight)).frame(width: 6, height: bar)

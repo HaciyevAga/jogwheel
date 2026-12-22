@@ -128,9 +128,9 @@ import Testing
         path.move(by: 1, of: 0); #expect(path.selected == 0)
     }
     @Test func mainMenuFitsWithoutScrolling() {
-        let rows = PlayerModel().rows
-        #expect(rows.map(\.title) == ["Music", "Source", "Settings", "Shuffle Songs", "Now Playing"])
-        #expect(rows.count <= MenuPath.fits)
+        let model = PlayerModel()
+        #expect(model.rows.map(\.title) == ["Music", "Source", "Settings", "Shuffle Songs", "Now Playing"])
+        #expect(model.rows.count <= model.path.fits)
     }
     @Test func mainMenuItemsCanBeAddedAndRemoved() {
         let model = PlayerModel()
@@ -164,8 +164,8 @@ import Testing
             for step in [1, 1, 5, -2, 9, 99, -1, -7, -99, 3] {
                 path.move(by: step, of: count)
                 let top = path.top(of: count)
-                #expect(top >= 0 && path.selected >= top && path.selected < top + MenuPath.fits)
-                #expect(top == 0 || top + MenuPath.fits <= count)
+                #expect(top >= 0 && path.selected >= top && path.selected < top + path.fits)
+                #expect(top == 0 || top + path.fits <= count)
             }
         }
     }
@@ -177,6 +177,54 @@ import Testing
         path.move(by: -1, of: 20); #expect(path.top(of: 20) == 0)
         path.move(by: 99, of: 20); #expect(path.top(of: 20) == 12)
         #expect(path.top(of: 9) == 1)  // the list got shorter
+    }
+    @Test func albumListsShowFourTallRows() {
+        for screen in [Screen.albums, .artist("Mara")] {
+            var path = MenuPath()
+            path.open(screen)
+            path.move(by: 3, of: 20); #expect(path.top(of: 20) == 0)
+            path.move(by: 1, of: 20); #expect(path.top(of: 20) == 1)
+            path.open(.album("North", by: nil))
+            path.move(by: 7, of: 20); #expect(path.top(of: 20) == 0)
+            path.back(); #expect(path.top(of: 20) == 1 && path.selected == 4)
+        }
+    }
+}
+
+@Suite struct AlbumListTests {
+    func song(_ artist: String, _ album: String, _ number: Int, in folder: String = "") -> Track { Track(path: "\(folder)/\(album)\(number).mp3", modified: 0, title: "", artist: artist, album: album, number: number, duration: 1) }
+
+    @Test func rowsNameTheArtistOrCountTheSongs() {
+        let model = PlayerModel()
+        model.library.show([song("Mara", "Low Tide", 2), song("Pilots", "Low Tide", 1), song("Mara", "Solo", 1), song("Mara", "Low Tide", 3)])
+        model.open(.albums)
+        #expect(model.rows.map(\.title) == ["Low Tide", "Solo"] && model.rows.map(\.detail) == ["Various Artists", "Mara"])
+        #expect(model.rows.map { $0.cover?.number } == [1, 1])  // the album's first song has its cover
+        model.open(.artist("Mara"))
+        #expect(model.rows.map(\.title) == ["Low Tide", "Solo"] && model.rows.map(\.detail) == ["2 Songs", "1 Song"])
+        model.open(.artists)
+        #expect(model.rows.allSatisfy { $0.cover == nil })
+    }
+    @Test func coversAreKeptSmall() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "jogwheel-\(UUID())")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let picture = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 900, pixelsHigh: 900, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+        try picture.representation(using: .png, properties: [:])!.write(to: folder.appending(path: "cover.png"))
+        let covers = SmallCovers(), song = song("Mara", "Low Tide", 1, in: folder.path)
+        await covers.load(song)
+        let small = try #require(covers.images[song] ?? nil)
+        #expect(small.size.width == small.size.height && small.size.width < 100)
+        // Kept: the file isn't read again.
+        try FileManager.default.removeItem(at: folder)
+        await covers.load(song)
+        #expect(covers.images[song] == small)
+    }
+    @Test func aMissingCoverIsRemembered() async {
+        let covers = SmallCovers(), song = song("Mara", "Low Tide", 1, in: "/nowhere")
+        #expect(covers.images[song] == nil)
+        await covers.load(song)
+        #expect(covers.images[song] == .some(nil))
     }
 }
 

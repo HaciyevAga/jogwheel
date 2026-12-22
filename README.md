@@ -27,7 +27,7 @@ Needs macOS 15 or later. No account, no tracking.
 | Rewind / fast-forward | Keep left / right of the ring pressed | |
 | Go to the main menu | Keep Menu pressed | |
 
-Spin the wheel faster to speed through long lists; in your own music, a large letter shows where you are. Turn the clicking sound off with **Clicker** in Settings. **Color** in Settings changes the body to silver, black or gray.
+Spin the wheel faster to speed through long lists; in your own music, a large letter shows where you are. Your albums show their covers, four to a screen. Turn the clicking sound off with **Clicker** in Settings. **Color** in Settings changes the body to silver, black or gray.
 
 On Now Playing, the wheel changes the volume. Press the centre button to move through the song instead, and again to shuffle your own files. Browsers have no separate volume here, so for them the wheel always moves through the song.
 
