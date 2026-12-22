@@ -2,6 +2,7 @@ import Foundation
 
 nonisolated enum Screen: Hashable, Sendable {
     case main, nowPlaying, music, artists, artist(String), albums, album(String, by: String?), songs
+    case appleMusic, applePlaylist(id: String, name: String)
     case spotify, liked, playlist(id: String, name: String, uri: String), source, settings
 
     var title: String {
@@ -14,6 +15,8 @@ nonisolated enum Screen: Hashable, Sendable {
         case .songs: "Songs"
         case .artist(let name): name
         case .album(let name, _): name
+        case .appleMusic: "Apple Music"
+        case .applePlaylist(_, let name): name
         case .spotify: "Spotify"
         case .liked: "Liked Songs"
         case .playlist(_, let name, _): name

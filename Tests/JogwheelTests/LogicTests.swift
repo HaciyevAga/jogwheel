@@ -50,7 +50,7 @@ import Testing
         #expect(speed.rows(for: -1, at: 3, of: 2000) == -1)
     }
     @Test func clicksOnlyWhenSomethingMoves() {
-        let model = PlayerModel()
+        let model = PlayerModel(), last = model.rows.count - 1
         var clicks = 0
         model.playClick = { clicks += 1 }
         model.turn(1); #expect(clicks == 1)
@@ -58,7 +58,7 @@ import Testing
         model.turn(1); #expect(clicks == 2)  // already at the end
         model.clicks = false
         defer { model.clicks = true }
-        model.turn(-1); #expect(clicks == 2 && model.path.selected == 3)
+        model.turn(-1); #expect(clicks == 2 && model.path.selected == last - 1)
     }
 }
 
@@ -109,6 +109,16 @@ import Testing
         path.move(by: 99, of: 5); #expect(path.selected == 4)
         path.move(by: -99, of: 5); #expect(path.selected == 0)
         path.move(by: 1, of: 0); #expect(path.selected == 0)
+    }
+    @Test func mainMenuFitsWithoutScrolling() {
+        let rows = PlayerModel().rows
+        #expect(rows.map(\.title) == ["Now Playing", "My Music", "Apple Music", "Spotify", "Source", "Settings"])
+        #expect(rows.count <= MenuView.fits)
+    }
+    @Test func browsingNeverOpensMusic() {
+        let model = PlayerModel(music: AppleMusicApp(bundleID: "io.github.haciyevaga.not-an-app"))
+        model.open(.appleMusic)
+        #expect(model.rows.map(\.title) == ["Open Music"] && model.note != nil)
     }
     @Test func selectedRowIsAlwaysVisible() {
         for count in 0...20 { for row in 0..<max(1, count) {
@@ -169,6 +179,7 @@ import Testing
     @Test func autoFollowsWhatPlays() {
         #expect(pick(app: "com.google.Chrome", playing: true) == .system)
         #expect(pick(app: SpotifyApp.bundleID, playing: true) == .spotify)
+        #expect(pick(app: AppleMusicApp.bundleID, playing: true) == .appleMusic)
         #expect(pick(loaded: true, files: true, app: SpotifyApp.bundleID, playing: true) == .files)
         #expect(pick(from: .files, loaded: true, app: "com.google.Chrome", playing: true) == .system)
     }
@@ -179,6 +190,7 @@ import Testing
     @Test func aChosenSourceStays() {
         #expect(pick(.files, app: "x", playing: true) == .files)
         #expect(pick(.spotify, loaded: true, files: true) == .spotify)
+        #expect(pick(.appleMusic, app: SpotifyApp.bundleID, playing: true) == .appleMusic)
     }
 }
 
