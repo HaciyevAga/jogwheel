@@ -275,3 +275,83 @@ import Testing
         #expect(music.playlists.isEmpty && music.songs.isEmpty && !music.isLoading)
     }
 }
+
+@Suite struct PermissionTests {
+    @Test func aSilentAppIsToldApartFromARefusal() {
+        #expect(AppEvents.Failure(code: -1712) == .noAnswer)
+        #expect(AppEvents.Failure(code: -1743) == .denied)
+        #expect(AppEvents.Failure(code: -1728) == .failed)
+    }
+    @Test func theLatestTroubleCounts() {
+        let app = SpotifyApp()
+        app.note(AppEvents.Failure.noAnswer); #expect(app.trouble == .noAnswer)
+        app.note(AppEvents.Failure.denied); #expect(app.isDenied)
+        app.note(AppEvents.Failure.failed); #expect(app.isDenied)  // says nothing about permission
+        app.note(AppEvents.Failure.noAnswer); #expect(app.trouble == .noAnswer)
+    }
+    /// macOS keeps the app from answering for as long as its permission question is open.
+    @Test func aWaitingQuestionIsMentioned() {
+        #expect(PlayerModel.reason("Spotify", .noAnswer, isRunning: true) == "Spotify isn't answering. If macOS asks, allow Jogwheel to control it.")
+        #expect(PlayerModel.reason("Spotify", nil, isRunning: true) == "Play something in Spotify.")
+        #expect(PlayerModel.reason("Spotify", .noAnswer, isRunning: false) == "Open Spotify and play something.")
+        #expect(PlayerModel.reason("Spotify", .denied, isRunning: true).hasPrefix("Allow Jogwheel to control Spotify in System Settings"))
+    }
+}
+
+/// Answers for Spotify without the network. Each reply waits until the test sends it.
+final class FakeSpotify {
+    private var waiting: [(url: String, done: CheckedContinuation<(Int, String), Never>)] = []
+
+    func model() -> PlayerModel {
+        PlayerModel(account: SpotifyLibrary(access: ("token", .distantFuture)) { [self] in await answer($0) })
+    }
+    private func answer(_ request: URLRequest) async -> (Data, HTTPURLResponse) {
+        let url = request.url!
+        let (status, json) = await withCheckedContinuation { waiting.append((url.absoluteString, $0)) }
+        return (Data(json.utf8), HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil)!)
+    }
+    /// Starts something, and returns once its request is waiting for a reply.
+    func start(_ work: @escaping () async -> Void) async -> Task<Void, Never> {
+        let before = waiting.count, task = Task { await work() }
+        while waiting.count == before { await Task.yield() }
+        return task
+    }
+    func reply(to part: String, _ status: Int, _ json: String = "{}") {
+        let i = waiting.firstIndex { $0.url.contains(part) }!
+        waiting.remove(at: i).done.resume(returning: (status, json))
+    }
+    static let song = #"{"items":[{"item":{"name":"Compass","uri":"spotify:track:4uLU6hMCjMI75M1A2tKUQC"}}],"next":null}"#
+    static func screen(_ id: String) -> Screen { .playlist(id: id, name: id, uri: "spotify:playlist:4uLU6hMCjMI75M1A2tKUQC") }
+}
+
+@Suite(.timeLimit(.minutes(1))) struct SpotifyListTests {
+    let spotify = FakeSpotify()
+
+    @Test func anErrorStaysWithItsOwnPlaylist() async {
+        let model = spotify.model()
+        let first = await spotify.start { await model.account.open(.playlist("first")) }
+        model.open(FakeSpotify.screen("second"))
+        let second = await spotify.start { await model.account.open(.playlist("second")) }
+        spotify.reply(to: "first", 403); await first.value
+        #expect(model.note == "Loading…")
+        spotify.reply(to: "second", 200, FakeSpotify.song); await second.value
+        #expect(model.note == nil && model.rows.map(\.title) == ["Play all", "Compass"])
+    }
+    @Test func aPlaylistsErrorStaysOutOfTheListOfPlaylists() async {
+        let model = spotify.model()
+        model.open(.spotify); model.open(FakeSpotify.screen("first"))
+        let first = await spotify.start { await model.account.open(.playlist("first")) }
+        spotify.reply(to: "first", 403); await first.value
+        #expect(model.note == "Spotify won't share this list.")
+        model.press(.menu)
+        #expect(model.path.screen == .spotify && model.note == nil)
+    }
+    @Test func openingAPlaylistTwiceShowsItsSongsOnce() async {
+        let model = spotify.model()
+        let one = await spotify.start { await model.account.open(.playlist("first")) }
+        let two = await spotify.start { await model.account.open(.playlist("first")) }
+        spotify.reply(to: "first", 200, FakeSpotify.song); await one.value
+        spotify.reply(to: "first", 200, FakeSpotify.song); await two.value
+        #expect(model.account.songs.count == 1)
+    }
+}

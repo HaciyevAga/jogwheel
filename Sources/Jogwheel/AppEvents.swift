@@ -3,7 +3,16 @@ import Foundation
 /// Asks another app things, and tells it what to do, with plain Apple events. Never launches the app.
 /// Not AppleScript: off the main thread it can hang for good, and on it the whole player would wait.
 nonisolated final class AppEvents: Sendable {
-    enum Failure: Error { case denied, failed }
+    enum Failure: Error {
+        case denied, noAnswer, failed
+        init(code: Int) {
+            switch code {
+            case errAEEventNotPermitted: self = .denied
+            case errAETimeout: self = .noAnswer  // the app is stuck, or macOS is still asking the user
+            default: self = .failed
+            }
+        }
+    }
     typealias Item = NSAppleEventDescriptor
 
     private let bundleID: String
@@ -26,7 +35,7 @@ nonisolated final class AppEvents: Sendable {
             reply = try message.sendEvent(options: [.waitForReply, .neverInteract], timeout: seconds)
             problem = Int(reply.paramDescriptor(forKeyword: Self.code("errn"))?.int32Value ?? 0)
         } catch { problem = (error as NSError).code }
-        guard problem == 0 else { throw problem == errAEEventNotPermitted ? Failure.denied : Failure.failed }
+        guard problem == 0 else { throw Failure(code: problem) }
         return reply.paramDescriptor(forKeyword: Self.code("----")) ?? .null()
     }
 
