@@ -2,6 +2,9 @@ import AppKit
 import Observation
 import SwiftUI
 
+/// What the bottom of Now Playing shows, and so what the wheel changes there.
+nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
+
 /// Connects the wheel and screen to whichever source is active.
 @Observable final class PlayerModel {
     let files = LocalPlayer()
@@ -9,6 +12,7 @@ import SwiftUI
     let music: AppleMusicApp
     let system = SystemNowPlaying()
     let library = MusicLibrary()
+    let power = BatteryMonitor()
     let account: SpotifyLibrary
 
     private(set) var path = MenuPath()
@@ -16,7 +20,11 @@ import SwiftUI
     private(set) var active = SourceKind.system
     private(set) var artwork: NSImage?
     private(set) var message: String?
-    private(set) var isScrubbing = false
+    private(set) var bar = Bar.progress
+    /// Shown large over a list while the wheel speeds through it.
+    private(set) var letter: String?
+    /// The Hold switch. While it is on, the wheel and buttons do nothing.
+    var isLocked = false
     /// Where the wheel has moved to in the song, until it stops turning.
     private(set) var scrubTarget: Double?
 
@@ -31,6 +39,14 @@ import SwiftUI
         didSet { UserDefaults.standard.set(clicks, forKey: "clicks") }
     }
 
+    var typeface = Typeface(rawValue: UserDefaults.standard.string(forKey: "typeface") ?? "") ?? .chicago {
+        didSet { UserDefaults.standard.set(typeface.rawValue, forKey: "typeface") }
+    }
+
+    var mainMenu = (UserDefaults.standard.stringArray(forKey: "mainMenu")?.compactMap(MainItem.init)).map(Set.init) ?? MainItem.standard {
+        didSet { UserDefaults.standard.set(mainMenu.map(\.rawValue), forKey: "mainMenu") }
+    }
+
     @ObservationIgnored var onKeepOnTop: (Bool) -> Void = { _ in }
     @ObservationIgnored var playClick: () -> Void = {}
     @ObservationIgnored var chooseFolder: () -> Void = {}
@@ -39,6 +55,8 @@ import SwiftUI
     @ObservationIgnored private var speed = WheelSpeed()
     @ObservationIgnored private var scrubCommit: Task<Void, Never>?
     @ObservationIgnored private var messageTimer: Task<Void, Never>?
+    @ObservationIgnored private var barTimer: Task<Void, Never>?
+    @ObservationIgnored private var letterTimer: Task<Void, Never>?
 
     init(music: AppleMusicApp = AppleMusicApp(), account: SpotifyLibrary = SpotifyLibrary()) {
         self.music = music
@@ -52,11 +70,12 @@ import SwiftUI
 
     func start() {
         if library.restore() > 0 { show("A music folder isn't available. Reconnect its drive, or add it again in Settings.") }
+        power.start()
         system.start()
         update()
     }
 
-    func stop() { system.stop(); music.setActive(false); spotify.setActive(false) }
+    func stop() { power.stop(); system.stop(); music.setActive(false); spotify.setActive(false) }
 
     // MARK: Sources
 
@@ -77,11 +96,11 @@ import SwiftUI
 
     /// Why nothing is on screen, and what to do about it.
     var emptyReason: String {
-        if active == .files { return "Pick a song in My Music." }
+        if active == .files { return "Pick a song in the Music menu." }
         if active == .appleMusic { return reason(for: music, "Music") }
         if active == .spotify { return reason(for: spotify, "Spotify") }
-        return system.isAvailable ? "Play something in any app, or pick a song in My Music."
-            : "This version of macOS won't share what other apps play. Apple Music, Spotify and My Music still work."
+        return system.isAvailable ? "Play something in any app, or pick a song in the Music menu."
+            : "This version of macOS won't share what other apps play. Apple Music, Spotify and your own files still work."
     }
     private func reason(for app: ScriptedApp, _ name: String) -> String { Self.reason(name, app.trouble, isRunning: app.isRunning) }
     static func reason(_ name: String, _ trouble: AppEvents.Failure?, isRunning: Bool) -> String {
@@ -96,7 +115,7 @@ import SwiftUI
         let picked = pickSource(choice: choice, current: active, filesLoaded: files.nowPlaying != nil,
                             filesPlaying: files.nowPlaying?.isPlaying ?? false,
                             systemApp: system.nowPlaying?.appID, systemPlaying: system.nowPlaying?.isPlaying ?? false)
-        if picked != active { active = picked }
+        if picked != active { active = picked; show(.progress) }
         music.setActive(active == .appleMusic)
         spotify.setActive(active == .spotify)
         loadArtwork(nowPlaying?.artwork)
@@ -158,12 +177,15 @@ import SwiftUI
     // MARK: Wheel
 
     func press(_ button: WheelButton) {
+        guard !isLocked else { return show("Hold is on. Click the switch on the top edge to turn it off.") }
         switch button {
         case .menu:
-            if isScrubbing { isScrubbing = false } else { goingBack = true; path.back() }
+            if bar == .position || bar == .shuffle { show(.progress) } else { goingBack = true; show(.progress); path.back() }
         case .select:
             if path.screen == .nowPlaying {
-                if volume != nil { isScrubbing.toggle() }
+                // Without a volume, the wheel always moves through the song.
+                let bars: [Bar] = [.progress] + (volume == nil ? [] : [.position]) + (active == .files ? [.shuffle] : [])
+                show(bars[((bars.firstIndex(of: bar) ?? 0) + 1) % bars.count])
             } else {
                 let rows = rows
                 if rows.indices.contains(path.selected) { rows[path.selected].action() }
@@ -174,25 +196,70 @@ import SwiftUI
         }
     }
 
+    /// A button that is kept down. Menu goes to the main menu; Next and Previous move through the song. Says whether it did anything.
+    func hold(_ button: WheelButton) -> Bool {
+        guard !isLocked else { return false }
+        switch button {
+        case .menu where path.screen != .main:
+            goingBack = true
+            show(.progress)
+            path.home()
+            return true
+        case .next, .previous: return scrub(button == .next ? 1 : -1)
+        default: return false
+        }
+    }
+
     /// The wheel. Spinning fast speeds through long lists; the arrow keys use `turn`, so they always move one row.
-    func spin(_ steps: Int) {
-        turn(path.screen == .nowPlaying ? steps : speed.rows(for: steps, at: ProcessInfo.processInfo.systemUptime, of: rows.count))
+    func spin(_ steps: Int, at time: Double = ProcessInfo.processInfo.systemUptime) {
+        guard path.screen != .nowPlaying else { return turn(steps) }
+        let wanted = speed.rows(for: steps, at: time, of: rows.count)
+        turn(wanted)
+        guard abs(wanted) > abs(steps), let first = selectedName?.first else { return }
+        letter = first.uppercased()
+        letterTimer?.cancel()
+        letterTimer = Task { try? await Task.sleep(for: .milliseconds(600)); if !Task.isCancelled { letter = nil } }
+    }
+
+    /// The selected row's name, in the long lists sorted by name.
+    private var selectedName: String? {
+        let i = path.selected
+        return switch path.screen {
+        case .artists where library.artists.indices.contains(i): library.artists[i]
+        case .albums where library.albums.indices.contains(i): library.albums[i]
+        case .songs where library.songs.indices.contains(i): library.songs[i].title
+        default: nil
+        }
+    }
+
+    /// Anything but the progress goes away by itself once the wheel rests.
+    private func show(_ bar: Bar) {
+        self.bar = bar
+        barTimer?.cancel()
+        guard bar != .progress else { return }
+        barTimer = Task { try? await Task.sleep(for: .seconds(bar == .volume ? 2 : 6)); if !Task.isCancelled { self.bar = .progress } }
     }
 
     func turn(_ steps: Int) {
+        guard !isLocked else { return }
         // At the end of a list or a bar nothing moves, so nothing clicks.
         if path.screen != .nowPlaying {
             let before = path.selected
             move(to: before + steps)
             if path.selected == before { return }
-        } else if let volume, !isScrubbing {
+        } else if bar == .shuffle {
+            show(.shuffle)
+            if files.shuffle == (steps > 0) { return }
+            files.shuffle = steps > 0
+        } else if let volume, bar != .position {
+            show(.volume)
             let wanted = max(0, min(100, volume + steps * 3))
             if wanted == volume { return }
             source.setVolume(wanted)
         } else {
+            if bar == .position { show(.position) }
             let before = scrubTarget
-            scrub(steps)
-            if scrubTarget == before { return }
+            guard scrub(steps), scrubTarget != before else { return }
         }
         if clicks { playClick() }
     }
@@ -208,8 +275,8 @@ import SwiftUI
         }
     }
 
-    private func scrub(_ steps: Int) {
-        guard let now = nowPlaying, now.duration > 0 else { return }
+    private func scrub(_ steps: Int) -> Bool {
+        guard let now = nowPlaying, now.duration > 0 else { return false }
         scrubTarget = max(0, min(now.duration - 1, (scrubTarget ?? now.position(at: .now)) + Double(steps) * 5))
         scrubCommit?.cancel()
         scrubCommit = Task {
@@ -220,12 +287,13 @@ import SwiftUI
             try? await Task.sleep(for: .milliseconds(700))
             if !Task.isCancelled { scrubTarget = nil }
         }
+        return true
     }
 
     func open(_ screen: Screen) {
         guard path.screen != screen else { return }
         goingBack = false
-        isScrubbing = false
+        show(.progress)
         path.open(screen)
     }
 
@@ -245,26 +313,21 @@ import SwiftUI
         func songs(_ tracks: [Track], showArtist: Bool) -> [Row] {
             tracks.enumerated().map { i, t in Row(title: t.title, detail: showArtist ? t.artist : clock(t.duration)) { [self] in playFiles(tracks, at: i) } }
         }
-        let addFolder = Row(title: "Add music folder…") { [self] in chooseFolder() }
+        let addFolder = Row(title: "Add Music…") { [self] in chooseFolder() }
 
         switch path.screen {
         case .nowPlaying: return []
-        case .main:
-            return [link("Now Playing", .nowPlaying), link("My Music", .music),
-                    Row(title: "Apple Music", opens: true) { [self] in open(.appleMusic); Task { await music.loadPlaylists() } },
-                    Row(title: "Spotify", opens: true) { [self] in open(.spotify); Task { await account.loadPlaylists() } },
-                    link("Source", .source, detail: choice.title), link("Settings", .settings)]
+        case .main: return MainItem.allCases.filter(mainMenu.contains).map(row)
         case .music:
             guard !library.songs.isEmpty else { return library.isScanning ? [] : [addFolder] }
-            return [link("Artists", .artists), link("Albums", .albums), link("Songs", .songs, detail: "\(library.songs.count)"),
-                    Row(title: "Shuffle all") { [self] in playFiles(library.songs, at: .random(in: library.songs.indices), shuffled: true) }, addFolder]
+            return [MainItem.artists, .albums, .songs].map(row) + [addFolder]
         case .artists: return library.artists.map { link($0, .artist($0)) }
         case .artist(let name): return library.albums(by: name).map { link($0, .album($0, by: name)) }
         case .albums: return library.albums.map { link($0, .album($0, by: nil)) }
         case .album(let album, let artist): return songs(library.songs(on: album, by: artist), showArtist: false)
         case .songs: return songs(library.songs, showArtist: true)
         case .appleMusic:
-            if music.isDenied || (music.problem != nil && music.playlists.isEmpty) { return [Row(title: "Try again") { [self] in Task { await music.loadPlaylists() } }] }
+            if music.isDenied || (music.problem != nil && music.playlists.isEmpty) { return [Row(title: "Try Again") { [self] in Task { await music.loadPlaylists() } }] }
             // Asking a closed app for its playlists would open it, so let the user decide.
             guard music.isRunning else {
                 return [Row(title: "Open Music") { [self] in
@@ -276,11 +339,11 @@ import SwiftUI
             }
         case .applePlaylist(let id, _):
             guard !music.songs.isEmpty else { return [] }
-            return [Row(title: "Play all") { [self] in playAppleMusic(id) }]
+            return [Row(title: "Play All") { [self] in playAppleMusic(id) }]
                 + music.songs.map { s in Row(title: s.name, detail: s.artist) { [self] in playAppleMusic(id, song: s.id) } }
         case .spotify:
             guard account.state == .connected else {
-                return [Row(title: account.state == .expired ? "Connect again…" : "Connect playlists…") { [self] in showConnect() }]
+                return [Row(title: account.state == .expired ? "Connect Again…" : "Connect Playlists…") { [self] in showConnect() }]
             }
             return [Row(title: "Liked Songs", opens: true) { [self] in open(.liked); Task { await account.open(.liked) } }]
                 + account.playlists.map { p in
@@ -289,28 +352,57 @@ import SwiftUI
         case .liked:
             return account.songs.map { s in Row(title: s.name, detail: s.artist) { [self] in playSpotify(s.uri) } }
         case .playlist(_, _, let uri):
-            return [Row(title: "Play all") { [self] in playSpotify(uri) }]
+            return [Row(title: "Play All") { [self] in playSpotify(uri) }]
                 + account.songs.map { s in Row(title: s.name, detail: s.artist) { [self] in playSpotify(s.uri, in: uri) } }
         case .source:
             return SourceChoice.allCases.map { c in Row(title: c.title, detail: c == choice ? "✓" : "") { [self] in choice = c } }
         case .settings:
-            var rows = [Row(title: "Keep on top", detail: keepOnTop ? "On" : "Off") { [self] in keepOnTop.toggle() },
-                        Row(title: "Wheel clicks", detail: clicks ? "On" : "Off") { [self] in clicks.toggle() },
-                        Row(title: "Shuffle", detail: files.shuffle ? "On" : "Off") { [self] in files.shuffle.toggle() },
+            var rows = [link("About", .about), row(.appleMusic), row(.spotify),
+                        Row(title: "Shuffle", detail: files.shuffle ? "Songs" : "Off") { [self] in files.shuffle.toggle() },
                         Row(title: "Repeat", detail: files.repeatMode.title) { [self] in files.repeatMode = files.repeatMode.following },
+                        link("Main Menu", .mainMenu),
+                        Row(title: "Clicker", detail: clicks ? "On" : "Off") { [self] in clicks.toggle() },
+                        Row(title: "Font", detail: typeface.title) { [self] in typeface = typeface.other },
+                        Row(title: "Keep on Top", detail: keepOnTop ? "On" : "Off") { [self] in keepOnTop.toggle() },
                         addFolder]
             if !library.folders.isEmpty {
-                rows.append(Row(title: "Rescan music", detail: library.isScanning ? "Scanning" : "") { [self] in library.rescan() })
-                rows.append(Row(title: "Forget music folders") { [self] in files.stop(); library.removeAll(); show("Folders forgotten. Your files weren't touched.") })
+                rows.append(Row(title: "Rescan Music", detail: library.isScanning ? "Scanning" : "") { [self] in library.rescan() })
+                rows.append(Row(title: "Forget Music Folders") { [self] in files.stop(); library.removeAll(); show("Folders forgotten. Your files weren't touched.") })
             }
             if account.state == .connected {
                 rows.append(Row(title: "Disconnect Spotify") { [self] in account.disconnect(); show("Spotify login deleted from this Mac.") })
             }
             return rows.map { row in
                 // The list can get shorter under the selection.
-                Row(title: row.title, detail: row.detail) { [self] in row.action(); path.move(by: 0, of: self.rows.count) }
+                Row(title: row.title, detail: row.detail, opens: row.opens) { [self] in row.action(); path.move(by: 0, of: self.rows.count) }
             }
+        case .mainMenu:
+            // Settings always stays, or there would be no way back here.
+            return MainItem.allCases.filter { $0 != .settings }.map { item in
+                Row(title: item.title, detail: mainMenu.contains(item) ? "✓" : "") { [self] in mainMenu.formSymmetricDifference([item]) }
+            }
+        case .about:
+            let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
+            return [("Songs", library.songs.count), ("Albums", library.albums.count), ("Artists", library.artists.count)].map { Row(title: $0, detail: $1.formatted()) {} }
+                + [Row(title: "Battery", detail: power.battery.level.formatted(.percent.precision(.fractionLength(0)))) {}, Row(title: "Version", detail: version) {}]
         }
+    }
+
+    private func row(_ item: MainItem) -> Row {
+        let action: () -> Void = switch item {
+        case .music: { [self] in open(.music) }
+        case .artists: { [self] in open(.artists) }
+        case .albums: { [self] in open(.albums) }
+        case .songs: { [self] in open(.songs) }
+        case .appleMusic: { [self] in open(.appleMusic); Task { await music.loadPlaylists() } }
+        case .spotify: { [self] in open(.spotify); Task { await account.loadPlaylists() } }
+        case .source: { [self] in open(.source) }
+        case .settings: { [self] in open(.settings) }
+        // With nothing to shuffle, Music says how to add songs.
+        case .shuffleSongs: { [self] in if let i = library.songs.indices.randomElement() { playFiles(library.songs, at: i, shuffled: true) } else { open(.music) } }
+        case .nowPlaying: { [self] in open(.nowPlaying) }
+        }
+        return Row(title: item.title, opens: item != .shuffleSongs, action: action)
     }
 
     /// Text shown under a short or empty list.

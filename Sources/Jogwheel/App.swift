@@ -8,6 +8,7 @@ import SwiftUI
         MenuBarExtra("Jogwheel", systemImage: "dial.medium") {
             Button("Show or Hide Jogwheel") { delegate.toggle() }
             Toggle("Keep on Top", isOn: Bindable(delegate.model).keepOnTop)
+            Toggle("Hold", isOn: Bindable(delegate.model).isLocked)
             Divider()
             Link("Check for Updates on GitHub", destination: URL(string: "https://github.com/HaciyevAga/jogwheel/releases")!)
             Button("Quit Jogwheel") { NSApp.terminate(nil) }.keyboardShortcut("q")

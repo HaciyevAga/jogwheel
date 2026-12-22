@@ -103,9 +103,19 @@ nonisolated private func folder(_ name: String) -> URL? { ProcessInfo.processInf
 
     @Test(.enabled(if: folder("SNAPSHOT_DIR") != nil)) func pictures() async throws {
         // Pictures never show the playlists of whoever takes them.
-        let model = PlayerModel(music: AppleMusicApp(bundleID: "io.github.haciyevaga.not-an-app")), before = model.choice
+        let model = PlayerModel(music: AppleMusicApp(bundleID: "io.github.haciyevaga.not-an-app")), before = (model.choice, model.typeface, model.files.shuffle, model.files.repeatMode, model.files.volume!)
         let temporary = FileManager.default.temporaryDirectory.appending(path: "jogwheel-\(UUID())")
-        defer { model.files.stop(); model.choice = before; try? FileManager.default.removeItem(at: temporary) }
+        defer {
+            model.files.stop()
+            (model.choice, model.typeface, model.files.shuffle, model.files.repeatMode) = (before.0, before.1, before.2, before.3)
+            model.files.setVolume(before.4)
+            try? FileManager.default.removeItem(at: temporary)
+        }
+        model.typeface = ProcessInfo.processInfo.environment["FONT"].flatMap(Typeface.init) ?? .chicago
+        model.power.battery = Battery([["Type": "InternalBattery", "Current Capacity": 80, "Max Capacity": 100, "Power Source State": "Battery Power"]])
+        func battery(_ left: Int, _ state: String, charging: Bool = false) {
+            model.power.battery = Battery([["Type": "InternalBattery", "Current Capacity": left, "Max Capacity": 100, "Power Source State": state, "Is Charging": charging]])
+        }
         let names = [("Ağ gəmi", "Dəniz", "Xəzər"), ("A Very Long Song Title That Keeps Going Past the Edge", "Somebody", "Album"), ("Compass", "Mara Quill", "Low Tide"),
                      ("Fog Signal", "The Pilots", "North"), ("Knots", "The Pilots", "North"), ("Lanterns", "Mara Quill", "Low Tide"), ("Undertow", "Dəniz", "Xəzər")]
         let song = try silentSong(in: temporary)
@@ -137,7 +147,6 @@ nonisolated private func folder(_ name: String) -> URL? { ProcessInfo.processInf
             model.press(.menu)
         }
         model.choice = .auto
-        model.move(to: 1)
         try await shot("main")
         try await screen(.nowPlaying, "nothing-playing")
         try await screen(.music, "music")
@@ -150,21 +159,40 @@ nonisolated private func folder(_ name: String) -> URL? { ProcessInfo.processInf
         try await screen(.appleMusic, "apple-music")
         try await screen(.spotify, "spotify")
         try await screen(.source, "source")
+        battery(15, "Battery Power")
         try await screen(.settings, row: 1, "settings")
+        battery(80, "AC Power", charging: true)
+        try await screen(.settings, row: 9, "settings-end")
+        battery(100, "AC Power")
+        try await screen(.mainMenu, row: 1, "main-menu-choices")
+        try await screen(.about, "about")
+        battery(80, "Battery Power")
         model.system.accept(SystemReport(app: "browser", playing: true, title: "Fog Signal", artist: "The Pilots", album: "North", duration: 213, elapsed: 80, age: 0))
         try await screen(.nowPlaying, "playing-browser")
         model.system.accept(SystemReport(app: "browser", playing: false, title: "Fog Signal", artist: "The Pilots", album: "North", duration: 213, elapsed: 80, age: 0))
         model.choice = .files
         model.files.setVolume(60)
-        model.files.play([song], startAt: 0)
+        model.files.shuffle = false
+        model.files.repeatMode = .all
+        model.files.play([song, song], startAt: 0)
         model.files.seek(to: 80)
         try await screen(.nowPlaying, "playing-file")
-        model.open(.nowPlaying); model.press(.select); model.turn(4)
+        model.open(.nowPlaying)
+        model.turn(1)
+        try await shot("playing-volume")
+        model.press(.select); model.turn(4)
         try await shot("playing-moving-through-song")
+        model.press(.select); model.turn(1)
+        try await shot("playing-shuffle")
         model.press(.menu); model.press(.menu)
-        // The tightest main menu row: longest detail, with the arrow showing.
-        model.move(to: 4)
-        try await shot("main-with-cover")
+        model.isLocked = true
+        try await shot("main-with-cover-on-hold")
+        model.isLocked = false
+        model.library.show((0..<520).map { Track(path: "\($0)", modified: 0, title: "\(Character(UnicodeScalar(65 + $0 / 20)!)) song \($0)", artist: "Mara Quill", album: "", number: 0, duration: 1) })
+        model.open(.songs)
+        for i in 0...40 { model.spin(1, at: Double(i) / 48) }
+        try await shot("letter")
+        model.press(.menu)
         model.show("A music folder isn't available. Reconnect its drive, or add it again in Settings.")
         try await shot("message")
     }

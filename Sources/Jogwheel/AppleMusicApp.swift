@@ -131,7 +131,7 @@ import Observation
     override func next() { if !move(1, from: nowPlaying?.artwork) { super.next() } }
     override func previous() { if !move(-1, from: nowPlaying?.artwork) { super.previous() } }
 
-    // ponytail: only noticed while Apple Music is on screen, because only then is Music asked. "Play all" needs no help.
+    // ponytail: only noticed while Apple Music is on screen, because only then is Music asked. "Play All" needs no help.
     override func stopped(after song: NowPlaying) {
         if song.isPlaying, song.position(at: .now) >= song.duration - 1.5 { _ = move(1, from: song.artwork) }
     }

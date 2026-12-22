@@ -51,6 +51,8 @@ These limits apply, and none is caused by having both:
 
 ## What the user sees
 
+**Changed on 2026-12-23:** the services moved to Settings, see [the sixth-generation screens](2026-12-23-sixth-gen-screens-design.md). YouTube Music goes there too, and people can add it to the main menu.
+
 The main menu becomes seven rows, exactly what fits without scrolling:
 
 ```

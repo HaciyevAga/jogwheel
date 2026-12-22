@@ -54,7 +54,7 @@ nonisolated struct PlayQueue: Sendable {
     private(set) var nowPlaying: NowPlaying?
     private(set) var volume: Int? = UserDefaults.standard.object(forKey: "volume") as? Int ?? 70
     var shuffle = UserDefaults.standard.bool(forKey: "shuffle") {
-        didSet { UserDefaults.standard.set(shuffle, forKey: "shuffle"); queue?.setShuffle(shuffle) }
+        didSet { UserDefaults.standard.set(shuffle, forKey: "shuffle"); if queue != nil { queue!.setShuffle(shuffle); publish() } }
     }
     var repeatMode = RepeatMode(rawValue: UserDefaults.standard.string(forKey: "repeat") ?? "") ?? .off {
         didSet { UserDefaults.standard.set(repeatMode.rawValue, forKey: "repeat") }
@@ -104,7 +104,8 @@ nonisolated struct PlayQueue: Sendable {
         if let player, let track = queue?.current {
             nowPlaying = NowPlaying(title: track.title, artist: track.artist, album: track.album, duration: player.duration,
                                     elapsed: player.currentTime, asOf: .now, isPlaying: player.isPlaying,
-                                    appID: Bundle.main.bundleIdentifier, artwork: .file(track.path))
+                                    appID: Bundle.main.bundleIdentifier, artwork: .file(track.path),
+                                    sequence: "\(queue!.index + 1) of \(queue!.tracks.count)")
         } else { nowPlaying = nil }
         publishToSystem()
         onChange()

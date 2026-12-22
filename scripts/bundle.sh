@@ -15,7 +15,7 @@ cp Resources/Info.plist "$app/Contents/"
 if [[ -n "${VERSION:-}" ]]; then
   for key in CFBundleShortVersionString CFBundleVersion; do plutil -replace $key -string "$VERSION" "$app/Contents/Info.plist"; done
 fi
-cp Resources/nowplaying.js "$app/Contents/Resources/"
+cp Resources/nowplaying.js Resources/ChicagoFLF.ttf "$app/Contents/Resources/"
 if [[ -f Resources/AppIcon.icns ]]; then cp Resources/AppIcon.icns "$app/Contents/Resources/"; fi
 codesign --force --options runtime --entitlements Resources/Jogwheel.entitlements --sign "${SIGN_ID:--}" "$app"
 codesign --verify --strict "$app"

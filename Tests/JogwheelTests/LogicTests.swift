@@ -91,6 +91,22 @@ import Testing
         #expect(presses == [.menu, .next, .playPause, .previous, .select] && held == nil)
         #expect(window.frame.origin == origin && wheel.hitTest(NSPoint(x: 3, y: 3)) == nil)
     }
+    @Test func keepingAButtonDownRepeatsAndIsNotAPress() async throws {
+        let wheel = WheelInput.InputView(frame: NSRect(x: 0, y: 0, width: 190, height: 190))
+        var held: [WheelButton] = [], presses: [WheelButton] = [], answer = true
+        wheel.onLongPress = { held.append($0); return answer }
+        wheel.onPress = { presses.append($0) }
+        func send(_ type: NSEvent.EventType) {
+            let event = NSEvent.mouseEvent(with: type, location: NSPoint(x: 170, y: 95), modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
+            if type == .leftMouseDown { wheel.mouseDown(with: event) } else { wheel.mouseUp(with: event) }
+        }
+        func wait(for count: Int) async throws { for _ in 0..<100 where held.count < count { try await Task.sleep(for: .milliseconds(50)) } }
+        send(.leftMouseDown); try await wait(for: 2); send(.leftMouseUp)
+        #expect(held.count >= 2 && Set(held) == [.next] && presses.isEmpty)
+        held = []; answer = false
+        send(.leftMouseDown); try await wait(for: 1); send(.leftMouseUp)
+        #expect(held == [.next] && presses == [.next])  // nothing to repeat, so it counts as a press
+    }
 }
 
 @Suite struct MenuTests {
@@ -112,8 +128,27 @@ import Testing
     }
     @Test func mainMenuFitsWithoutScrolling() {
         let rows = PlayerModel().rows
-        #expect(rows.map(\.title) == ["Now Playing", "My Music", "Apple Music", "Spotify", "Source", "Settings"])
-        #expect(rows.count <= MenuView.fits)
+        #expect(rows.map(\.title) == ["Music", "Source", "Settings", "Shuffle Songs", "Now Playing"])
+        #expect(rows.count <= MenuPath.fits)
+    }
+    @Test func mainMenuItemsCanBeAddedAndRemoved() {
+        let model = PlayerModel()
+        defer { model.mainMenu = MainItem.standard }
+        func choose(_ title: String) { model.rows.first { $0.title == title }!.action() }
+        model.open(.mainMenu)
+        #expect(!model.rows.contains { $0.title == "Settings" })
+        choose("Spotify"); choose("Source")
+        #expect(PlayerModel().rows.map(\.title) == ["Music", "Spotify", "Settings", "Shuffle Songs", "Now Playing"])  // remembered
+    }
+    @Test func theServicesAreInSettings() {
+        let model = PlayerModel(music: AppleMusicApp(bundleID: "io.github.haciyevaga.not-an-app"))
+        model.open(.settings)
+        let row = model.rows.first { $0.title == "Apple Music" }!
+        #expect(row.opens && model.rows.contains { $0.title == "Spotify" })
+        row.action()
+        #expect(model.path.screen == .appleMusic)
+        model.press(.menu)
+        #expect(model.path.screen == .settings)
     }
     @Test func browsingNeverOpensMusic() {
         let model = PlayerModel(music: AppleMusicApp(bundleID: "io.github.haciyevaga.not-an-app"))
@@ -121,10 +156,113 @@ import Testing
         #expect(model.rows.map(\.title) == ["Open Music"] && model.note != nil)
     }
     @Test func selectedRowIsAlwaysVisible() {
-        for count in 0...20 { for row in 0..<max(1, count) {
-            let first = MenuPath.firstVisible(selected: row, count: count, fits: 6)
-            #expect(first >= 0 && row >= first && row < first + 6)
-        } }
+        for count in 0...20 {
+            var path = MenuPath()
+            for step in [1, 1, 5, -2, 9, 99, -1, -7, -99, 3] {
+                path.move(by: step, of: count)
+                let top = path.top(of: count)
+                #expect(top >= 0 && path.selected >= top && path.selected < top + MenuPath.fits)
+                #expect(top == 0 || top + MenuPath.fits <= count)
+            }
+        }
+    }
+    @Test func listsScrollOnlyAtTheEdges() {
+        var path = MenuPath()
+        path.move(by: 7, of: 20); #expect(path.top(of: 20) == 0)
+        path.move(by: 1, of: 20); #expect(path.top(of: 20) == 1)
+        path.move(by: -7, of: 20); #expect(path.top(of: 20) == 1)
+        path.move(by: -1, of: 20); #expect(path.top(of: 20) == 0)
+        path.move(by: 99, of: 20); #expect(path.top(of: 20) == 12)
+        #expect(path.top(of: 9) == 1)  // the list got shorter
+    }
+}
+
+@Suite struct ButtonTests {
+    func playing(_ model: PlayerModel, app: String = "browser") {
+        model.system.accept(SystemReport(app: app, playing: false, title: "T", artist: "", album: "", duration: 200, elapsed: 50, age: 0))
+    }
+    @Test func holdingMenuGoesHome() {
+        let model = PlayerModel()
+        model.move(to: 2)
+        #expect(!model.hold(.menu))  // already there, so it stays a press
+        model.open(.settings); model.open(.mainMenu)
+        #expect(model.hold(.menu) && model.path.screen == .main && model.path.selected == 2)
+    }
+    @Test func holdingNextMovesThroughTheSong() {
+        let model = PlayerModel()
+        #expect(!model.hold(.next))  // nothing plays
+        playing(model)
+        #expect(model.hold(.next) && model.hold(.next) && model.scrubTarget == 60)
+        #expect(model.hold(.previous) && model.scrubTarget == 55)
+        #expect(!model.hold(.select) && !model.hold(.playPause))
+    }
+    @Test func holdSwitchStopsEverything() {
+        let model = PlayerModel()
+        playing(model)
+        model.isLocked = true
+        model.turn(1); model.press(.select)
+        #expect(model.path.screen == .main && model.path.selected == 0 && model.message != nil)
+        #expect(!model.hold(.next) && model.scrubTarget == nil)
+        model.isLocked = false
+        model.turn(1)
+        #expect(model.path.selected == 1)
+    }
+    @Test func centreButtonCyclesWhatTheWheelChanges() {
+        let model = PlayerModel(), before = (model.choice, model.files.shuffle, model.files.volume!)
+        defer { model.choice = before.0; model.files.shuffle = before.1; model.files.setVolume(before.2) }
+        model.choice = .files
+        model.files.shuffle = false
+        model.files.setVolume(50)
+        model.open(.nowPlaying)
+        model.turn(1); #expect(model.bar == .volume && model.volume == 53)
+        model.press(.select); #expect(model.bar == .position)
+        model.press(.select); #expect(model.bar == .shuffle)
+        model.turn(1); #expect(model.files.shuffle)
+        model.turn(-1); #expect(!model.files.shuffle && model.volume == 53)
+        model.press(.menu); #expect(model.bar == .progress && model.path.screen == .nowPlaying)
+        model.press(.menu); #expect(model.path.screen == .main)
+    }
+    @Test func withoutAVolumeTheWheelMovesThroughTheSong() {
+        let model = PlayerModel()
+        playing(model)
+        model.open(.nowPlaying); model.press(.select)
+        #expect(model.volume == nil && model.bar == .progress)
+        model.turn(1); #expect(model.scrubTarget == 55)
+    }
+    @Test func fastSpinsShowTheLetter() {
+        let model = PlayerModel()
+        model.library.show((0..<520).map { Track(path: "\($0)", modified: 0, title: "\(Character(UnicodeScalar(97 + $0 / 20)!)) \($0)", artist: "", album: "", number: 0, duration: 1) })
+        model.open(.songs)
+        model.spin(1, at: 0); #expect(model.letter == nil)
+        for i in 1...40 { model.spin(1, at: Double(i) / 48) }
+        #expect(model.letter == model.library.songs[model.path.selected].title.prefix(1).uppercased())
+    }
+}
+
+@Suite struct BatteryTests {
+    func source(_ left: Int, _ state: String, charging: Bool) -> [String: Any] {
+        ["Type": "InternalBattery", "Current Capacity": left, "Max Capacity": 100, "Power Source State": state, "Is Charging": charging]
+    }
+    @Test func readsWhatMacOSReports() {
+        let away = Battery([["Type": "UPS"], source(15, "Battery Power", charging: false)])
+        #expect(away.level == 0.15 && !away.isPluggedIn && !away.isCharging)
+        let charging = Battery([source(60, "AC Power", charging: true)])
+        #expect(charging.level == 0.6 && charging.isPluggedIn && charging.isCharging)
+        let held = Battery([source(80, "AC Power", charging: false)])
+        #expect(held.isPluggedIn && !held.isCharging)
+    }
+    @Test func aMacWithoutABatteryIsPluggedIn() {
+        let desktop = Battery([])
+        #expect(desktop.level == 1 && desktop.isPluggedIn && !desktop.isCharging)
+        #expect(Battery([["Type": "InternalBattery", "Current Capacity": 5, "Max Capacity": 0]]) == desktop)
+    }
+}
+
+@Suite struct TypefaceTests {
+    @Test func chicagoWritesOnlyWhatItHasWhole() throws {
+        let chicago = try #require(Typeface.chicagoFont)
+        for text in ["", "Shuffle Songs", "Add Music…", "Café – Zoë", "✓"] { #expect(Typeface.has(chicago, text), "\(text)") }
+        for text in ["Ağ gəmi", "Привет", "音楽", "🎧"] { #expect(!Typeface.has(chicago, text), "\(text)") }
     }
 }
 
@@ -335,7 +473,7 @@ final class FakeSpotify {
         spotify.reply(to: "first", 403); await first.value
         #expect(model.note == "Loading…")
         spotify.reply(to: "second", 200, FakeSpotify.song); await second.value
-        #expect(model.note == nil && model.rows.map(\.title) == ["Play all", "Compass"])
+        #expect(model.note == nil && model.rows.map(\.title) == ["Play All", "Compass"])
     }
     @Test func aPlaylistsErrorStaysOutOfTheListOfPlaylists() async {
         let model = spotify.model()

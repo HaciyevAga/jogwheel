@@ -11,6 +11,8 @@ nonisolated struct NowPlaying: Equatable, Sendable {
     var isPlaying = false
     var appID: String?
     var artwork: ArtworkRef?
+    /// "3 of 12", when the source says where in its queue the song is.
+    var sequence = ""
 
     func position(at date: Date) -> Double {
         let moved = isPlaying ? max(0, date.timeIntervalSince(asOf)) : 0
@@ -53,7 +55,7 @@ nonisolated enum SourceChoice: String, CaseIterable, Sendable {
         case .auto: "Auto"
         case .appleMusic: "Apple Music"
         case .spotify: "Spotify"
-        case .files: "My files"
+        case .files: "My Files"
         }
     }
     /// The source this always shows, or nil for Auto.

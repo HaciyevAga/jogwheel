@@ -103,14 +103,18 @@ struct WheelInput: NSViewRepresentable {
     var onPress: (WheelButton) -> Void
     /// The button under the pointer while it is down, or nil once it is let go or starts turning.
     var onHold: (WheelButton?) -> Void
+    /// A button kept down for a while, then again and again until it is let go. Says whether that did anything; if not, it stays an ordinary press.
+    var onLongPress: (WheelButton) -> Bool
 
     func makeNSView(context: Context) -> InputView { InputView() }
-    func updateNSView(_ view: InputView, context: Context) { view.onTurn = onTurn; view.onPress = onPress; view.onHold = onHold }
+    func updateNSView(_ view: InputView, context: Context) { view.onTurn = onTurn; view.onPress = onPress; view.onHold = onHold; view.onLongPress = onLongPress }
 
     final class InputView: NSView {
         var onTurn: (Int) -> Void = { _ in }
         var onPress: (WheelButton) -> Void = { _ in }
         var onHold: (WheelButton?) -> Void = { _ in }
+        var onLongPress: (WheelButton) -> Bool = { _ in false }
+        private var longPress: Task<Void, Never>?
         private var tracker: WheelTracker?
         private var pressed: WheelButton?
         private var scrolled = 0.0
@@ -134,12 +138,21 @@ struct WheelInput: NSViewRepresentable {
             pressed = WheelGeometry.button(x: p.x, y: p.y, radius: bounds.width / 2)
             onHold(pressed)
             tracker = pressed == .select ? nil : WheelTracker(at: WheelGeometry.angle(x: p.x, y: p.y))
+            longPress?.cancel()
+            guard let button = pressed else { return }
+            longPress = Task { [weak self] in
+                try? await Task.sleep(for: .milliseconds(600))
+                while !Task.isCancelled, let self, onLongPress(button) {
+                    pressed = nil  // letting go is no longer a press
+                    try? await Task.sleep(for: .milliseconds(250))
+                }
+            }
         }
         override func mouseDragged(with event: NSEvent) {
             let p = offset(event)
             // Close to the centre, a tiny move is a huge angle.
             guard hypot(p.x, p.y) > bounds.width / 2 * WheelGeometry.hub * 0.5 else { return }
-            if let steps = tracker?.move(to: WheelGeometry.angle(x: p.x, y: p.y)), steps != 0 { onHold(nil); turn(steps) }
+            if let steps = tracker?.move(to: WheelGeometry.angle(x: p.x, y: p.y)), steps != 0 { longPress?.cancel(); onHold(nil); turn(steps) }
         }
         override func mouseUp(with event: NSEvent) {
             let p = offset(event)
@@ -147,6 +160,7 @@ struct WheelInput: NSViewRepresentable {
             if let pressed, pressed == released, (tracker?.travelled ?? 0) < WheelTracker.step { onPress(pressed) }
             tracker = nil
             pressed = nil
+            longPress?.cancel()
             onHold(nil)
         }
         override func scrollWheel(with event: NSEvent) {
