@@ -14,6 +14,7 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
     let library = MusicLibrary()
     let covers = SmallCovers()
     let power = BatteryMonitor()
+    let headphones = Headphones()
     let account: SpotifyLibrary
 
     private(set) var path = MenuPath()
@@ -71,11 +72,13 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
         music.onChange = { [weak self] in self?.update() }
         system.onChange = { [weak self] in self?.update() }
         files.onProblem = { [weak self] in self?.show($0) }
+        headphones.onGone = { [files] in files.pause() }
     }
 
     func start() {
         if library.restore() > 0 { show("A music folder isn't available. Reconnect its drive, or add it again in Settings.") }
         power.start()
+        headphones.start()
         system.start()
         update()
     }

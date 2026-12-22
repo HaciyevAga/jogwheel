@@ -643,6 +643,46 @@ import Testing
     }
 }
 
+/// When a change of output pauses the music: only when the headphones in use are gone.
+@Suite struct HeadphoneTests {
+    typealias Output = HeadphoneWatch.Output
+    let speakers = Output(device: 1, isHeadphones: false), headphones = Output(device: 2, isHeadphones: true), monitor = Output(device: 3, isHeadphones: false)
+
+    /// Whether each change pauses. The first is only what the app finds when it opens.
+    func pauses(_ changes: (now: Output?, connected: Set<UInt32>, at: Double)...) -> [Bool] {
+        var watch = HeadphoneWatch()
+        return changes.map { watch.areGone(now: $0.now, connected: $0.connected, at: $0.at) }
+    }
+
+    @Test func unpluggingOrDisconnectingPauses() {
+        #expect(pauses((headphones, [1, 2], 0), (speakers, [1], 9)) == [false, true])
+    }
+    /// macOS reports the lost device and the new output one after the other. Either may come first.
+    @Test func bothOrdersOfReportsPause() {
+        #expect(pauses((headphones, [1, 2], 0), (headphones, [1], 9)) == [false, true])
+        #expect(pauses((headphones, [1, 2], 0), (speakers, [1, 2], 9), (speakers, [1], 9.2), (speakers, [1], 9.3)) == [false, false, true, false])
+    }
+    /// They have one device for both, and only its source changes.
+    @Test func olderMacsKeepTheSameDevice() {
+        let jack = Output(device: 1, isHeadphones: true)
+        #expect(pauses((jack, [1], 0), (speakers, [1], 9), (jack, [1], 20)) == [false, true, false])
+    }
+    @Test func pluggingInDoesNotPause() {
+        #expect(pauses((speakers, [1], 0), (speakers, [1, 2], 9), (headphones, [1, 2], 9.1)) == [false, false, false])
+    }
+    @Test func choosingAnotherOutputDoesNotPause() {
+        // The headphones are unplugged only later, when nothing plays through them any more.
+        #expect(pauses((headphones, [1, 2, 3], 0), (speakers, [1, 2, 3], 9), (monitor, [1, 2, 3], 20), (monitor, [1, 3], 30)) == [false, false, false, false])
+    }
+    /// An AirPlay speaker leaves the list as soon as something else is chosen.
+    @Test func losingAnythingElseDoesNotPause() {
+        #expect(pauses((monitor, [1, 2, 3], 0), (speakers, [1, 2], 9), (speakers, [1], 9.1)) == [false, false, false])
+    }
+    @Test func aMacWithoutAnyOutputCopes() {
+        #expect(pauses((headphones, [2], 0), (nil, [], 9), (headphones, [2], 20)) == [false, true, false])
+    }
+}
+
 @Suite struct SpotifySecurityTests {
     @Test func pkceMatchesRFC7636() {
         #expect(PKCE(verifier: "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk").challenge == "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM")
