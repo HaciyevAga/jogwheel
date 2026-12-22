@@ -26,6 +26,42 @@ import Testing
     }
 }
 
+@Suite struct WheelSpeedTests {
+    /// Rows moved by turning at a steady rate for `seconds`.
+    func rows(perSecond rate: Double, seconds: Double = 1, of count: Int, speed: inout WheelSpeed, from start: Double = 0) -> [Int] {
+        (0..<Int(rate * seconds)).map { speed.rows(for: 1, at: start + Double($0) / rate, of: count) }
+    }
+    @Test func slowTurnsMoveOneRowAtATime() {
+        var speed = WheelSpeed()
+        #expect(rows(perSecond: 12, seconds: 3, of: 5000, speed: &speed).allSatisfy { $0 == 1 })
+    }
+    @Test func fastSpinsCrossLongListsOnly() {
+        var speed = WheelSpeed()
+        let long = rows(perSecond: 48, of: 2000, speed: &speed)
+        #expect(long.first == 1 && long.reduce(0, +) > 300)
+        speed = WheelSpeed()
+        #expect(rows(perSecond: 48, of: 20, speed: &speed).allSatisfy { $0 == 1 })
+    }
+    @Test func pausingOrTurningBackIsPreciseAgain() {
+        var speed = WheelSpeed()
+        #expect(rows(perSecond: 48, of: 2000, speed: &speed).last! > 4)
+        #expect(speed.rows(for: 1, at: 1.5, of: 2000) == 1)
+        _ = rows(perSecond: 48, of: 2000, speed: &speed, from: 2)
+        #expect(speed.rows(for: -1, at: 3, of: 2000) == -1)
+    }
+    @Test func clicksOnlyWhenSomethingMoves() {
+        let model = PlayerModel()
+        var clicks = 0
+        model.playClick = { clicks += 1 }
+        model.turn(1); #expect(clicks == 1)
+        model.turn(99); #expect(clicks == 2)
+        model.turn(1); #expect(clicks == 2)  // already at the end
+        model.clicks = false
+        defer { model.clicks = true }
+        model.turn(-1); #expect(clicks == 2 && model.path.selected == 3)
+    }
+}
+
 /// Sends real mouse events through a real window.
 @Suite struct WheelInputTests {
     @Test func draggingTurnsAndClickingPresses() {

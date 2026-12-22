@@ -1,4 +1,5 @@
 import AppKit
+import AVFoundation
 import SwiftUI
 
 nonisolated enum WheelButton: Sendable { case menu, previous, next, playPause, select }
@@ -23,6 +24,63 @@ nonisolated struct WheelTracker: Sendable {
         leftover -= steps * Self.step
         return Int(steps)
     }
+}
+
+/// Turning slowly moves one row per step. Spinning fast covers more rows, up to a limit set by the list's length.
+nonisolated struct WheelSpeed: Sendable {
+    private var rate = 0.0  // steps per second, smoothed
+    private var last = -Double.infinity
+    private var direction = 0
+
+    mutating func rows(for steps: Int, at time: Double, of count: Int) -> Int {
+        let gap = time - last
+        // After a pause or a change of direction, start again from single rows.
+        if gap > 0.25 || steps.signum() != direction { rate = 0 }
+        else { rate += (Double(abs(steps)) / max(gap, 0.001) - rate) * (1 - exp(-gap / 0.12)) }
+        last = time
+        direction = steps.signum()
+        let limit = max(1, min(20, Double(count) / 20))
+        return steps * Int(max(1, min(limit, (rate / 15) * (rate / 15))))
+    }
+}
+
+/// The wheel's tick, made here rather than recorded.
+/// An actor, because starting the Mac's audio can take a fifth of a second and must not hold up the wheel.
+/// Not a system sound: those follow the alert volume, which many people keep near zero.
+actor WheelClick {
+    private var engine: AVAudioEngine?
+    private var player = AVAudioPlayerNode()
+    private var rest: Task<Void, Never>?
+    private let tick: AVAudioPCMBuffer = {
+        let rate = 44_100.0, length = 264  // 6 ms
+        let buffer = AVAudioPCMBuffer(pcmFormat: AVAudioFormat(standardFormatWithSampleRate: rate, channels: 1)!, frameCapacity: AVAudioFrameCount(length))!
+        buffer.frameLength = buffer.frameCapacity
+        for i in 0..<length {
+            let t = Double(i) / rate, turn = 2 * Double.pi * t
+            let tones = 0.7 * sin(2300 * turn) + 0.3 * sin(5200 * turn), fade = exp(-t / 0.0011)
+            buffer.floatChannelData![0][i] = Float(0.67 * tones * fade)
+        }
+        return buffer
+    }()
+
+    func play() {
+        // It stops by itself when headphones are plugged in or out. A new one picks up the new output.
+        if engine?.isRunning != true {
+            let fresh = AVAudioEngine()
+            player = AVAudioPlayerNode()
+            fresh.attach(player)
+            fresh.connect(player, to: fresh.mainMixerNode, format: tick.format)
+            guard (try? fresh.start()) != nil else { return }
+            player.play()
+            engine = fresh
+        }
+        player.scheduleBuffer(tick, at: nil, options: .interrupts, completionHandler: nil)
+        rest?.cancel()
+        rest = Task { try? await Task.sleep(for: .seconds(8)); if !Task.isCancelled { sleep() } }
+    }
+
+    /// A running engine keeps the Mac's audio awake.
+    private func sleep() { engine?.stop(); engine = nil }
 }
 
 nonisolated enum WheelGeometry {

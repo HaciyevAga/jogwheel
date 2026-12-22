@@ -17,6 +17,7 @@ import SwiftUI
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let model = PlayerModel()
+    private let click = WheelClick()
     private var panel: DevicePanel?
     private var connectWindow: NSWindow?
 
@@ -24,6 +25,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let panel = DevicePanel(model: model)
         self.panel = panel
         model.onKeepOnTop = { [weak panel] in panel?.level = $0 ? .floating : .normal }
+        model.playClick = { [click] in Task { await click.play() } }
         model.chooseFolder = { [weak self] in self?.chooseFolder() }
         model.showConnect = { [weak self] in self?.showConnect() }
         model.start()
