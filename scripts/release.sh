@@ -1,7 +1,9 @@
 #!/bin/bash
 # Puts what is on main on GitHub Releases as a new version. CLAUDE.md says when.
 #   release.sh                         show the last version and what changed since
-#   release.sh big|small <changelog    test, build the DMG, publish; the changelog comes in on standard input
+#   release.sh small|big <changelog    test, build the DMG, publish; the changelog comes in on standard input
+#   release.sh 0.1 <changelog          the first version. Only when the user asks to start releasing
+#   release.sh 1.0 <changelog          the end of the alpha. Only when the user says it is over
 # Everything is built on this Mac, because GitHub's Mac runners often time out. It happens in a temporary
 # worktree, so no other session's folder is touched. After changing this file, run test-release.sh next to it.
 set -euo pipefail
@@ -11,20 +13,26 @@ root=$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")
 git fetch -q --tags origin
 commit=$(git rev-parse origin/main)
 last=$(git tag -l 'v[0-9]*' | sort -V | tail -1)
-[ -z "$last" ] || [ "$(git rev-parse "$last^{commit}")" != "$commit" ] || stop "main has nothing new since $last."
-
-if [ -z "$last" ]; then big=1.0 small=1.0
-else n=${last#v}; big=$((${n%%.*} + 1)).0 small=${n%%.*}.$((${n##*.} + 1)); fi
+n=${last#v} small="" big="" version=""
+[ -z "$n" ] || small=${n%%.*}.$((${n##*.} + 1))
+case "$n" in
+  "") rule="Releases haven't started. The first version is 0.1, and only when the user asks to start." ;;
+  0.*) rule="Still in alpha: small makes $small, even for a big change. Only 1.0 ends the alpha, when the user says it is over." ;;
+  *) big=$((${n%%.*} + 1)).0; rule="small makes $small, big makes $big." ;;
+esac
 
 case "${1:-}" in
-  "") echo "Last version: ${last:-none}. small makes $small, big makes $big."
+  "") echo "Last version: ${last:-none}. $rule"
       echo "Merged since:"; git log --first-parent --format='  %h %s' "${last:+$last..}origin/main" | head -30
       [ -z "$last" ] || git diff --stat "$last" origin/main
       exit ;;
-  big) version=$big ;;
   small) version=$small ;;
-  *) stop "Say big or small." ;;
+  big) version=$big ;;
+  0.1) [ -n "$n" ] || version=0.1 ;;
+  1.0) [[ "$n" != 0.* ]] || version=1.0 ;;
 esac
+[ -n "$version" ] || stop "$rule"
+[ "$version" = 1.0 ] || [ -z "$last" ] || [ "$(git rev-parse "$last^{commit}")" != "$commit" ] || stop "main has nothing new since $last."
 notes=$(cat)
 [ -n "$notes" ] || stop "The changelog is missing."
 
@@ -43,7 +51,9 @@ wait $tests || failed="the tests"
 wait $dmg || failed="${failed:+$failed and }the DMG build"
 [ -z "$failed" ] || { tail -n 40 .build/*.log; stop "$failed failed."; }
 
-gh release create "v$version" build/Jogwheel.dmg --target "$commit" --latest --title "Jogwheel $version" --notes "$notes
+title="Jogwheel $version" kind=--latest
+if [[ "$version" == 0.* ]]; then title="$title alpha" kind=--prerelease; fi
+gh release create "v$version" build/Jogwheel.dmg --target "$commit" "$kind" --title "$title" --notes "$notes
 
 [How to install](https://github.com/HaciyevAga/jogwheel#install)" || stop "GitHub refused the release."
 echo "Published version $version."
