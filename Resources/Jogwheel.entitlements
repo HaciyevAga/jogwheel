@@ -8,9 +8,15 @@
     <!-- Music folders the user picks, read only -->
     <key>com.apple.security.files.user-selected.read-only</key><true/>
     <key>com.apple.security.files.bookmarks.app-scope</key><true/>
-    <!-- Control the Spotify app, and no other -->
+    <!-- Control Spotify and Music, and no other app -->
     <key>com.apple.security.automation.apple-events</key><true/>
     <key>com.apple.security.temporary-exception.apple-events</key>
     <array><string>com.spotify.client</string></array>
+    <!-- In Music: play, and read the library. It can't change the library. -->
+    <key>com.apple.security.scripting-targets</key>
+    <dict>
+        <key>com.apple.Music</key>
+        <array><string>com.apple.Music.playback</string><string>com.apple.Music.library.read</string></array>
+    </dict>
 </dict>
 </plist>

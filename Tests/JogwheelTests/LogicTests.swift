@@ -50,7 +50,7 @@ import Testing
         #expect(speed.rows(for: -1, at: 3, of: 2000) == -1)
     }
     @Test func clicksOnlyWhenSomethingMoves() {
-        let model = PlayerModel()
+        let model = PlayerModel(), last = model.rows.count - 1
         var clicks = 0
         model.playClick = { clicks += 1 }
         model.turn(1); #expect(clicks == 1)
@@ -58,7 +58,7 @@ import Testing
         model.turn(1); #expect(clicks == 2)  // already at the end
         model.clicks = false
         defer { model.clicks = true }
-        model.turn(-1); #expect(clicks == 2 && model.path.selected == 3)
+        model.turn(-1); #expect(clicks == 2 && model.path.selected == last - 1)
     }
 }
 
@@ -109,6 +109,16 @@ import Testing
         path.move(by: 99, of: 5); #expect(path.selected == 4)
         path.move(by: -99, of: 5); #expect(path.selected == 0)
         path.move(by: 1, of: 0); #expect(path.selected == 0)
+    }
+    @Test func mainMenuFitsWithoutScrolling() {
+        let rows = PlayerModel().rows
+        #expect(rows.map(\.title) == ["Now Playing", "My Music", "Apple Music", "Spotify", "Source", "Settings"])
+        #expect(rows.count <= MenuView.fits)
+    }
+    @Test func browsingNeverOpensMusic() {
+        let model = PlayerModel(music: AppleMusicApp(bundleID: "io.github.haciyevaga.not-an-app"))
+        model.open(.appleMusic)
+        #expect(model.rows.map(\.title) == ["Open Music"] && model.note != nil)
     }
     @Test func selectedRowIsAlwaysVisible() {
         for count in 0...20 { for row in 0..<max(1, count) {
@@ -169,6 +179,7 @@ import Testing
     @Test func autoFollowsWhatPlays() {
         #expect(pick(app: "com.google.Chrome", playing: true) == .system)
         #expect(pick(app: SpotifyApp.bundleID, playing: true) == .spotify)
+        #expect(pick(app: AppleMusicApp.bundleID, playing: true) == .appleMusic)
         #expect(pick(loaded: true, files: true, app: SpotifyApp.bundleID, playing: true) == .files)
         #expect(pick(from: .files, loaded: true, app: "com.google.Chrome", playing: true) == .system)
     }
@@ -179,6 +190,7 @@ import Testing
     @Test func aChosenSourceStays() {
         #expect(pick(.files, app: "x", playing: true) == .files)
         #expect(pick(.spotify, loaded: true, files: true) == .spotify)
+        #expect(pick(.appleMusic, app: SpotifyApp.bundleID, playing: true) == .appleMusic)
     }
 }
 
@@ -215,7 +227,7 @@ import Testing
             #expect(!SpotifyHTTP.isAllowed(URL(string: bad)!), "\(bad)")
         }
     }
-    @Test func onlyPlainIDsReachAppleScript() {
+    @Test func onlyPlainIDsReachSpotify() {
         #expect(SpotifyApp.isSafe(uri: "spotify:track:4uLU6hMCjMI75M1A2tKUQC"))
         for bad in ["spotify:track:4uLU6hMCjMI75M1A2tKUQC\" & quit & \"", "spotify:track:", "spotify:track:4uLU6hMCjMI75M1A2tKUQC\n", "https://open.spotify.com"] { #expect(!SpotifyApp.isSafe(uri: bad)) }
     }
@@ -228,5 +240,38 @@ import Testing
         let json = #"{"items":[{"item":{"name":"A","uri":"u","artists":[{"name":"X"}]}},{"track":{"name":"B","uri":"v"}},null,{"track":true}],"next":null}"#
         let page = try JSONDecoder().decode(SpotifyLibrary.Page<SpotifyLibrary.SongItem>.self, from: Data(json.utf8))
         #expect(page.items?.map { $0?.details?.name } == ["A", "B", nil, nil])
+    }
+}
+
+@Suite struct AppleMusicTests {
+    let a = "00000000000000AA", b = "00000000000000BB"
+
+    @Test func onlyPersistentIDsAreUsed() {
+        #expect(AppleMusicApp.isSafe(id: "0123456789ABCDEF"))
+        for bad in ["", "0123456789ABCDE", "0123456789ABCDEF0", "0123456789ABCDEF\n", "0123456789ABCDE\"", "0123456789ABCDEG"] { #expect(!AppleMusicApp.isSafe(id: bad), "\(bad)") }
+    }
+    @Test func songsStayMatched() {
+        #expect(AppleMusicApp.songs(ids: [a, "bad", b], names: ["One", "Two", "Three"], artists: ["X", "Y", ""])
+            == [.init(id: a, name: "One", artist: "X"), .init(id: b, name: "Three", artist: "")])
+        #expect(AppleMusicApp.songs(ids: [], names: [], artists: []) == [])
+        #expect(AppleMusicApp.songs(ids: [a, b], names: ["One"], artists: ["X", "Y"]) == nil)
+    }
+    @Test func builtInListsAreLeftOut() {
+        let c = "00000000000000CC", kinds = ["kSpL", "kNon", "kSpF", "kSpZ"].map { AppEvents.code($0) }
+        #expect(AppleMusicApp.playlists(ids: ["0000000000000005", a, b, c], names: ["Library", "Road Trip", "Folder", "Music"], kinds: kinds)
+            == [.init(id: c, name: "All Songs"), .init(id: a, name: "Road Trip")])
+        #expect(AppleMusicApp.playlists(ids: [a], names: ["One"], kinds: []) == nil)
+    }
+    @Test func aPickedSongLeadsToItsNeighbours() {
+        let run = AppleMusicApp.Run(playlist: "p", songs: [a, b], index: 0)
+        #expect(run.step(1, from: .appleMusic(a))?.index == 1)
+        #expect(run.step(-1, from: .appleMusic(a)) == nil && run.step(1, from: .appleMusic(a))?.step(1, from: .appleMusic(b)) == nil)
+        #expect(run.step(1, from: .appleMusic(b)) == nil && run.step(1, from: nil) == nil)  // the user chose something in Music
+    }
+    @Test func closedAppIsNeverAsked() async {
+        let music = AppleMusicApp(bundleID: "io.github.haciyevaga.not-an-app")
+        await music.loadPlaylists()
+        await music.open("0123456789ABCDEF")
+        #expect(music.playlists.isEmpty && music.songs.isEmpty && !music.isLoading)
     }
 }

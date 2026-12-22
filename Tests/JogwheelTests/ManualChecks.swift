@@ -5,7 +5,8 @@ import SwiftUI
 import Testing
 @testable import Jogwheel
 
-/// Off by default. Set AUDIO_DIR to a folder of tagged songs, SNAPSHOT_DIR to save pictures of the screens.
+/// Off by default. Set AUDIO_DIR to a folder of tagged songs, SNAPSHOT_DIR to save pictures of the screens,
+/// MUSIC_CHECK=1 to read and quietly play your first Music playlist.
 nonisolated private func folder(_ name: String) -> URL? { ProcessInfo.processInfo.environment[name].map { URL(fileURLWithPath: $0) } }
 
 @Suite(.serialized) struct ManualChecks {
@@ -19,6 +20,55 @@ nonisolated private func folder(_ name: String) -> URL? { ProcessInfo.processInf
             print("AUDIO", (t.path as NSString).lastPathComponent, "|", t.title, "|", t.artist, "|", t.album, "|", t.number, "|", clock(t.duration), "| art", await AudioTags.artwork(path: t.path)?.count ?? 0, "| plays", player.nowPlaying?.isPlaying ?? false)
             player.stop()
         }
+    }
+
+    @Test(.enabled(if: folder("MUSIC_CHECK") != nil)) func musicAppReadsAndPlays() async throws {
+        let music = AppleMusicApp()
+        #expect(await music.launch())
+        await music.loadPlaylists()
+        #expect(music.problem == nil && !music.isDenied && !music.isLoading)
+        print("MUSIC playlists", music.playlists.count)
+        let list = try #require(music.playlists.first, "Music has no songs to test with")
+        await music.open(list.id)
+        print("MUSIC songs", music.songs.count)
+        #expect(Set(music.songs).count == music.songs.count)
+        // A song long enough to move around in.
+        var found: Int?
+        for (i, song) in music.songs.prefix(20).enumerated() where found == nil {
+            #expect(await music.play(playlist: list.id, song: song.id))
+            #expect(music.nowPlaying?.title == song.name)
+            if (music.nowPlaying?.duration ?? 0) > 60 { found = i }
+        }
+        let i = try #require(found, "No song is over a minute long")
+        music.setActive(true)
+        music.seek(to: 20)
+        try await Task.sleep(for: .seconds(2))
+        let now = try #require(music.nowPlaying)
+        #expect(now.isPlaying && now.position(at: .now) >= 20 && now.position(at: .now) < 30)
+        if case .appleMusic(let id) = now.artwork { print("MUSIC cover bytes", await music.artwork(of: id)?.count ?? 0) }
+        let volume = try #require(music.volume)
+        music.setVolume(volume - 7)
+        try await Task.sleep(for: .seconds(3))
+        #expect(music.volume == volume - 7)
+        music.setVolume(volume)
+        if i + 1 < music.songs.count {
+            // Playing on by itself, then going back, then on again with the button.
+            music.seek(to: now.duration - 3)
+            try await Task.sleep(for: .seconds(1))
+            func waitFor(_ index: Int) async throws -> Bool {
+                for _ in 0..<60 { if music.nowPlaying?.title == music.songs[index].name { return true }; try await Task.sleep(for: .milliseconds(100)) }
+                return false
+            }
+            #expect(try await waitFor(i + 1))
+            music.previous()
+            #expect(try await waitFor(i))
+            music.next()
+            #expect(try await waitFor(i + 1))
+        }
+        music.pause()
+        try await Task.sleep(for: .seconds(1))
+        #expect(music.nowPlaying?.isPlaying != true && music.volume == volume)
+        music.setActive(false)
     }
 
     /// A silent song with a cover next to it, both made here, so no one else's files are needed.
@@ -40,7 +90,8 @@ nonisolated private func folder(_ name: String) -> URL? { ProcessInfo.processInf
     }
 
     @Test(.enabled(if: folder("SNAPSHOT_DIR") != nil)) func pictures() async throws {
-        let model = PlayerModel(), before = model.choice
+        // Pictures never show the playlists of whoever takes them.
+        let model = PlayerModel(music: AppleMusicApp(bundleID: "io.github.haciyevaga.not-an-app")), before = model.choice
         let temporary = FileManager.default.temporaryDirectory.appending(path: "jogwheel-\(UUID())")
         defer { model.files.stop(); model.choice = before; try? FileManager.default.removeItem(at: temporary) }
         let names = [("Ağ gəmi", "Dəniz", "Xəzər"), ("A Very Long Song Title That Keeps Going Past the Edge", "Somebody", "Album"), ("Compass", "Mara Quill", "Low Tide"),
@@ -84,6 +135,7 @@ nonisolated private func folder(_ name: String) -> URL? { ProcessInfo.processInf
         try await screen(.album("Low Tide", by: nil), row: 1, "album")
         try await screen(.songs, row: 5, "songs")
         try await screen(.songs, row: 0, "songs-long-title")
+        try await screen(.appleMusic, "apple-music")
         try await screen(.spotify, "spotify")
         try await screen(.source, "source")
         try await screen(.settings, row: 1, "settings")
@@ -99,7 +151,7 @@ nonisolated private func folder(_ name: String) -> URL? { ProcessInfo.processInf
         try await shot("playing-moving-through-song")
         model.press(.menu); model.press(.menu)
         // The tightest main menu row: longest detail, with the arrow showing.
-        model.move(to: 3)
+        model.move(to: 4)
         try await shot("main-with-cover")
         model.show("A music folder isn't available. Reconnect its drive, or add it again in Settings.")
         try await shot("message")

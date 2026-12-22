@@ -6,6 +6,7 @@ import SwiftUI
 @Observable final class PlayerModel {
     let files = LocalPlayer()
     let spotify = SpotifyApp()
+    let music: AppleMusicApp
     let system = SystemNowPlaying()
     let library = MusicLibrary()
     let account = SpotifyLibrary()
@@ -39,9 +40,11 @@ import SwiftUI
     @ObservationIgnored private var scrubCommit: Task<Void, Never>?
     @ObservationIgnored private var messageTimer: Task<Void, Never>?
 
-    init() {
+    init(music: AppleMusicApp = AppleMusicApp()) {
+        self.music = music
         files.onChange = { [weak self] in self?.update() }
         spotify.onChange = { [weak self] in self?.update() }
+        music.onChange = { [weak self] in self?.update() }
         system.onChange = { [weak self] in self?.update() }
         files.onProblem = { [weak self] in self?.show($0) }
     }
@@ -52,17 +55,21 @@ import SwiftUI
         update()
     }
 
-    func stop() { system.stop(); spotify.setActive(false) }
+    func stop() { system.stop(); music.setActive(false); spotify.setActive(false) }
 
     // MARK: Sources
 
-    /// Spotify's own controls when macOS allows them, otherwise the general route.
+    /// The app's own controls when they work, otherwise the general route.
     private var source: any PlaybackSource {
         switch active {
         case .files: files
         case .system: system
-        case .spotify: spotify.nowPlaying == nil && system.nowPlaying?.appID == SpotifyApp.bundleID ? system : spotify
+        case .appleMusic: general(for: music) ?? music
+        case .spotify: general(for: spotify) ?? spotify
         }
+    }
+    private func general(for app: ScriptedApp) -> SystemNowPlaying? {
+        app.nowPlaying == nil && system.nowPlaying?.appID == app.bundleID ? system : nil
     }
     var nowPlaying: NowPlaying? { source.nowPlaying }
     var volume: Int? { source.volume }
@@ -70,19 +77,22 @@ import SwiftUI
     /// Why nothing is on screen, and what to do about it.
     var emptyReason: String {
         if active == .files { return "Pick a song in My Music." }
-        if active == .spotify {
-            if spotify.isDenied { return "Allow Jogwheel to control Spotify in System Settings, Privacy & Security, Automation." }
-            return spotify.isRunning ? "Play something in Spotify." : "Open Spotify and play something."
-        }
+        if active == .appleMusic { return reason(for: music, "Music") }
+        if active == .spotify { return reason(for: spotify, "Spotify") }
         return system.isAvailable ? "Play something in any app, or pick a song in My Music."
-            : "This version of macOS won't share what other apps play. Spotify and My Music still work."
+            : "This version of macOS won't share what other apps play. Apple Music, Spotify and My Music still work."
     }
+    private func reason(for app: ScriptedApp, _ name: String) -> String {
+        app.isDenied ? Self.allow(name) : app.isRunning ? "Play something in \(name)." : "Open \(name) and play something."
+    }
+    private static func allow(_ name: String) -> String { "Allow Jogwheel to control \(name) in System Settings, Privacy & Security, Automation." }
 
     private func update() {
         let picked = pickSource(choice: choice, current: active, filesLoaded: files.nowPlaying != nil,
                             filesPlaying: files.nowPlaying?.isPlaying ?? false,
                             systemApp: system.nowPlaying?.appID, systemPlaying: system.nowPlaying?.isPlaying ?? false)
         if picked != active { active = picked }
+        music.setActive(active == .appleMusic)
         spotify.setActive(active == .spotify)
         loadArtwork(nowPlaying?.artwork)
     }
@@ -96,33 +106,47 @@ import SwiftUI
             let data: Data? = switch ref {
             case .file(let path): await Task.detached { await AudioTags.artwork(path: path) }.value
             case .spotify(let url): try? await SpotifyHTTP.shared.fetch(URLRequest(url: url)).0
+            case .appleMusic(let id): await music.artwork(of: id)
             }
             if ref == artworkRef, let data, data.count < 20_000_000 { artwork = NSImage(data: data) }
         }
     }
 
     private func playFiles(_ tracks: [Track], at index: Int, shuffled: Bool? = nil) {
-        // One player at a time: hush the other app first.
-        if active != .files, let now = nowPlaying, now.isPlaying { active == .spotify && spotify.nowPlaying != nil ? spotify.pause() : system.pause() }
-        if choice == .spotify { choice = .auto }
+        makeWay(for: .files)
         files.play(tracks, startAt: index, shuffled: shuffled)
         open(.nowPlaying)
     }
 
-    private func playSpotify(_ uri: String, in context: String? = nil) {
-        files.pause()
-        if choice == .files { choice = .auto }
-        show("Starting in Spotify…")
+    /// One player at a time: hush the others first, and let go of a source fixed elsewhere.
+    private func makeWay(for kind: SourceKind) {
+        if kind != .files { files.pause() }
+        if let now = system.nowPlaying, now.isPlaying, SourceKind(app: now.appID) != kind { system.pause() }
+        if active != kind, active != .system, nowPlaying?.isPlaying == true { source.pause() }
+        if let fixed = choice.kind, fixed != kind { choice = .auto }
+    }
+
+    private func play(in kind: SourceKind, _ app: ScriptedApp, _ name: String, _ start: @escaping () async -> Bool) {
+        makeWay(for: kind)
+        show("Starting in \(name)…")
         Task {
-            if await spotify.play(uri: uri, in: context) {
+            if await start() {
                 message = nil
-                active = .spotify
+                active = kind
                 update()
                 open(.nowPlaying)
             } else {
-                show(spotify.isDenied ? "Allow Jogwheel to control Spotify in System Settings, Automation." : "Spotify couldn't play that. Is the Spotify app installed?")
+                show(app.isDenied ? Self.allow(name) : app.isRunning ? "\(name) couldn't play that." : "\(name) couldn't be opened. Is it installed?")
             }
         }
+    }
+
+    private func playSpotify(_ uri: String, in context: String? = nil) {
+        play(in: .spotify, spotify, "Spotify") { [spotify] in await spotify.play(uri: uri, in: context) }
+    }
+
+    private func playAppleMusic(_ playlist: String, song: String? = nil) {
+        play(in: .appleMusic, music, "Music") { [music] in await music.play(playlist: playlist, song: song) }
     }
 
     // MARK: Wheel
@@ -221,6 +245,7 @@ import SwiftUI
         case .nowPlaying: return []
         case .main:
             return [link("Now Playing", .nowPlaying), link("My Music", .music),
+                    Row(title: "Apple Music", opens: true) { [self] in open(.appleMusic); Task { await music.loadPlaylists() } },
                     Row(title: "Spotify", opens: true) { [self] in open(.spotify); Task { await account.loadPlaylists() } },
                     link("Source", .source, detail: choice.title), link("Settings", .settings)]
         case .music:
@@ -232,6 +257,21 @@ import SwiftUI
         case .albums: return library.albums.map { link($0, .album($0, by: nil)) }
         case .album(let album, let artist): return songs(library.songs(on: album, by: artist), showArtist: false)
         case .songs: return songs(library.songs, showArtist: true)
+        case .appleMusic:
+            if music.isDenied || (music.problem != nil && music.playlists.isEmpty) { return [Row(title: "Try again") { [self] in Task { await music.loadPlaylists() } }] }
+            // Asking a closed app for its playlists would open it, so let the user decide.
+            guard music.isRunning else {
+                return [Row(title: "Open Music") { [self] in
+                    Task { if await music.launch() { await music.loadPlaylists() } else { show("The Music app couldn't be opened.") } }
+                }]
+            }
+            return music.playlists.map { p in
+                Row(title: p.name, opens: true) { [self] in open(.applePlaylist(id: p.id, name: p.name)); Task { await music.open(p.id) } }
+            }
+        case .applePlaylist(let id, _):
+            guard !music.songs.isEmpty else { return [] }
+            return [Row(title: "Play all") { [self] in playAppleMusic(id) }]
+                + music.songs.map { s in Row(title: s.name, detail: s.artist) { [self] in playAppleMusic(id, song: s.id) } }
         case .spotify:
             guard account.state == .connected else {
                 return [Row(title: account.state == .expired ? "Connect again…" : "Connect playlists…") { [self] in showConnect() }]
@@ -272,6 +312,10 @@ import SwiftUI
         switch path.screen {
         case .music where library.songs.isEmpty:
             library.isScanning ? "Reading your music…" : library.folders.isEmpty ? "Choose a folder of songs to play them here." : "No songs found in your folder."
+        case .appleMusic where music.isDenied: Self.allow("Music")
+        case .appleMusic where !music.isRunning: "Open the Music app to see your playlists here."
+        case .appleMusic: music.problem ?? (music.isLoading ? "Loading…" : music.playlists.isEmpty ? "No songs in Music yet." : nil)
+        case .applePlaylist: music.problem ?? (music.isLoading ? "Loading…" : music.songs.isEmpty ? "This playlist is empty." : nil)
         case .spotify where account.state == .expired: "Your Spotify login ended."
         case .spotify where account.state != .connected: "Spotify already works as a remote. Connect it to browse playlists too."
         case .spotify: account.problem ?? (account.isLoading ? "Loading…" : nil)

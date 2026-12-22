@@ -30,6 +30,8 @@ nonisolated struct NowPlaying: Equatable, Sendable {
 nonisolated enum ArtworkRef: Hashable, Sendable {
     case file(String)
     case spotify(URL)
+    /// The ID of a song in the Music app.
+    case appleMusic(String)
 }
 
 protocol PlaybackSource: AnyObject {
@@ -38,37 +40,55 @@ protocol PlaybackSource: AnyObject {
     var volume: Int? { get }
     func setVolume(_ value: Int)
     func playPause()
+    func pause()
     func next()
     func previous()
     func seek(to seconds: Double)
 }
 
 nonisolated enum SourceChoice: String, CaseIterable, Sendable {
-    case auto, spotify, files
+    case auto, appleMusic, spotify, files
     var title: String {
         switch self {
         case .auto: "Auto"
+        case .appleMusic: "Apple Music"
         case .spotify: "Spotify"
         case .files: "My files"
         }
     }
+    /// The source this always shows, or nil for Auto.
+    var kind: SourceKind? {
+        switch self {
+        case .auto: nil
+        case .appleMusic: .appleMusic
+        case .spotify: .spotify
+        case .files: .files
+        }
+    }
 }
 
-nonisolated enum SourceKind: Sendable { case files, spotify, system }
+nonisolated enum SourceKind: Sendable {
+    case files, appleMusic, spotify, system
+
+    /// The source that controls another app.
+    init(app: String?) {
+        self = switch app {
+        case AppleMusicApp.bundleID: .appleMusic
+        case SpotifyApp.bundleID: .spotify
+        default: .system
+        }
+    }
+}
 
 /// Auto follows whatever is playing. When nothing is, it stays on what was playing last.
 nonisolated func pickSource(choice: SourceChoice, current: SourceKind, filesLoaded: Bool, filesPlaying: Bool,
                             systemApp: String?, systemPlaying: Bool) -> SourceKind {
-    switch choice {
-    case .spotify: return .spotify
-    case .files: return .files
-    case .auto:
-        if filesPlaying { return .files }
-        let other: SourceKind = systemApp == SpotifyApp.bundleID ? .spotify : .system
-        if systemPlaying { return other }
-        if filesLoaded && (current == .files || systemApp == nil) { return .files }
-        return other
-    }
+    if let kind = choice.kind { return kind }
+    if filesPlaying { return .files }
+    let other = SourceKind(app: systemApp)
+    if systemPlaying { return other }
+    if filesLoaded && (current == .files || systemApp == nil) { return .files }
+    return other
 }
 
 func clock(_ seconds: Double) -> String {
