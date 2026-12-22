@@ -38,6 +38,7 @@ protocol PlaybackSource: AnyObject {
     var volume: Int? { get }
     func setVolume(_ value: Int)
     func playPause()
+    func pause()
     func next()
     func previous()
     func seek(to seconds: Double)
