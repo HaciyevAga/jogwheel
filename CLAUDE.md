@@ -9,7 +9,7 @@ Run `swift test` on this Mac before you call a pull request ready. Nothing tests
 The user merges by typing `! gh pr merge 4` and expects everything after that to happen by itself. That command approves the merge and publishing the result. So when you see it in the conversation, do this right away, without asking:
 
 1. If `gh` only refused because it wants a merge method, run the same command again with `--merge`. If it failed for another reason, say why and stop.
-2. Let one agent publish it: Agent tool with `subagent_type: general-purpose`, `model: sonnet` and `run_in_background: false`. Give it the command the user typed, word for word, and tell it to follow "Publish a version" in this file for that pull request.
+2. If the size in the table below is none, there is no new version: go to step 3. Otherwise let one agent publish it: Agent tool with `subagent_type: general-purpose`, `model: sonnet` and `run_in_background: false`. Give it the command the user typed, word for word, and tell it to follow "Publish a version" in this file for that pull request.
 3. Bring `main` in the main folder up to date. Delete the merged branch and its worktree, unless `git worktree list` shows the worktree as locked: then a session still has it open.
 4. Tell the user the new version and why that size, the changelog, the release link, and anything left over.
 
