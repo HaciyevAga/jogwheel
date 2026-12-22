@@ -25,7 +25,7 @@ Needs macOS 15 or later. No account, no tracking.
 | Play or pause | Bottom of the ring | Space |
 | Previous / next song | Left / right of the ring | Command-Left / Command-Right |
 
-Spin the wheel faster to speed through long lists. Turn its clicking sound off with **Wheel clicks** in Settings.
+Spin the wheel faster to speed through long lists. Turn its clicking sound off with **Wheel clicks** in Settings. **Color** in Settings changes the body to silver, black or gray.
 
 On Now Playing, press the centre button to switch the wheel between volume and position. Browsers have no separate volume here, so for them the wheel always moves through the song. Drag the body to move the player. Show, hide and quit are in the menu bar.
 
