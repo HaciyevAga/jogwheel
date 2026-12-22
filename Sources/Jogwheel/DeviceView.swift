@@ -1,35 +1,35 @@
 import SwiftUI
 
+// An iPod classic (6th generation, silver), drawn from scratch. Proportions were measured from
+// https://commons.wikimedia.org/wiki/File:6G_iPod.svg and scaled to a 452-point tall body.
+
 extension Color {
-    static let enamel = Color(red: 0.118, green: 0.357, blue: 0.400)      // body
-    static let enamelDeep = Color(red: 0.063, green: 0.227, blue: 0.263)  // edges, wheel marks
-    static let porcelain = Color(red: 0.945, green: 0.957, blue: 0.941)   // wheel
-    static let lamp = Color(red: 0.835, green: 0.902, blue: 0.875)        // lit screen
-    static let ink = Color(red: 0.055, green: 0.165, blue: 0.188)         // text
-    static let buoy = Color(red: 0.949, green: 0.718, blue: 0.020)        // the one bright mark
+    static let highlightTop = Color(red: 0.227, green: 0.561, blue: 0.871)
+    static let highlightBottom = Color(red: 0.043, green: 0.341, blue: 0.710)
 }
 
-private func face(_ size: CGFloat, _ weight: Font.Weight = .medium) -> Font { .custom("Avenir Next", fixedSize: size).weight(weight) }
+private func face(_ size: CGFloat, _ weight: Font.Weight = .medium) -> Font { .custom("Helvetica Neue", fixedSize: size).weight(weight) }
+private func vertical(_ top: Color, _ bottom: Color) -> LinearGradient { LinearGradient(colors: [top, bottom], startPoint: .top, endPoint: .bottom) }
 
 struct DeviceView: View {
-    static let size = CGSize(width: 264, height: 452)
+    static let size = CGSize(width: 275, height: 452)
     let model: PlayerModel
 
     var body: some View {
-        VStack(spacing: 24) {
+        ZStack(alignment: .top) {
             ScreenView(model: model)
-                .frame(width: 228, height: 184)
-                .clipShape(.rect(cornerRadius: 8))
-                .padding(3)
-                .background(Color.enamelDeep, in: .rect(cornerRadius: 11))
-            WheelView(model: model).frame(width: 190, height: 190)
+                .frame(width: ScreenView.size.width, height: ScreenView.size.height)
+                .clipShape(.rect(cornerRadius: 2))
+                .padding(4)
+                .background(Color(white: 0.13), in: .rect(cornerRadius: 5))
+                .padding(.top, 18)
+            WheelView(model: model).frame(width: 166, height: 166).padding(.top, 246)
         }
-        .padding(.top, 15)
         .frame(width: Self.size.width, height: Self.size.height, alignment: .top)
         .background {
-            RoundedRectangle(cornerRadius: 30, style: .continuous).fill(Color.enamel)
-                .overlay { RoundedRectangle(cornerRadius: 30, style: .continuous).strokeBorder(Color.enamelDeep, lineWidth: 2) }
-                .overlay { RoundedRectangle(cornerRadius: 28, style: .continuous).inset(by: 2).strokeBorder(.white.opacity(0.18), lineWidth: 1) }
+            let shell = RoundedRectangle(cornerRadius: 24, style: .continuous)
+            shell.fill(vertical(Color(white: 0.92), Color(white: 0.78)).shadow(.inner(color: .black.opacity(0.4), radius: 11)))
+                .overlay { shell.strokeBorder(Color(white: 0.5), lineWidth: 0.75) }
                 .gesture(WindowDragGesture())
         }
     }
@@ -40,26 +40,17 @@ struct WheelView: View {
 
     var body: some View {
         ZStack {
-            Circle().fill(Color.porcelain)
-            // The ring turns with your finger; the yellow mark shows how far.
-            ZStack {
-                ForEach(0..<24) { i in
-                    Capsule().fill(i == 0 ? Color.buoy : Color.enamelDeep.opacity(0.28))
-                        .frame(width: i == 0 ? 5 : 2, height: i == 0 ? 11 : 6)
-                        .offset(y: i == 0 ? -86.5 : -88)
-                        .rotationEffect(.degrees(Double(i) * 15))
-                }
-            }
-            .rotationEffect(.degrees(Double(model.wheelTurns) * 15))
+            Circle().fill(Color(white: 0.955)).stroke(.black.opacity(0.12), lineWidth: 0.75)
             Group {
-                Text("Menu").font(face(14, .bold)).offset(y: -61)
-                Image(systemName: "backward.end.fill").offset(x: -61)
-                Image(systemName: "forward.end.fill").offset(x: 61)
-                Image(systemName: "playpause.fill").offset(y: 61)
+                Text("MENU").font(face(11.5, .bold)).kerning(0.6).offset(y: -69)
+                Image(systemName: "backward.end.alt.fill").offset(x: -65)
+                Image(systemName: "forward.end.alt.fill").offset(x: 65)
+                Image(systemName: "playpause.fill").offset(y: 69)
             }
-            .font(.system(size: 14, weight: .bold))
-            .foregroundStyle(Color.enamelDeep)
-            Circle().fill(Color.enamel).frame(width: 70, height: 70)
+            .font(.system(size: 11.5, weight: .bold))
+            .foregroundStyle(Color(white: 0.5))
+            Circle().fill(vertical(Color(white: 0.73), Color(white: 0.92))).stroke(.black.opacity(0.14), lineWidth: 0.75)
+                .frame(width: 166 * WheelGeometry.hub, height: 166 * WheelGeometry.hub)
             WheelInput(onTurn: model.turn, onPress: model.press)
         }
         .accessibilityRepresentation {
@@ -76,47 +67,73 @@ struct WheelView: View {
     }
 }
 
+/// The song's cover, or a grey note when it has none.
+struct CoverView: View {
+    let image: NSImage?
+
+    var body: some View {
+        if let image { Image(nsImage: image).resizable().aspectRatio(contentMode: .fill) }
+        else {
+            vertical(Color(white: 0.96), Color(white: 0.80))
+                .overlay { Image(systemName: "music.note").font(.system(size: 38, weight: .medium)).foregroundStyle(Color(white: 0.62)) }
+        }
+    }
+}
+
 struct ScreenView: View {
+    static let size = CGSize(width: 232, height: 174)  // 4:3, like the 320 x 240 original
     let model: PlayerModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        VStack(spacing: 0) {
-            HStack {
-                Text(model.path.screen.title).font(face(12, .bold)).lineLimit(1)
-                Spacer()
-                if let now = model.nowPlaying {
-                    Image(systemName: now.isPlaying ? "play.fill" : "pause.fill").font(.system(size: 9))
-                        .accessibilityLabel(now.isPlaying ? "Playing" : "Paused")
+        HStack(spacing: 0) {
+            VStack(spacing: 0) {
+                HStack {
+                    Text(model.path.screen.title).font(face(12, .bold)).lineLimit(1)
+                    Spacer()
+                    if let now = model.nowPlaying {
+                        Image(systemName: now.isPlaying ? "play.fill" : "pause.fill").font(.system(size: 9))
+                            .foregroundStyle(vertical(.highlightTop, .highlightBottom))
+                            .accessibilityLabel(now.isPlaying ? "Playing" : "Paused")
+                    }
                 }
+                .padding(.horizontal, 7)
+                .frame(height: 20)
+                .background(vertical(Color(white: 0.98), Color(white: 0.78)))
+                .overlay(alignment: .bottom) { Color(white: 0.6).frame(height: 0.5) }
+                Group {
+                    if model.path.screen == .nowPlaying { NowPlayingView(model: model) } else { MenuView(model: model) }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                .id(model.path.stack)
+                .transition(reduceMotion ? .identity : .push(from: model.goingBack ? .leading : .trailing))
+                .clipped()
             }
-            .padding(.horizontal, 10)
-            .frame(height: 24)
-            Rectangle().fill(Color.ink.opacity(0.25)).frame(height: 1)
-            Group {
-                if model.path.screen == .nowPlaying { NowPlayingView(model: model) } else { MenuView(model: model) }
+            // The main menu shares the screen with the current cover.
+            if model.path.screen == .main {
+                CoverView(image: model.artwork)
+                    .frame(width: 104, height: Self.size.height).clipped()
+                    .overlay(alignment: .leading) { Color.black.opacity(0.25).frame(width: 0.5) }
+                    .accessibilityHidden(true)
+                    .transition(reduceMotion ? .identity : .move(edge: .trailing))
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-            .id(model.path.stack)
-            .transition(reduceMotion ? .identity : .push(from: model.goingBack ? .leading : .trailing))
-            .clipped()
         }
         .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: model.path.stack)
-        .foregroundStyle(Color.ink)
-        .background(Color.lamp)
+        .foregroundStyle(.black)
+        .background(.white)
         .overlay(alignment: .bottom) {
             if let message = model.message {
-                Text(message).font(face(11)).foregroundStyle(Color.lamp).multilineTextAlignment(.leading)
+                Text(message).font(face(11)).foregroundStyle(.white).multilineTextAlignment(.leading)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 10).padding(.vertical, 7)
-                    .background(Color.ink)
+                    .padding(.horizontal, 8).padding(.vertical, 6)
+                    .background(.black.opacity(0.82))
             }
         }
     }
 }
 
 struct MenuView: View {
-    static let fits = 6
+    static let fits = 7, rowHeight = 22.0
     let model: PlayerModel
 
     var body: some View {
@@ -125,31 +142,37 @@ struct MenuView: View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(first..<min(first + Self.fits, rows.count), id: \.self) { i in
                 let row = rows[i], on = i == selected
-                HStack(spacing: 6) {
-                    Text(row.title).font(face(13, .semibold)).lineLimit(1).layoutPriority(1)
-                    Spacer(minLength: 4)
-                    if !row.detail.isEmpty { Text(row.detail).font(face(11)).lineLimit(1).opacity(0.75) }
-                    if row.opens { Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold)).opacity(0.75) }
+                HStack(spacing: 5) {
+                    Text(row.title).font(face(12.5, .bold)).lineLimit(1).layoutPriority(1)
+                    Spacer(minLength: 3)
+                    if !row.detail.isEmpty { Text(row.detail).font(face(11)).lineLimit(1).opacity(on ? 1 : 0.6) }
+                    if row.opens { Image(systemName: "chevron.right").font(.system(size: 9, weight: .heavy)).opacity(on ? 1 : 0.45) }
                 }
-                .padding(.horizontal, 10)
-                .frame(height: 26)
-                .foregroundStyle(on ? Color.lamp : Color.ink)
-                .background(on ? Color.ink : .clear)
+                .padding(.horizontal, 7)
+                .frame(height: Self.rowHeight)
+                .foregroundStyle(on ? .white : .black)
+                .background { if on { vertical(.highlightTop, .highlightBottom) } }
                 .contentShape(.rect)
                 .onTapGesture { model.move(to: i); model.press(.select) }
                 .accessibilityElement(children: .combine)
                 .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
             }
             if let note = model.note, rows.count < Self.fits {
-                Text(note).font(face(12)).opacity(0.8).fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, 10).padding(.top, 8)
+                Text(note).font(face(11.5)).opacity(0.7).fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 7).padding(.top, 7)
             }
         }
+        // Leave the scroll bar its own strip, so it never covers a row.
+        .padding(.trailing, rows.count > Self.fits ? 8 : 0)
         .overlay(alignment: .topTrailing) {
             if rows.count > Self.fits {
-                let track = Double(Self.fits) * 26, bar = max(14, track * Double(Self.fits) / Double(rows.count))
-                Capsule().fill(Color.ink.opacity(0.45)).frame(width: 3, height: bar)
-                    .offset(x: -2, y: (track - bar) * Double(first) / Double(rows.count - Self.fits))
+                let track = Double(Self.fits) * Self.rowHeight, bar = max(14, track * Double(Self.fits) / Double(rows.count))
+                ZStack(alignment: .top) {
+                    Color(white: 0.9)
+                    Capsule().fill(vertical(.highlightTop, .highlightBottom)).frame(width: 6, height: bar)
+                        .offset(y: (track - bar) * Double(first) / Double(rows.count - Self.fits))
+                }
+                .frame(width: 8, height: track)
             }
         }
     }
@@ -162,24 +185,27 @@ struct NowPlayingView: View {
         if let now = model.nowPlaying {
             VStack(spacing: 0) {
                 HStack(alignment: .top, spacing: 11) {
-                    Group {
-                        if let art = model.artwork { Image(nsImage: art).resizable().aspectRatio(contentMode: .fill) }
-                        else { FlagCover(text: now.title + now.artist) }
-                    }
-                    .frame(width: 92, height: 92).clipped().accessibilityHidden(true)
+                    let cover = CoverView(image: model.artwork).frame(width: 88, height: 88).clipped()
+                    cover
+                        .overlay(alignment: .bottom) {
+                            // Reflection on the glossy "floor" under the cover.
+                            cover.scaleEffect(y: -1).offset(y: 88)
+                                .mask(alignment: .bottom) { vertical(.black.opacity(0.35), .clear).frame(height: 18).offset(y: 18) }
+                        }
+                        .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(now.title).font(face(14, .bold)).lineLimit(3)
                         Text(now.artist).font(face(12)).lineLimit(2)
-                        Text(now.album).font(face(11)).lineLimit(1).opacity(0.75)
+                        Text(now.album).font(face(11)).lineLimit(1).opacity(0.65)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .padding(.top, 12)
+                .padding(.top, 11)
                 Spacer(minLength: 6)
                 if model.isScrubbing || model.volume == nil || model.scrubTarget != nil { progress(now) }
                 else if let volume = model.volume { VStack(spacing: 7) { progress(now); volumeBar(volume) } }
             }
-            .padding(.horizontal, 10).padding(.bottom, 9)
+            .padding(.horizontal, 9).padding(.bottom, 8)
         } else {
             VStack(alignment: .leading, spacing: 5) {
                 Text("Nothing playing").font(face(15, .bold))
@@ -196,7 +222,7 @@ struct NowPlayingView: View {
             HStack(spacing: 7) {
                 Text(clock(position)).frame(minWidth: 30, alignment: .leading)
                 if now.duration > 0 {
-                    bar(position / now.duration, thick: model.isScrubbing || model.scrubTarget != nil)
+                    bar(position / now.duration, marker: model.isScrubbing || model.scrubTarget != nil)
                     Text("-" + clock(now.duration - position)).frame(minWidth: 34, alignment: .trailing)
                 } else { Spacer() }
             }
@@ -207,56 +233,30 @@ struct NowPlayingView: View {
         }
     }
 
-    private func bar(_ share: Double, thick: Bool) -> some View {
+    private func bar(_ share: Double, marker: Bool = false) -> some View {
         GeometryReader { g in
+            let filled = g.size.width * max(0, min(1, share))
             ZStack(alignment: .leading) {
-                Capsule().fill(Color.ink.opacity(0.18))
-                Capsule().fill(Color.ink).frame(width: max(0, g.size.width * min(1, share)))
-                Circle().fill(Color.buoy).stroke(Color.ink, lineWidth: 1.5).frame(width: thick ? 13 : 9, height: thick ? 13 : 9)
-                    .offset(x: max(0, g.size.width * min(1, share) - (thick ? 6.5 : 4.5)))
+                Rectangle().fill(vertical(Color(white: 0.80), Color(white: 0.95)))
+                Rectangle().fill(vertical(.highlightTop, .highlightBottom)).frame(width: filled)
+                Rectangle().strokeBorder(Color(white: 0.55), lineWidth: 0.5)
+                // The diamond means the wheel is moving through the song.
+                if marker {
+                    Rectangle().fill(.white).stroke(Color.highlightBottom, lineWidth: 1.5).frame(width: 8, height: 8)
+                        .rotationEffect(.degrees(45)).offset(x: filled - 4)
+                }
             }
-            .frame(maxHeight: .infinity)
         }
-        .frame(height: thick ? 7 : 4)
+        .frame(height: 8)
     }
 
     private func volumeBar(_ volume: Int) -> some View {
         HStack(spacing: 7) {
             Image(systemName: "speaker.wave.2.fill").font(.system(size: 9)).frame(minWidth: 30, alignment: .leading)
-            GeometryReader { g in
-                ZStack(alignment: .leading) {
-                    Capsule().fill(Color.ink.opacity(0.18))
-                    Capsule().fill(Color.ink.opacity(0.6)).frame(width: g.size.width * Double(volume) / 100)
-                }
-            }
-            .frame(height: 3)
+            bar(Double(volume) / 100)
             Text("\(volume)").font(face(11, .semibold)).frame(minWidth: 34, alignment: .trailing)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Volume").accessibilityValue("\(volume) percent")
-    }
-}
-
-/// Cover for songs without artwork: a signal flag chosen by the song's name.
-struct FlagCover: View {
-    let text: String
-
-    var body: some View {
-        // Swift's own hash changes on every launch.
-        let hash = text.unicodeScalars.reduce(UInt32(5381)) { $0 &* 33 ^ $1.value }
-        let colors: [(Color, Color)] = [(.buoy, .enamel), (.porcelain, Color(red: 0.76, green: 0.21, blue: 0.18)), (.porcelain, .enamel), (.buoy, .ink)]
-        let (back, front) = colors[Int(hash % 4)]
-        Canvas { c, size in
-            let w = size.width, h = size.height
-            func fill(_ rect: CGRect) { c.fill(Path(rect), with: .color(front)) }
-            c.fill(Path(CGRect(origin: .zero, size: size)), with: .color(back))
-            switch hash / 4 % 5 {
-            case 0: fill(CGRect(x: w / 2, y: 0, width: w / 2, height: h))
-            case 1: fill(CGRect(x: 0, y: h * 0.36, width: w, height: h * 0.28)); fill(CGRect(x: w * 0.36, y: 0, width: w * 0.28, height: h))
-            case 2: fill(CGRect(x: w * 0.27, y: h * 0.27, width: w * 0.46, height: h * 0.46))
-            case 3: fill(CGRect(x: 0, y: 0, width: w / 2, height: h / 2)); fill(CGRect(x: w / 2, y: h / 2, width: w / 2, height: h / 2))
-            default: c.fill(Path { $0.move(to: .init(x: w / 2, y: 0)); $0.addLine(to: .init(x: w, y: h / 2)); $0.addLine(to: .init(x: w / 2, y: h)); $0.addLine(to: .init(x: 0, y: h / 2)) }, with: .color(front))
-            }
-        }
     }
 }

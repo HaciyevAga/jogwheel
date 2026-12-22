@@ -12,7 +12,6 @@ import SwiftUI
 
     private(set) var path = MenuPath()
     private(set) var goingBack = false
-    private(set) var wheelTurns = 0
     private(set) var active = SourceKind.system
     private(set) var artwork: NSImage?
     private(set) var message: String?
@@ -140,7 +139,6 @@ import SwiftUI
     }
 
     func turn(_ steps: Int) {
-        wheelTurns += steps
         guard path.screen == .nowPlaying else { return move(to: path.selected + steps) }
         if let volume, !isScrubbing { source.setVolume(volume + steps * 3) } else { scrub(steps) }
     }
