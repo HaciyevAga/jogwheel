@@ -198,7 +198,6 @@ import SwiftUI
         switch path.screen {
         case .spotify: Task { await account.loadMorePlaylists() }
         case .liked, .playlist: Task { await account.loadMoreSongs() }
-        case .applePlaylist: Task { await music.loadMoreSongs() }
         default: break
         }
     }

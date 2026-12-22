@@ -12,9 +12,6 @@ import Observation
     private(set) var isLoading = false
     private(set) var problem: String?
 
-    @ObservationIgnored private var openPlaylist: String?
-    @ObservationIgnored private var asked = 0
-    @ObservationIgnored private var total = 0
     /// Counts loads, so that a slow reply can't fill a list opened after it.
     @ObservationIgnored private var visit = 0
 
@@ -79,32 +76,15 @@ import Observation
     }
 
     func open(_ playlist: String) async {
-        openPlaylist = playlist
         songs = []
-        asked = 0
-        total = 0
-        await fetchSongs()
-    }
-
-    /// Call as the user nears the end of a list.
-    func loadMoreSongs() async {
-        guard !isLoading, asked < total else { return }
-        await fetchSongs()
-    }
-
-    private func fetchSongs() async {
-        guard let id = openPlaylist else { return }
-        let from = asked + 1, to = asked + 200
-        guard let page = await load({ app -> (total: Int, songs: [Song]) in
-            let total = try Self.count(in: id, app)
-            guard total >= from else { return (total, []) }
-            func all(_ name: String) throws -> [String] { try app.texts(AppEvents.property(name, of: AppEvents.items("cTrk", from...min(to, total), of: Self.list(id)))) }
+        let found = await load { app in
+            // Always the whole list: Music refuses to give a sandboxed app only a part of it.
+            func all(_ name: String) throws -> [String] { try app.texts(AppEvents.property(name, of: AppEvents.every("cTrk", of: Self.list(playlist)))) }
+            guard try Self.count(in: playlist, app) > 0 else { return [Song]() }
             guard let songs = Self.songs(ids: try all("pPIS"), names: try all("pnam"), artists: try all("pArt")) else { throw AppEvents.Failure.failed }
-            return (total, songs)
-        }) else { return }
-        asked = to
-        total = page.total
-        songs += page.songs
+            return songs
+        }
+        if let found { songs = found }
     }
 
     /// Nil if the lists don't line up, as when the playlist changes while it is read.
@@ -127,13 +107,13 @@ import Observation
     }
     @ObservationIgnored private var run: Run?
 
-    /// Plays a song and then the rest of its playlist, or the whole playlist. Opens Music if needed.
+    /// Plays a song from the open playlist and then the rest of it, or a whole playlist. Opens Music if needed.
     func play(playlist: String, song: String? = nil) async -> Bool {
         run = nil
         guard let song else { return await start { try $0.send("hookPlay", ["----": Self.list(playlist)], seconds: 10) } }
+        let songs = songs.map(\.id)
         guard await play(song, in: playlist) else { return false }
-        let songs = try? await ask { try $0.texts(AppEvents.property("pPIS", of: AppEvents.every("cTrk", of: Self.list(playlist)))) }
-        if let songs, let index = songs.firstIndex(of: song) { run = Run(playlist: playlist, songs: songs, index: index) }
+        if let index = songs.firstIndex(of: song) { run = Run(playlist: playlist, songs: songs, index: index) }
         return true
     }
 

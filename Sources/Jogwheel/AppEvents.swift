@@ -33,7 +33,7 @@ nonisolated final class AppEvents: Sendable {
     func get(_ object: Item, seconds: Double = 3) throws -> Item { try send("coregetd", ["----": object], seconds: seconds) }
     func set(_ object: Item, to value: Item) throws { try send("coresetd", ["----": object, "data": value]) }
     func text(_ object: Item) throws -> String { Self.text(try get(object)) }
-    func texts(_ object: Item) throws -> [String] { Self.list(try get(object, seconds: 10)).map(Self.text) }
+    func texts(_ object: Item) throws -> [String] { Self.list(try get(object, seconds: 20)).map(Self.text) }
 
     // MARK: Values
 
@@ -50,11 +50,6 @@ nonisolated final class AppEvents: Sendable {
     static func item(_ kind: String, _ number: Int, of container: Item = .null()) -> Item { object(kind, "indx", Item(int32: Int32(number)), container) }
     static func every(_ kind: String, of container: Item = .null()) -> Item {
         object(kind, "indx", withUnsafeBytes(of: code("all ")) { Item(descriptorType: code("abso"), data: Data($0))! }, container)
-    }
-    static func items(_ kind: String, _ numbers: ClosedRange<Int>, of container: Item) -> Item {
-        let here = Item(descriptorType: code("ccnt"), data: nil)!
-        let range = record("rang", ["star": item(kind, numbers.lowerBound, of: here), "stop": item(kind, numbers.upperBound, of: here)])
-        return object(kind, "rang", range, container)
     }
     /// The first one whose `property` is exactly `value`.
     static func first(_ kind: String, where property: String, is value: String, of container: Item = .null()) -> Item {

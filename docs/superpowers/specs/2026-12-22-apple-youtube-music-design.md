@@ -112,7 +112,7 @@ Starting a song in one place pauses whatever is playing in another. If Source is
 - Send plain Apple events instead of running AppleScript. Away from the main thread, AppleScript hung for good within a dozen requests in testing, and it ignored its own time limit.
 - New sandbox permission: `com.apple.security.scripting-targets` for `com.apple.Music`, limited to `com.apple.Music.playback` and `com.apple.Music.library.read`. Music's scripting dictionary on macOS 27.2 offers both, and neither allows changing the library.
 - Playlists and songs are addressed by persistent ID. No text is ever run as a script.
-- Long playlists load in parts, like Spotify's.
+- A playlist's songs load all at once. Music refuses to give a sandboxed app only part of a list.
 - Folders and built-in lists are left out, except the one with all songs.
 - Covers come from the Music app, with the existing 20 MB limit.
 

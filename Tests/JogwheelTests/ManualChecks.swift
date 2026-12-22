@@ -30,7 +30,6 @@ nonisolated private func folder(_ name: String) -> URL? { ProcessInfo.processInf
         print("MUSIC playlists", music.playlists.count)
         let list = try #require(music.playlists.first, "Music has no songs to test with")
         await music.open(list.id)
-        await music.loadMoreSongs()
         print("MUSIC songs", music.songs.count)
         #expect(Set(music.songs).count == music.songs.count)
         // A song long enough to move around in.
