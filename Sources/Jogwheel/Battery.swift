@@ -52,33 +52,22 @@ nonisolated struct Battery: Equatable, Sendable {
 struct BatteryIcon: View {
     let battery: Battery
 
-    private static let green = glossy(0xDDF8C8, 0xA1DE7D, 0x4F932D, 0x5EA43E)
-    private static let red = glossy(0xF0B2A8, 0xE67357, 0xA3300B, 0xB3421C)
-    private static let empty = glossy(0x54585B, 0x65676D, 0x717479, 0xA0A4A6)
-    private static let edge = Color(hex: 0x4A4B49)
-
-    /// Light above, dark below, with a hard line between them.
-    private static func glossy(_ a: UInt32, _ b: UInt32, _ c: UInt32, _ d: UInt32) -> LinearGradient {
-        LinearGradient(stops: [.init(color: Color(hex: a), location: 0), .init(color: Color(hex: b), location: 0.5),
-                               .init(color: Color(hex: c), location: 0.5), .init(color: Color(hex: d), location: 1)], startPoint: .top, endPoint: .bottom)
-    }
-
     var body: some View {
         HStack(spacing: 0) {
             ZStack(alignment: .leading) {
-                Self.empty
-                (battery.level < 0.2 && !battery.isPluggedIn ? Self.red : Self.green).frame(width: 16 * max(0.06, battery.level))
+                glass(ScreenColor.batteryEmpty)
+                glass(battery.level < 0.2 && !battery.isPluggedIn ? ScreenColor.batteryLow : ScreenColor.battery).frame(width: 16 * max(0.06, battery.level))
             }
             .frame(width: 16, height: 8)
             .overlay {
                 if battery.isPluggedIn {
                     Image(systemName: battery.isCharging ? "bolt.fill" : "powerplug.fill").font(.system(size: 6.5, weight: .bold))
-                        .foregroundStyle(Color(hex: 0x24331B))
+                        .foregroundStyle(ScreenColor.batterySign)
                 }
             }
             .padding(0.75)
-            .background(Self.edge)
-            Self.edge.frame(width: 1.5, height: 3.5)
+            .background(ScreenColor.batteryEdge)
+            ScreenColor.batteryEdge.frame(width: 1.5, height: 3.5)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Battery")

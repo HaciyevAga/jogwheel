@@ -103,12 +103,13 @@ nonisolated private func folder(_ name: String) -> URL? { ProcessInfo.processInf
 
     @Test(.enabled(if: folder("SNAPSHOT_DIR") != nil)) func pictures() async throws {
         // Pictures never show the playlists of whoever takes them.
-        let model = PlayerModel(music: AppleMusicApp(bundleID: "io.github.haciyevaga.not-an-app")), before = (model.choice, model.typeface, model.files.shuffle, model.files.repeatMode, model.files.volume!)
+        let model = PlayerModel(music: AppleMusicApp(bundleID: "io.github.haciyevaga.not-an-app")), before = (model.choice, model.typeface, model.files.shuffle, model.files.repeatMode, model.files.volume!, model.color)
         let temporary = FileManager.default.temporaryDirectory.appending(path: "jogwheel-\(UUID())")
         defer {
             model.files.stop()
             (model.choice, model.typeface, model.files.shuffle, model.files.repeatMode) = (before.0, before.1, before.2, before.3)
             model.files.setVolume(before.4)
+            model.color = before.5
             try? FileManager.default.removeItem(at: temporary)
         }
         model.typeface = ProcessInfo.processInfo.environment["FONT"].flatMap(Typeface.init) ?? .chicago
@@ -121,23 +122,39 @@ nonisolated private func folder(_ name: String) -> URL? { ProcessInfo.processInf
         let song = try silentSong(in: temporary)
         model.library.show([song] + names.enumerated().map { Track(path: "/\($0)", modified: 0, title: $1.0, artist: $1.1, album: $1.2, number: $0 + 2, duration: 200) })
         var count = 0
-        func shot(_ name: String) async throws {
+        /// With a desktop color, the player is pictured in front of a plain window of that color.
+        func shot(_ name: String, on desktop: NSColor? = nil) async throws {
             count += 1
             let window = DevicePanel(model: model)
             // On the sharpest screen, for the best picture.
             if let screen = NSScreen.screens.max(by: { $0.backingScaleFactor < $1.backingScaleFactor }) { window.setFrameOrigin(NSPoint(x: screen.frame.midX, y: screen.frame.midY - 230)) }
             window.orderFrontRegardless()
-            defer { window.orderOut(nil) }
+            let area = desktop == nil ? window.frame : window.frame.insetBy(dx: -40, dy: -40)
+            let backdrop = NSWindow(contentRect: area, styleMask: .borderless, backing: .buffered, defer: false)
+            backdrop.isReleasedWhenClosed = false
+            backdrop.backgroundColor = desktop
+            backdrop.level = window.level
+            if desktop != nil { backdrop.orderFrontRegardless(); window.orderFrontRegardless() }
+            defer { window.orderOut(nil); backdrop.orderOut(nil) }
             try await Task.sleep(for: .milliseconds(300))  // covers load in the background
-            // The real, composited window. An app may photograph its own windows without permission.
-            let shown = try await SCShareableContent.currentProcess.windows.first { $0.windowID == CGWindowID(window.windowNumber) }
+            // The real, composited windows. An app may photograph its own windows without permission.
+            let content = try await SCShareableContent.currentProcess
+            func shown(_ window: NSWindow) throws -> SCWindow { try #require(content.windows.first { $0.windowID == CGWindowID(window.windowNumber) }) }
             let settings = SCStreamConfiguration()
-            settings.width = Int(DeviceView.size.width) * 2
-            settings.height = Int(DeviceView.size.height) * 2
+            settings.width = Int(area.width) * 2
+            settings.height = Int(area.height) * 2
             settings.showsCursor = false
             settings.ignoreShadowsSingleWindow = true
             settings.colorSpaceName = CGColorSpace.sRGB
-            let image = try await SCScreenshotManager.captureImage(contentFilter: SCContentFilter(desktopIndependentWindow: #require(shown)), configuration: settings)
+            var filter = SCContentFilter(desktopIndependentWindow: try shown(window))
+            if desktop != nil {
+                let id = window.screen?.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID
+                let display = try #require(content.displays.first { $0.displayID == id })
+                filter = SCContentFilter(display: display, including: [try shown(backdrop), try shown(window)])
+                let place = try shown(backdrop).frame
+                settings.sourceRect = place.offsetBy(dx: -display.frame.minX, dy: -display.frame.minY)
+            }
+            let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: settings)
             let rep = NSBitmapImageRep(cgImage: image)
             try rep.representation(using: .png, properties: [:])!.write(to: folder("SNAPSHOT_DIR")!.appending(path: String(format: "%02d-%@.png", count, name)))
         }
@@ -162,11 +179,12 @@ nonisolated private func folder(_ name: String) -> URL? { ProcessInfo.processInf
         battery(15, "Battery Power")
         try await screen(.settings, row: 1, "settings")
         battery(80, "AC Power", charging: true)
-        try await screen(.settings, row: 9, "settings-end")
+        try await screen(.settings, row: 99, "settings-end")
         battery(100, "AC Power")
         try await screen(.mainMenu, row: 1, "main-menu-choices")
         try await screen(.about, "about")
         battery(80, "Battery Power")
+        try await screen(.color, row: 1, "color")
         model.system.accept(SystemReport(app: "browser", playing: true, title: "Fog Signal", artist: "The Pilots", album: "North", duration: 213, elapsed: 80, age: 0))
         try await screen(.nowPlaying, "playing-browser")
         model.system.accept(SystemReport(app: "browser", playing: false, title: "Fog Signal", artist: "The Pilots", album: "North", duration: 213, elapsed: 80, age: 0))
@@ -193,6 +211,12 @@ nonisolated private func folder(_ name: String) -> URL? { ProcessInfo.processInf
         for i in 0...40 { model.spin(1, at: Double(i) / 48) }
         try await shot("letter")
         model.press(.menu)
+        for color in BodyColor.allCases {
+            model.color = color
+            try await shot("\(color)-on-light", on: NSColor(white: 0.93, alpha: 1))
+            try await shot("\(color)-on-dark", on: NSColor(white: 0.09, alpha: 1))
+        }
+        model.color = .silver
         model.show("A music folder isn't available. Reconnect its drive, or add it again in Settings.")
         try await shot("message")
     }

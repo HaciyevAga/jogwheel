@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 import Testing
 @testable import Jogwheel
 
@@ -263,6 +264,42 @@ import Testing
         let chicago = try #require(Typeface.chicagoFont)
         for text in ["", "Shuffle Songs", "Add Music…", "Café – Zoë", "✓"] { #expect(Typeface.has(chicago, text), "\(text)") }
         for text in ["Ağ gəmi", "Привет", "音楽", "🎧"] { #expect(!Typeface.has(chicago, text), "\(text)") }
+    }
+}
+
+@Suite(.serialized) struct BodyColorTests {
+    private func brightness(_ colors: [Color]) -> [Double] {
+        colors.map { let c = NSColor($0).usingColorSpace(.sRGB)!; return 0.2126 * c.redComponent + 0.7152 * c.greenComponent + 0.0722 * c.blueComponent }
+    }
+
+    @Test func hexReadsRedGreenBlue() {
+        let c = NSColor(Color(hex: 0x3DB6E5)).usingColorSpace(.sRGB)!
+        #expect([c.redComponent, c.greenComponent, c.blueComponent].map { Int(($0 * 255).rounded()) } == [0x3D, 0xB6, 0xE5])
+    }
+    /// Easy to mix up: the black player's wheel is lighter than its body, the gray one's is darker.
+    @Test func theWheelStandsOutTheRightWay() {
+        let black = BodyColor.black.finish, gray = BodyColor.gray.finish
+        #expect(brightness(black.wheel).min()! > brightness(black.body).max()!)
+        // The bottom edge lies below the wheel.
+        #expect(brightness(gray.wheel).max()! < brightness(gray.body.dropLast()).min()!)
+    }
+    @Test func pickingAColorIsRemembered() throws {
+        let saved = UserDefaults.standard.string(forKey: "bodyColor")
+        defer { UserDefaults.standard.set(saved, forKey: "bodyColor") }
+        UserDefaults.standard.removeObject(forKey: "bodyColor")
+        let model = PlayerModel()
+        #expect(model.color == .silver)
+        model.open(.settings)
+        model.move(to: try #require(model.rows.firstIndex { $0.title == "Color" && $0.detail == "Silver" && $0.opens }))
+        model.press(.select)
+        #expect(model.rows.map(\.title) == ["Silver", "Black", "Gray"])
+        #expect(model.rows.map(\.detail) == ["✓", "", ""])
+        model.move(to: 1)
+        model.press(.select)
+        #expect(model.color == .black && model.rows.map(\.detail) == ["", "✓", ""])
+        #expect(PlayerModel().color == .black)
+        UserDefaults.standard.set("pink", forKey: "bodyColor")
+        #expect(PlayerModel().color == .silver)
     }
 }
 

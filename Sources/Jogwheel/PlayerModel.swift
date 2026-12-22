@@ -31,6 +31,9 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
     var choice = SourceChoice(rawValue: UserDefaults.standard.string(forKey: "source") ?? "") ?? .auto {
         didSet { UserDefaults.standard.set(choice.rawValue, forKey: "source"); update() }
     }
+    var color = BodyColor(rawValue: UserDefaults.standard.string(forKey: "bodyColor") ?? "") ?? .silver {
+        didSet { UserDefaults.standard.set(color.rawValue, forKey: "bodyColor") }
+    }
     var keepOnTop = UserDefaults.standard.object(forKey: "keepOnTop") as? Bool ?? true {
         didSet { UserDefaults.standard.set(keepOnTop, forKey: "keepOnTop"); onKeepOnTop(keepOnTop) }
     }
@@ -356,8 +359,10 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
                 + account.songs.map { s in Row(title: s.name, detail: s.artist) { [self] in playSpotify(s.uri, in: uri) } }
         case .source:
             return SourceChoice.allCases.map { c in Row(title: c.title, detail: c == choice ? "✓" : "") { [self] in choice = c } }
+        case .color:
+            return BodyColor.allCases.map { c in Row(title: c.title, detail: c == color ? "✓" : "") { [self] in color = c } }
         case .settings:
-            var rows = [link("About", .about), row(.appleMusic), row(.spotify),
+            var rows = [link("About", .about), link("Color", .color, detail: color.title), row(.appleMusic), row(.spotify),
                         Row(title: "Shuffle", detail: files.shuffle ? "Songs" : "Off") { [self] in files.shuffle.toggle() },
                         Row(title: "Repeat", detail: files.repeatMode.title) { [self] in files.repeatMode = files.repeatMode.following },
                         link("Main Menu", .mainMenu),

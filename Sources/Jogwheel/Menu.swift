@@ -3,7 +3,7 @@ import Foundation
 nonisolated enum Screen: Hashable, Sendable {
     case main, nowPlaying, music, artists, artist(String), albums, album(String, by: String?), songs
     case appleMusic, applePlaylist(id: String, name: String)
-    case spotify, liked, playlist(id: String, name: String, uri: String), source, settings, about, mainMenu
+    case spotify, liked, playlist(id: String, name: String, uri: String), source, settings, about, color, mainMenu
 
     var title: String {
         switch self {
@@ -23,6 +23,7 @@ nonisolated enum Screen: Hashable, Sendable {
         case .source: "Source"
         case .settings: "Settings"
         case .about: "About"
+        case .color: "Color"
         case .mainMenu: "Main Menu"
         }
     }
