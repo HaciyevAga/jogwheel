@@ -1,5 +1,6 @@
 import AppKit
 import AVFoundation
+@preconcurrency import ScreenCaptureKit
 import SwiftUI
 import Testing
 @testable import Jogwheel
@@ -49,16 +50,22 @@ nonisolated private func folder(_ name: String) -> URL? { ProcessInfo.processInf
         var count = 0
         func shot(_ name: String) async throws {
             count += 1
-            let view = NSHostingView(rootView: DeviceView(model: model))
-            let window = NSWindow(contentRect: NSRect(origin: .zero, size: DeviceView.size), styleMask: .borderless, backing: .buffered, defer: false)
-            window.contentView = view
-            view.layoutSubtreeIfNeeded()
-            try await Task.sleep(for: .milliseconds(250))  // covers load in the background
-            // Twice the size, like a Retina screen, and tagged so the colours are true.
-            let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(DeviceView.size.width) * 2, pixelsHigh: Int(DeviceView.size.height) * 2, bitsPerSample: 8,
-                                       samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!.retagging(with: .sRGB)!
-            rep.size = DeviceView.size
-            view.cacheDisplay(in: view.bounds, to: rep)
+            let window = DevicePanel(model: model)
+            // On the sharpest screen, for the best picture.
+            if let screen = NSScreen.screens.max(by: { $0.backingScaleFactor < $1.backingScaleFactor }) { window.setFrameOrigin(NSPoint(x: screen.frame.midX, y: screen.frame.midY - 230)) }
+            window.orderFrontRegardless()
+            defer { window.orderOut(nil) }
+            try await Task.sleep(for: .milliseconds(300))  // covers load in the background
+            // The real, composited window. An app may photograph its own windows without permission.
+            let shown = try await SCShareableContent.currentProcess.windows.first { $0.windowID == CGWindowID(window.windowNumber) }
+            let settings = SCStreamConfiguration()
+            settings.width = Int(DeviceView.size.width) * 2
+            settings.height = Int(DeviceView.size.height) * 2
+            settings.showsCursor = false
+            settings.ignoreShadowsSingleWindow = true
+            settings.colorSpaceName = CGColorSpace.sRGB
+            let image = try await SCScreenshotManager.captureImage(contentFilter: SCContentFilter(desktopIndependentWindow: #require(shown)), configuration: settings)
+            let rep = NSBitmapImageRep(cgImage: image)
             try rep.representation(using: .png, properties: [:])!.write(to: folder("SNAPSHOT_DIR")!.appending(path: String(format: "%02d-%@.png", count, name)))
         }
         func screen(_ screen: Screen, row: Int = 0, _ name: String) async throws {

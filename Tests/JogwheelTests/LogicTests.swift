@@ -36,6 +36,8 @@ import Testing
         var steps = 0, presses: [WheelButton] = []
         wheel.onTurn = { steps += $0 }
         wheel.onPress = { presses.append($0) }
+        var held: WheelButton?
+        wheel.onHold = { held = $0 }
         // Degrees clockwise from the top; window coordinates point up.
         func send(_ type: NSEvent.EventType, _ degrees: Double, _ distance: Double = 75) {
             let a = degrees * .pi / 180
@@ -45,11 +47,12 @@ import Testing
         }
         let origin = window.frame.origin
         send(.leftMouseDown, 0)
+        #expect(held == .menu)
         for d in stride(from: 5.0, through: 92, by: 3) { send(.leftMouseDragged, d) }
         send(.leftMouseUp, 92)
-        #expect(steps == 6 && presses.isEmpty)
+        #expect(steps == 6 && presses.isEmpty && held == nil)  // turning is not pressing
         for (degrees, distance) in [(0.0, 61.0), (90, 61), (180, 61), (270, 61), (0, 5)] { send(.leftMouseDown, degrees, distance); send(.leftMouseUp, degrees, distance) }
-        #expect(presses == [.menu, .next, .playPause, .previous, .select])
+        #expect(presses == [.menu, .next, .playPause, .previous, .select] && held == nil)
         #expect(window.frame.origin == origin && wheel.hitTest(NSPoint(x: 3, y: 3)) == nil)
     }
 }
