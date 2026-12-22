@@ -17,7 +17,7 @@ If the user says "merge it!" instead, run `swift test`, merge the pull request y
 
 ## Alpha
 
-- Nothing has been released on purpose: the user wants to decide when it starts. Only when they ask for that, publish the first version with `scripts/release.sh 0.1`. From then on, every merge publishes by itself.
+- Releases start only when the user asks for it. As long as GitHub has no version, that is on purpose, and merges publish nothing. When they ask, publish the first version with `scripts/release.sh 0.1`. From then on, every merge publishes by itself.
 - Everything below 1.0 is alpha and is marked as a pre-release on GitHub. In alpha, every new version is small, however big the change: 0.1, 0.2, 0.3.
 - The alpha ends only when the user says so, with `scripts/release.sh 1.0`. After that, big and small both count.
 
