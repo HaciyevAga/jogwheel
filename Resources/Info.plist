@@ -14,6 +14,6 @@
     <key>LSApplicationCategoryType</key><string>public.app-category.music</string>
     <key>LSUIElement</key><true/>
     <key>NSHighResolutionCapable</key><true/>
-    <key>NSAppleEventsUsageDescription</key><string>Jogwheel shows what Spotify is playing and lets the wheel control it.</string>
+    <key>NSAppleEventsUsageDescription</key><string>Jogwheel shows what Music and Spotify are playing and lets the wheel control them.</string>
 </dict>
 </plist>

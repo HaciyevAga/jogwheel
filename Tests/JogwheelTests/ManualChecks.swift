@@ -40,7 +40,8 @@ nonisolated private func folder(_ name: String) -> URL? { ProcessInfo.processInf
     }
 
     @Test(.enabled(if: folder("SNAPSHOT_DIR") != nil)) func pictures() async throws {
-        let model = PlayerModel(), before = model.choice
+        // Pictures never show the playlists of whoever takes them.
+        let model = PlayerModel(music: AppleMusicApp(bundleID: "io.github.haciyevaga.not-an-app")), before = model.choice
         let temporary = FileManager.default.temporaryDirectory.appending(path: "jogwheel-\(UUID())")
         defer { model.files.stop(); model.choice = before; try? FileManager.default.removeItem(at: temporary) }
         let names = [("Ağ gəmi", "Dəniz", "Xəzər"), ("A Very Long Song Title That Keeps Going Past the Edge", "Somebody", "Album"), ("Compass", "Mara Quill", "Low Tide"),
@@ -84,6 +85,7 @@ nonisolated private func folder(_ name: String) -> URL? { ProcessInfo.processInf
         try await screen(.album("Low Tide", by: nil), row: 1, "album")
         try await screen(.songs, row: 5, "songs")
         try await screen(.songs, row: 0, "songs-long-title")
+        try await screen(.appleMusic, "apple-music")
         try await screen(.spotify, "spotify")
         try await screen(.source, "source")
         try await screen(.settings, row: 1, "settings")
@@ -99,7 +101,7 @@ nonisolated private func folder(_ name: String) -> URL? { ProcessInfo.processInf
         try await shot("playing-moving-through-song")
         model.press(.menu); model.press(.menu)
         // The tightest main menu row: longest detail, with the arrow showing.
-        model.move(to: 3)
+        model.move(to: 4)
         try await shot("main-with-cover")
         model.show("A music folder isn't available. Reconnect its drive, or add it again in Settings.")
         try await shot("message")

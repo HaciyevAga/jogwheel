@@ -136,7 +136,7 @@ import SwiftUI
                 update()
                 open(.nowPlaying)
             } else {
-                show(app.isDenied ? Self.allow(name) : "\(name) couldn't play that. Is the \(name) app installed?")
+                show(app.isDenied ? Self.allow(name) : app.isRunning ? "\(name) couldn't play that." : "\(name) couldn't be opened. Is it installed?")
             }
         }
     }
