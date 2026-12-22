@@ -8,6 +8,8 @@
 
 **Tech Stack:** Swift 6.2, SwiftUI, Observation, NSAppleScript, Swift Testing. No new dependencies.
 
+**Changed while building:** NSAppleScript hung on its background thread, so `AppEvents` (plain Apple events) replaced `AppScript`, for Spotify too. Music plays a picked song alone, so `AppleMusicApp` starts the next one. "All Songs" was added. Names below that mention scripts are out of date.
+
 **Spec:** `docs/superpowers/specs/2026-12-22-apple-youtube-music-design.md` (Apple Music parts only)
 
 ## Global Constraints

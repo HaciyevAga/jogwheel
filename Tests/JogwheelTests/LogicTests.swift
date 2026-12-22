@@ -227,7 +227,7 @@ import Testing
             #expect(!SpotifyHTTP.isAllowed(URL(string: bad)!), "\(bad)")
         }
     }
-    @Test func onlyPlainIDsReachAppleScript() {
+    @Test func onlyPlainIDsReachSpotify() {
         #expect(SpotifyApp.isSafe(uri: "spotify:track:4uLU6hMCjMI75M1A2tKUQC"))
         for bad in ["spotify:track:4uLU6hMCjMI75M1A2tKUQC\" & quit & \"", "spotify:track:", "spotify:track:4uLU6hMCjMI75M1A2tKUQC\n", "https://open.spotify.com"] { #expect(!SpotifyApp.isSafe(uri: bad)) }
     }
@@ -244,20 +244,29 @@ import Testing
 }
 
 @Suite struct AppleMusicTests {
-    func fields(_ total: Double, _ texts: [String]) -> [AppScript.Field] { [.init(text: "", number: total)] + texts.map { .init(text: $0, number: 0) } }
+    let a = "00000000000000AA", b = "00000000000000BB"
 
-    @Test func onlyPersistentIDsReachScripts() {
+    @Test func onlyPersistentIDsAreUsed() {
         #expect(AppleMusicApp.isSafe(id: "0123456789ABCDEF"))
         for bad in ["", "0123456789ABCDE", "0123456789ABCDEF0", "0123456789ABCDEF\n", "0123456789ABCDE\"", "0123456789ABCDEG"] { #expect(!AppleMusicApp.isSafe(id: bad), "\(bad)") }
     }
-    @Test func songsStayMatched() throws {
-        let a = "00000000000000AA", b = "00000000000000BB"
-        let page = try #require(AppleMusicApp.songs(from: fields(450, ["One", "Two \" & quit", "Three", "X", "", "Z", a, b, "bad"])))
-        #expect(page.total == 450)
-        #expect(page.songs == [.init(id: a, name: "One", artist: "X"), .init(id: b, name: "Two \" & quit", artist: "")])
-        #expect(AppleMusicApp.songs(from: fields(0, []))?.songs == [])
-        #expect(AppleMusicApp.songs(from: fields(2, ["One", "Two", "X", a])) == nil)
-        #expect(AppleMusicApp.songs(from: []) == nil)
+    @Test func songsStayMatched() {
+        #expect(AppleMusicApp.songs(ids: [a, "bad", b], names: ["One", "Two", "Three"], artists: ["X", "Y", ""])
+            == [.init(id: a, name: "One", artist: "X"), .init(id: b, name: "Three", artist: "")])
+        #expect(AppleMusicApp.songs(ids: [], names: [], artists: []) == [])
+        #expect(AppleMusicApp.songs(ids: [a, b], names: ["One"], artists: ["X", "Y"]) == nil)
+    }
+    @Test func builtInListsAreLeftOut() {
+        let c = "00000000000000CC", kinds = ["kSpL", "kNon", "kSpF", "kSpZ"].map { AppEvents.code($0) }
+        #expect(AppleMusicApp.playlists(ids: ["0000000000000005", a, b, c], names: ["Library", "Road Trip", "Folder", "Music"], kinds: kinds)
+            == [.init(id: c, name: "All Songs"), .init(id: a, name: "Road Trip")])
+        #expect(AppleMusicApp.playlists(ids: [a], names: ["One"], kinds: []) == nil)
+    }
+    @Test func aPickedSongLeadsToItsNeighbours() {
+        let run = AppleMusicApp.Run(playlist: "p", songs: [a, b], index: 0)
+        #expect(run.step(1, from: .appleMusic(a))?.index == 1)
+        #expect(run.step(-1, from: .appleMusic(a)) == nil && run.step(1, from: .appleMusic(a))?.step(1, from: .appleMusic(b)) == nil)
+        #expect(run.step(1, from: .appleMusic(b)) == nil && run.step(1, from: nil) == nil)  // the user chose something in Music
     }
     @Test func closedAppIsNeverAsked() async {
         let music = AppleMusicApp(bundleID: "io.github.haciyevaga.not-an-app")

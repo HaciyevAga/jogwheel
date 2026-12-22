@@ -2,39 +2,38 @@ import AppKit
 import Observation
 
 /// Controls another player on this Mac through its own scripting commands. Needs no login.
+/// Music and Spotify share their codes, apart from the first half of each command and the cover.
 @Observable class ScriptedApp: PlaybackSource {
+    nonisolated struct Status: Sendable {
+        var isPlaying: Bool, title: String, artist: String, album: String, duration: Double, position: Double, volume: Int, cover: String
+    }
+
     @ObservationIgnored let bundleID: String
+    @ObservationIgnored let events: AppEvents
     private(set) var nowPlaying: NowPlaying?
     private(set) var volume: Int?
     private(set) var isDenied = false
     @ObservationIgnored var onChange: () -> Void = {}
-    @ObservationIgnored private let statusScript: String
+    @ObservationIgnored private let suite: String
+    @ObservationIgnored private let cover: String
     @ObservationIgnored private var polling: Task<Void, Never>?
     @ObservationIgnored private var volumeSending = false
     @ObservationIgnored private var volumeWanted: Int?
 
-    /// `cover` is the script for the last status field; `t` is the current song.
-    init(bundleID: String, cover: String) {
+    /// `cover` is the property of a song that leads to its cover.
+    init(bundleID: String, suite: String, cover: String) {
         self.bundleID = bundleID
-        statusScript = """
-            with timeout of 3 seconds
-            tell application id "\(bundleID)"
-            if player state is stopped then return {0}
-            set s to 1
-            if player state is playing then set s to 2
-            set t to current track
-            return {s, name of t, artist of t, album of t, duration of t, player position, sound volume, \(cover)}
-            end tell
-            end timeout
-            """
+        self.suite = suite
+        self.cover = cover
+        events = AppEvents(bundleID: bundleID)
     }
 
     var isRunning: Bool { !NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).isEmpty }
 
-    /// Turns the status fields into a song. Each app has its own time units and covers.
-    func read(_ fields: [AppScript.Field]) -> NowPlaying {
-        NowPlaying(title: fields[1].text, artist: fields[2].text, album: fields[3].text, duration: fields[4].number,
-                   elapsed: fields[5].number, asOf: .now, isPlaying: fields[0].number == 2, appID: bundleID)
+    /// Each app has its own time units and covers.
+    func read(_ status: Status) -> NowPlaying {
+        NowPlaying(title: status.title, artist: status.artist, album: status.album, duration: status.duration,
+                   elapsed: status.position, asOf: .now, isPlaying: status.isPlaying, appID: bundleID)
     }
 
     /// Poll only while this app is the source on screen.
@@ -50,60 +49,60 @@ import Observation
     }
 
     private func refresh() async {
-        // Asking a closed app a question would launch it.
-        guard isRunning else { return publish(nil) }
+        let cover = cover
         do {
-            let f = try await AppScript.shared.run(statusScript, reuse: true)
-            if isDenied { isDenied = false }
-            guard f.count >= 8, f[0].number > 0 else { return publish(nil) }
-            if volumeWanted == nil && !volumeSending && volume != Int(f[6].number) { volume = Int(f[6].number) }
-            publish(read(f))
-        } catch { note(error); publish(nil) }
-    }
-
-    private func note(_ error: any Error) {
-        if case AppScript.Failure.denied = error, !isDenied { isDenied = true }
+            let status = try await ask { app -> Status? in
+                let state = try app.get(AppEvents.property("pPlS")).enumCodeValue
+                guard state != AppEvents.code("kPSS") else { return nil }
+                let song = AppEvents.property("pTrk")
+                func text(_ name: String) throws -> String { try app.text(AppEvents.property(name, of: song)) }
+                return Status(isPlaying: state == AppEvents.code("kPSP"), title: try text("pnam"), artist: try text("pArt"), album: try text("pAlb"),
+                              duration: try app.get(AppEvents.property("pDur", of: song)).doubleValue, position: try app.get(AppEvents.property("pPos")).doubleValue,
+                              volume: Int(try app.get(AppEvents.property("pVol")).int32Value), cover: try text(cover))
+            }
+            guard let status else { return publish(nil) }
+            if volumeWanted == nil && !volumeSending && volume != status.volume { volume = status.volume }
+            publish(read(status))
+        } catch { publish(nil) }
     }
 
     private func publish(_ new: NowPlaying?) {
         if let new, let nowPlaying { guard !nowPlaying.matches(new, at: .now) else { return } }
         else if new == nil && nowPlaying == nil { return }
+        let old = nowPlaying
         nowPlaying = new
+        if new == nil, let old { stopped(after: old) }
         onChange()
     }
 
-    private func wrap(_ command: String, seconds: Int) -> String {
-        "with timeout of \(seconds) seconds\ntell application id \"\(bundleID)\"\n\(command)\nend tell\nend timeout"
-    }
+    /// Called when the app stops playing.
+    func stopped(after song: NowPlaying) {}
 
-    /// Asks the app something, unless it is closed.
-    func ask(_ command: String) async throws -> [AppScript.Field] {
-        guard isRunning else { throw AppScript.Failure.failed }
+    /// Everything goes through here. A closed app is never asked, because asking could open it.
+    @discardableResult func ask<T: Sendable>(_ work: @escaping @Sendable (AppEvents) throws -> T) async throws -> T {
+        guard isRunning else { throw AppEvents.Failure.failed }
         do {
-            let answer = try await AppScript.shared.run(wrap(command, seconds: 20))
+            let answer = try await events.run(work)
             if isDenied { isDenied = false }
             return answer
-        } catch { note(error); throw error }
-    }
-
-    func askData(_ command: String) async throws -> Data {
-        guard isRunning else { throw AppScript.Failure.failed }
-        return try await AppScript.shared.data(wrap(command, seconds: 5))
-    }
-
-    private func tell(_ command: String) {
-        guard isRunning else { return }
-        Task {
-            _ = try? await AppScript.shared.run(wrap(command, seconds: 3))
-            await refresh()
+        } catch {
+            if case AppEvents.Failure.denied = error, !isDenied { isDenied = true }
+            throw error
         }
     }
 
-    func playPause() { tell("playpause") }
-    func pause() { tell("pause") }
-    func next() { tell("next track") }
-    func previous() { tell("previous track") }
-    func seek(to seconds: Double) { tell("set player position to \(Int(max(0, min(seconds, 359_999))))") }
+    private func tell(_ work: @escaping @Sendable (AppEvents) throws -> Void) {
+        Task { try? await ask(work); await refresh() }
+    }
+    private func tell(_ command: String) { tell { [suite] app in try app.send(suite + command) } }
+
+    func playPause() { tell("PlPs") }
+    func pause() { tell("Paus") }
+    func next() { tell("Next") }
+    func previous() { tell("Prev") }
+    func seek(to seconds: Double) {
+        tell { try $0.set(AppEvents.property("pPos"), to: .init(double: max(0, min(seconds, 359_999)))) }
+    }
 
     func setVolume(_ value: Int) {
         volume = max(0, min(100, value))
@@ -114,7 +113,7 @@ import Observation
             // The wheel turns faster than the app answers, so only send the latest value.
             while let v = volumeWanted {
                 volumeWanted = nil
-                _ = try? await AppScript.shared.run(wrap("set sound volume to \(v)", seconds: 3))
+                try? await ask { try $0.set(AppEvents.property("pVol"), to: .init(int32: Int32(v))) }
             }
             volumeSending = false
         }
@@ -131,51 +130,15 @@ import Observation
         return true
     }
 
-    /// Opens the app if needed and starts something. The caller makes sure the command is safe.
-    func start(_ command: String) async -> Bool {
-        guard await launch() else { return false }
-        do {
-            _ = try await AppScript.shared.run(wrap(command, seconds: 5))
+    /// Opens the app if needed and starts something.
+    func start(_ work: @escaping @Sendable (AppEvents) throws -> Void) async -> Bool {
+        guard await launch(), (try? await ask(work)) != nil else { return false }
+        // The app says it has stopped for a moment, until the song really starts.
+        for _ in 0..<8 {
             await refresh()
-            return true
-        } catch { note(error); return false }
-    }
-}
-
-/// Runs AppleScript off the main thread, one at a time: the first call can wait on a permission prompt.
-nonisolated final class AppScript: @unchecked Sendable {
-    static let shared = AppScript()
-    struct Field: Sendable { var text: String; var number: Double }
-    enum Failure: Error { case denied, failed }
-
-    private let queue = DispatchQueue(label: "jogwheel.app-script")
-    private var compiled: [String: NSAppleScript] = [:]  // touched only on `queue`
-
-    func run(_ source: String, reuse: Bool = false) async throws -> [Field] {
-        try await onQueue {
-            let result = try self.execute(source, reuse: reuse)
-            guard result.numberOfItems > 0 else { return [] }
-            return (1...result.numberOfItems).map {
-                let item = result.atIndex($0)
-                return Field(text: String((item?.stringValue ?? "").prefix(300)), number: item?.doubleValue ?? 0)
-            }
+            if nowPlaying?.isPlaying == true { break }
+            try? await Task.sleep(for: .milliseconds(250))
         }
-    }
-
-    func data(_ source: String) async throws -> Data { try await onQueue { try self.execute(source, reuse: false).data } }
-
-    private func onQueue<T: Sendable>(_ work: @escaping @Sendable () throws -> T) async throws -> T {
-        try await withCheckedThrowingContinuation { done in queue.async { done.resume(with: Result { try work() }) } }
-    }
-
-    private func execute(_ source: String, reuse: Bool) throws -> NSAppleEventDescriptor {
-        guard let script = compiled[source] ?? NSAppleScript(source: source) else { throw Failure.failed }
-        if reuse { compiled[source] = script }
-        var error: NSDictionary?
-        let result = script.executeAndReturnError(&error)
-        if let error {
-            throw (error[NSAppleScript.errorNumber] as? Int) == -1743 ? Failure.denied : Failure.failed
-        }
-        return result
+        return true
     }
 }

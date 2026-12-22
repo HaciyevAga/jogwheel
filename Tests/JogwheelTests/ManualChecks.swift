@@ -28,30 +28,48 @@ nonisolated private func folder(_ name: String) -> URL? { ProcessInfo.processInf
         await music.loadPlaylists()
         #expect(music.problem == nil && !music.isDenied && !music.isLoading)
         print("MUSIC playlists", music.playlists.count)
-        let list = try #require(music.playlists.first, "Music has no playlists to test with")
+        let list = try #require(music.playlists.first, "Music has no songs to test with")
         await music.open(list.id)
         await music.loadMoreSongs()
         print("MUSIC songs", music.songs.count)
-        let song = try #require(music.songs.first, "The first playlist is empty")
         #expect(Set(music.songs).count == music.songs.count)
-        #expect(await music.play(playlist: list.id, song: song.id))
-        let before = music.volume
-        defer { music.pause(); if let before { music.setVolume(before) } }
-        music.setVolume(10)
-        try await Task.sleep(for: .seconds(4))
+        // A song long enough to move around in.
+        var found: Int?
+        for (i, song) in music.songs.prefix(20).enumerated() where found == nil {
+            #expect(await music.play(playlist: list.id, song: song.id))
+            #expect(music.nowPlaying?.title == song.name)
+            if (music.nowPlaying?.duration ?? 0) > 60 { found = i }
+        }
+        let i = try #require(found, "No song is over a minute long")
+        music.setActive(true)
         music.seek(to: 20)
         try await Task.sleep(for: .seconds(2))
         let now = try #require(music.nowPlaying)
-        #expect(now.isPlaying && now.title == song.name && music.volume == 10 && now.position(at: .now) >= 20)
+        #expect(now.isPlaying && now.position(at: .now) >= 20 && now.position(at: .now) < 30)
         if case .appleMusic(let id) = now.artwork { print("MUSIC cover bytes", await music.artwork(of: id)?.count ?? 0) }
-        if music.songs.count > 1 {
+        let volume = try #require(music.volume)
+        music.setVolume(volume - 7)
+        try await Task.sleep(for: .seconds(3))
+        #expect(music.volume == volume - 7)
+        music.setVolume(volume)
+        if i + 1 < music.songs.count {
+            // Playing on by itself, then going back, then on again with the button.
+            music.seek(to: now.duration - 3)
+            try await Task.sleep(for: .seconds(1))
+            func waitFor(_ index: Int) async throws -> Bool {
+                for _ in 0..<60 { if music.nowPlaying?.title == music.songs[index].name { return true }; try await Task.sleep(for: .milliseconds(100)) }
+                return false
+            }
+            #expect(try await waitFor(i + 1))
+            music.previous()
+            #expect(try await waitFor(i))
             music.next()
-            try await Task.sleep(for: .seconds(3))
-            #expect(music.nowPlaying?.title == music.songs[1].name)
+            #expect(try await waitFor(i + 1))
         }
-        // Let the last commands reach Music.
-        music.pause(); if let before { music.setVolume(before) }
+        music.pause()
         try await Task.sleep(for: .seconds(1))
+        #expect(music.nowPlaying?.isPlaying != true && music.volume == volume)
+        music.setActive(false)
     }
 
     /// A silent song with a cover next to it, both made here, so no one else's files are needed.

@@ -1,10 +1,10 @@
 import Foundation
 import Observation
 
-/// Apple's Music app on this Mac, and the playlists in it.
+/// Apple's Music app on this Mac, and the playlists in it. All its songs count as one more playlist.
 @Observable final class AppleMusicApp: ScriptedApp {
     nonisolated static let bundleID = "com.apple.Music"
-    struct Playlist: Hashable { var id: String; var name: String }
+    nonisolated struct Playlist: Hashable, Sendable { var id: String; var name: String }
     nonisolated struct Song: Hashable, Sendable { var id: String; var name: String; var artist: String }
 
     private(set) var playlists: [Playlist] = []
@@ -12,39 +12,40 @@ import Observation
     private(set) var isLoading = false
     private(set) var problem: String?
 
-    private static let part = 200
     @ObservationIgnored private var openPlaylist: String?
     @ObservationIgnored private var asked = 0
     @ObservationIgnored private var total = 0
     /// Counts loads, so that a slow reply can't fill a list opened after it.
     @ObservationIgnored private var visit = 0
 
-    init(bundleID: String = AppleMusicApp.bundleID) { super.init(bundleID: bundleID, cover: "persistent ID of t") }
+    init(bundleID: String = AppleMusicApp.bundleID) { super.init(bundleID: bundleID, suite: "hook", cover: "pPIS") }
 
-    override func read(_ fields: [AppScript.Field]) -> NowPlaying {
-        var song = super.read(fields)
-        song.artwork = Self.isSafe(id: fields[7].text) ? .appleMusic(fields[7].text) : nil
+    override func read(_ status: Status) -> NowPlaying {
+        var song = super.read(status)
+        song.artwork = Self.isSafe(id: status.cover) ? .appleMusic(status.cover) : nil
         return song
     }
 
-    /// Only plain IDs reach a script, never names, which anyone can choose.
     nonisolated static func isSafe(id: String) -> Bool { id.wholeMatch(of: /[0-9A-F]{16}/) != nil }
 
     /// The cover of the current song, unless Music has moved on to another.
     func artwork(of id: String) async -> Data? {
-        guard Self.isSafe(id: id) else { return nil }
-        return try? await askData("if persistent ID of current track is not \"\(id)\" then error \"changed\"\nreturn raw data of artwork 1 of current track")
+        try? await ask { app in
+            let song = AppEvents.property("pTrk")
+            guard try app.text(AppEvents.property("pPIS", of: song)) == id else { throw AppEvents.Failure.failed }
+            return try app.get(AppEvents.property("pRaw", of: AppEvents.item("cArt", 1, of: song)), seconds: 5).data
+        }
     }
 
     // MARK: Lists
 
-    /// Runs `script` unless Music is closed. Gives nil if it failed or the user has opened something else since.
-    private func load(_ script: String) async -> [AppScript.Field]? {
+    /// Gives nil if Music is closed, it failed, or the user has opened something else since.
+    private func load<T: Sendable>(_ work: @escaping @Sendable (AppEvents) throws -> T) async -> T? {
         visit += 1
         problem = nil
         isLoading = isRunning
         guard isRunning else { return nil }
-        let mine = visit, reply = try? await ask(script)
+        let mine = visit, reply = try? await ask(work)
         guard mine == visit else { return nil }
         isLoading = false
         if reply == nil { problem = "Music didn't answer. Try again." }
@@ -52,17 +53,29 @@ import Observation
     }
 
     func loadPlaylists() async {
-        guard let reply = await load("""
-            set found to (every playlist whose special kind is none and class is not library playlist)
-            set out to {}
-            repeat with p in found
-            set out to out & {persistent ID of p, name of p}
-            end repeat
-            return out
-            """) else { return }
-        playlists = stride(from: 0, to: reply.count - 1, by: 2).compactMap {
-            Self.isSafe(id: reply[$0].text) ? Playlist(id: reply[$0].text, name: reply[$0 + 1].text) : nil
+        let found = await load { app in
+            func all(_ name: String) -> AppEvents.Item { AppEvents.property(name, of: AppEvents.every("cPly")) }
+            let kinds = AppEvents.list(try app.get(all("pSpK"), seconds: 10)).map(\.enumCodeValue)
+            guard let lists = Self.playlists(ids: try app.texts(all("pPIS")), names: try app.texts(all("pnam")), kinds: kinds) else { throw AppEvents.Failure.failed }
+            // Leave out "All Songs" while there are none.
+            return try lists.filter { try $0.name != Self.allSongs || Self.count(in: $0.id, app) > 0 }
         }
+        if let found { playlists = found }
+    }
+
+    private nonisolated static let allSongs = "All Songs"
+
+    /// The user's own playlists, after the built-in list of everything. Other built-in lists and folders are left out.
+    nonisolated static func playlists(ids: [String], names: [String], kinds: [OSType]) -> [Playlist]? {
+        guard ids.count == names.count, ids.count == kinds.count else { return nil }
+        let everything = ids.indices.filter { kinds[$0] == AppEvents.code("kSpZ") }.map { Playlist(id: ids[$0], name: allSongs) }
+        let own = ids.indices.filter { kinds[$0] == AppEvents.code("kNon") }.map { Playlist(id: ids[$0], name: names[$0]) }
+        return (everything + own).filter { isSafe(id: $0.id) }
+    }
+
+    private nonisolated static func list(_ id: String) -> AppEvents.Item { AppEvents.first("cPly", where: "pPIS", is: id) }
+    private nonisolated static func count(in id: String, _ app: AppEvents) throws -> Int {
+        Int(try app.send("corecnte", ["----": list(id), "kocl": .init(typeCode: AppEvents.code("cTrk"))], seconds: 10).int32Value)
     }
 
     func open(_ playlist: String) async {
@@ -80,35 +93,66 @@ import Observation
     }
 
     private func fetchSongs() async {
-        guard let openPlaylist, Self.isSafe(id: openPlaylist) else { return }
-        guard let reply = await load("""
-            set p to first playlist whose persistent ID is "\(openPlaylist)"
-            set n to count of tracks of p
-            set z to \(asked + Self.part)
-            if z > n then set z to n
-            if z < \(asked + 1) then return {n}
-            return {n} & (name of tracks \(asked + 1) thru z of p) & (artist of tracks \(asked + 1) thru z of p) & (persistent ID of tracks \(asked + 1) thru z of p)
-            """) else { return }
-        guard let page = Self.songs(from: reply) else { problem = "Music didn't answer. Try again."; return }
-        asked += Self.part
+        guard let id = openPlaylist else { return }
+        let from = asked + 1, to = asked + 200
+        guard let page = await load({ app -> (total: Int, songs: [Song]) in
+            let total = try Self.count(in: id, app)
+            guard total >= from else { return (total, []) }
+            func all(_ name: String) throws -> [String] { try app.texts(AppEvents.property(name, of: AppEvents.items("cTrk", from...min(to, total), of: Self.list(id)))) }
+            guard let songs = Self.songs(ids: try all("pPIS"), names: try all("pnam"), artists: try all("pArt")) else { throw AppEvents.Failure.failed }
+            return (total, songs)
+        }) else { return }
+        asked = to
         total = page.total
         songs += page.songs
     }
 
-    /// The reply is one flat list: how many songs the playlist has, then this part's names, artists and IDs.
-    nonisolated static func songs(from fields: [AppScript.Field]) -> (total: Int, songs: [Song])? {
-        guard let first = fields.first, fields.count % 3 == 1 else { return nil }
-        let count = fields.count / 3
-        return (Int(first.number), (1..<(count + 1)).compactMap { i in
-            let id = fields[i + 2 * count].text
-            return isSafe(id: id) ? Song(id: id, name: fields[i].text, artist: fields[i + count].text) : nil
-        })
+    /// Nil if the lists don't line up, as when the playlist changes while it is read.
+    nonisolated static func songs(ids: [String], names: [String], artists: [String]) -> [Song]? {
+        guard ids.count == names.count, ids.count == artists.count else { return nil }
+        return ids.indices.map { Song(id: ids[$0], name: names[$0], artist: artists[$0]) }.filter { isSafe(id: $0.id) }
     }
 
-    /// Plays a song within its playlist, or the whole playlist. Opens Music if needed.
+    // MARK: Playing
+
+    /// The playlist a picked song came from. Music plays such a song alone, so Jogwheel moves on to the next one itself.
+    nonisolated struct Run: Sendable {
+        var playlist: String, songs: [String], index: Int
+
+        /// Where a step leads, or nil at either end, or if Music has since moved to a song from elsewhere.
+        func step(_ by: Int, from song: ArtworkRef?) -> Run? {
+            guard songs.indices.contains(index), song == .appleMusic(songs[index]), songs.indices.contains(index + by) else { return nil }
+            return Run(playlist: playlist, songs: songs, index: index + by)
+        }
+    }
+    @ObservationIgnored private var run: Run?
+
+    /// Plays a song and then the rest of its playlist, or the whole playlist. Opens Music if needed.
     func play(playlist: String, song: String? = nil) async -> Bool {
-        guard Self.isSafe(id: playlist), song.map(Self.isSafe) ?? true else { return false }
-        let list = "(first playlist whose persistent ID is \"\(playlist)\")"
-        return await start(song.map { "play (first track of \(list) whose persistent ID is \"\($0)\")" } ?? "play \(list)")
+        run = nil
+        guard let song else { return await start { try $0.send("hookPlay", ["----": Self.list(playlist)], seconds: 10) } }
+        guard await play(song, in: playlist) else { return false }
+        let songs = try? await ask { try $0.texts(AppEvents.property("pPIS", of: AppEvents.every("cTrk", of: Self.list(playlist)))) }
+        if let songs, let index = songs.firstIndex(of: song) { run = Run(playlist: playlist, songs: songs, index: index) }
+        return true
+    }
+
+    private func play(_ song: String, in playlist: String) async -> Bool {
+        await start { try $0.send("hookPlay", ["----": AppEvents.first("cTrk", where: "pPIS", is: song, of: Self.list(playlist))], seconds: 10) }
+    }
+
+    private func move(_ by: Int, from song: ArtworkRef?) -> Bool {
+        guard let next = run?.step(by, from: song) else { return false }
+        run = next
+        Task { _ = await play(next.songs[next.index], in: next.playlist) }
+        return true
+    }
+
+    override func next() { if !move(1, from: nowPlaying?.artwork) { super.next() } }
+    override func previous() { if !move(-1, from: nowPlaying?.artwork) { super.previous() } }
+
+    // ponytail: only noticed while Apple Music is on screen, because only then is Music asked. "Play all" needs no help.
+    override func stopped(after song: NowPlaying) {
+        if song.isPlaying, song.position(at: .now) >= song.duration - 1.5 { _ = move(1, from: song.artwork) }
     }
 }

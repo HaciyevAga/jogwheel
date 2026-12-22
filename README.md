@@ -35,7 +35,7 @@ On Now Playing, press the centre button to switch the wheel between volume and p
 
 ### Apple Music
 
-Choose Apple Music to see your playlists. If the Music app is closed, Jogwheel asks before opening it. The first time, macOS asks whether Jogwheel may control Music.
+Choose Apple Music to see all your songs and your playlists. If the Music app is closed, Jogwheel asks before opening it. The first time, macOS asks whether Jogwheel may control Music.
 
 ### Spotify playlists
 
@@ -56,6 +56,7 @@ macOS may ask for these permissions again after an update, and you may need to a
 ## Known limits
 
 - Reading other apps relies on a private part of macOS. An update may break it; Apple Music, Spotify and your own files would keep working.
+- Music plays a picked song on its own, so Jogwheel starts the next one. That stops if you quit Jogwheel or fix **Source** to something else. **Play all** keeps going either way.
 - Cover art for browsers isn't available, and covers embedded in FLAC files aren't read. A `cover.jpg` in the folder is.
 
 ## Build

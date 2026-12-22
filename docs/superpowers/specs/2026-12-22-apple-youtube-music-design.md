@@ -1,6 +1,6 @@
 # Apple Music and YouTube Music
 
-Date: 2026-12-22. Status: waiting for approval.
+Date: 2026-12-22. Status: approved. Apple Music is built; YouTube Music is next.
 
 ## Why
 
@@ -26,7 +26,7 @@ It would be a failure if the app asked for a login nobody needs, launched other 
 
 | | Trade-off |
 |---|---|
-| **Script the Music app (chosen)** | Same method as Spotify. No key, login or network. Depends on Apple keeping scripting working. |
+| **Control the Music app with Apple events (chosen)** | Same method as Spotify. No key, login or network. Depends on Apple keeping scripting working. |
 | MusicKit | Needs a paid Apple developer account. |
 
 ### YouTube Music
@@ -73,7 +73,8 @@ Apple Music               Road Trip
 ```
 
 - If the Music app is closed, the menu shows one row, **Open Music**. Browsing never launches it by itself.
-- Picking a song plays it within its playlist. "Play all" starts the playlist.
+- The first entry is **All Songs**, so people without playlists see something too. Added after testing on a library with songs but no playlists.
+- Picking a song plays it, then the rest of its playlist. "Play all" starts the playlist.
 - Source gains **Apple Music**.
 - macOS asks once for permission to control Music. If declined, the basic remote still works, without cover or volume, and the menu says where to allow it.
 - If Music won't describe the current song to scripts, Jogwheel falls back to the basic remote for that song. This is reported since macOS 26 for songs outside the library.
@@ -107,11 +108,12 @@ Starting a song in one place pauses whatever is playing in another. If Source is
 
 ### Apple Music
 
-- Share the existing Spotify app control (polling, volume, script queue) between both apps. They differ only in app ID, status script, time units and covers.
+- Share the existing Spotify app control (polling, volume, one request at a time) between both apps. They differ only in app ID, command codes, time units and covers.
+- Send plain Apple events instead of running AppleScript. Away from the main thread, AppleScript hung for good within a dozen requests in testing, and it ignored its own time limit.
 - New sandbox permission: `com.apple.security.scripting-targets` for `com.apple.Music`, limited to `com.apple.Music.playback` and `com.apple.Music.library.read`. Music's scripting dictionary on macOS 27.2 offers both, and neither allows changing the library.
-- Playlists and songs are addressed by persistent ID, checked to be 16 hex digits before going into a script. Names never go into scripts.
+- Playlists and songs are addressed by persistent ID. No text is ever run as a script.
 - Long playlists load in parts, like Spotify's.
-- Folders, the whole-library playlist and other built-in lists are left out.
+- Folders and built-in lists are left out, except the one with all songs.
 - Covers come from the Music app, with the existing 20 MB limit.
 
 ### YouTube playlists
@@ -133,21 +135,21 @@ Starting a song in one place pauses whatever is playing in another. If Source is
 
 Each of these could change the design, so they come before the code that depends on them.
 
-| Check | If it fails |
-|---|---|
-| Music reports the current song, including one outside the library | Basic remote for those songs (designed above) |
-| Playing a song by ID continues through its playlist | Offer "Play all" and single songs only |
-| Google accepts the custom link login with a Personal project | Stop and decide on the local-address login |
-| The API lists playlists made in YouTube Music | Stop: the optional part would lose its point |
-| A YouTube Music link starts playing by itself | Show "Press play in your browser" |
-| Liked Videos can play as a list | Open single songs from it |
+| Check | If it fails | Result |
+|---|---|---|
+| Music reports the current song | Basic remote | Works for songs in the library. Songs outside it are untested: no subscription to test with |
+| Playing a song by ID continues through its playlist | Offer "Play all" and single songs only | It doesn't, so Jogwheel starts the next song itself |
+| Google accepts the custom link login with a Personal project | Stop and decide on the local-address login | |
+| The API lists playlists made in YouTube Music | Stop: the optional part would lose its point | |
+| A YouTube Music link starts playing by itself | Show "Press play in your browser" | |
+| Liked Videos can play as a list | Open single songs from it | |
 
 The Google checks need a Google account, so the owner has to create a key for them. The Music checks open the Music app and show a permission prompt.
 
 ## Tests
 
 - Source choice with Apple Music playing, paused and chosen.
-- Only valid IDs reach scripts and links, with the same kind of hostile examples as Spotify's.
+- Only valid IDs are played or put in links, with the same kind of hostile examples as Spotify's.
 - Each service's allowed hosts refuse the other's.
 - Reading playlist pages, including private, deleted and missing entries.
 - Client ID format.

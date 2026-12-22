@@ -259,7 +259,7 @@ import SwiftUI
         case .album(let album, let artist): return songs(library.songs(on: album, by: artist), showArtist: false)
         case .songs: return songs(library.songs, showArtist: true)
         case .appleMusic:
-            if music.isDenied { return [Row(title: "Try again") { [self] in Task { await music.loadPlaylists() } }] }
+            if music.isDenied || (music.problem != nil && music.playlists.isEmpty) { return [Row(title: "Try again") { [self] in Task { await music.loadPlaylists() } }] }
             // Asking a closed app for its playlists would open it, so let the user decide.
             guard music.isRunning else {
                 return [Row(title: "Open Music") { [self] in
@@ -315,7 +315,7 @@ import SwiftUI
             library.isScanning ? "Reading your music…" : library.folders.isEmpty ? "Choose a folder of songs to play them here." : "No songs found in your folder."
         case .appleMusic where music.isDenied: Self.allow("Music")
         case .appleMusic where !music.isRunning: "Open the Music app to see your playlists here."
-        case .appleMusic: music.problem ?? (music.isLoading ? "Loading…" : music.playlists.isEmpty ? "No playlists in Music yet." : nil)
+        case .appleMusic: music.problem ?? (music.isLoading ? "Loading…" : music.playlists.isEmpty ? "No songs in Music yet." : nil)
         case .applePlaylist: music.problem ?? (music.isLoading ? "Loading…" : music.songs.isEmpty ? "This playlist is empty." : nil)
         case .spotify where account.state == .expired: "Your Spotify login ended."
         case .spotify where account.state != .connected: "Spotify already works as a remote. Connect it to browse playlists too."
