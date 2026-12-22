@@ -12,7 +12,9 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
     let music: AppleMusicApp
     let system = SystemNowPlaying()
     let library = MusicLibrary()
+    let covers = SmallCovers()
     let power = BatteryMonitor()
+    let headphones = Headphones()
     let account: SpotifyLibrary
 
     private(set) var path = MenuPath()
@@ -65,15 +67,18 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
         self.music = music
         self.account = account
         files.onChange = { [weak self] in self?.update() }
+        files.albums = { [library] in library.albums }
         spotify.onChange = { [weak self] in self?.update() }
         music.onChange = { [weak self] in self?.update() }
         system.onChange = { [weak self] in self?.update() }
         files.onProblem = { [weak self] in self?.show($0) }
+        headphones.onGone = { [files] in files.pause() }
     }
 
     func start() {
         if library.restore() > 0 { show("A music folder isn't available. Reconnect its drive, or add it again in Settings.") }
         power.start()
+        headphones.start()
         system.start()
         update()
     }
@@ -139,7 +144,16 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
         }
     }
 
-    private func playFiles(_ tracks: [Track], at index: Int, shuffled: Bool? = nil) {
+    /// Plays all of an album or playlist.
+    private func play(_ list: Playable) {
+        switch list {
+        case .files(let tracks): playFiles(tracks)
+        case .appleMusic(let id): playAppleMusic(id)
+        case .spotify(let uri): playSpotify(uri)
+        }
+    }
+
+    private func playFiles(_ tracks: [Track], at index: Int? = nil, shuffled: ShuffleMode? = nil) {
         makeWay(for: .files)
         files.play(tracks, startAt: index, shuffled: shuffled)
         open(.nowPlaying)
@@ -189,11 +203,8 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
                 // Without a volume, the wheel always moves through the song.
                 let bars: [Bar] = [.progress] + (volume == nil ? [] : [.position]) + (active == .files ? [.shuffle] : [])
                 show(bars[((bars.firstIndex(of: bar) ?? 0) + 1) % bars.count])
-            } else {
-                let rows = rows
-                if rows.indices.contains(path.selected) { rows[path.selected].action() }
-            }
-        case .playPause: source.playPause()
+            } else { highlighted?.action() }
+        case .playPause: if let list = highlighted?.plays { play(list) } else { source.playPause() }
         case .next: source.next()
         case .previous: source.previous()
         }
@@ -224,12 +235,17 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
         letterTimer = Task { try? await Task.sleep(for: .milliseconds(600)); if !Task.isCancelled { letter = nil } }
     }
 
+    var highlighted: Row? {
+        let rows = rows
+        return rows.indices.contains(path.selected) ? rows[path.selected] : nil
+    }
+
     /// The selected row's name, in the long lists sorted by name.
     private var selectedName: String? {
         let i = path.selected
         return switch path.screen {
         case .artists where library.artists.indices.contains(i): library.artists[i]
-        case .albums where library.albums.indices.contains(i): library.albums[i]
+        case .albums where library.albums.indices.contains(i): library.albums[i].name
         case .songs where library.songs.indices.contains(i): library.songs[i].title
         default: nil
         }
@@ -252,8 +268,10 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
             if path.selected == before { return }
         } else if bar == .shuffle {
             show(.shuffle)
-            if files.shuffle == (steps > 0) { return }
-            files.shuffle = steps > 0
+            // One choice at a time, or a flick would always skip the middle one.
+            let all = ShuffleMode.allCases, wanted = all.firstIndex(of: files.shuffle)! + steps.signum()
+            guard all.indices.contains(wanted) else { return }
+            files.shuffle = all[wanted]
         } else if let volume, bar != .position {
             show(.volume)
             let wanted = max(0, min(100, volume + steps * 3))
@@ -310,11 +328,16 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
     // MARK: Menus
 
     var rows: [Row] {
-        func link(_ title: String, _ screen: Screen, detail: String = "") -> Row {
-            Row(title: title, detail: detail, opens: true) { [self] in open(screen) }
+        func link(_ title: String, _ screen: Screen, detail: String = "", plays: Playable? = nil) -> Row {
+            Row(title: title, detail: detail, opens: true, plays: plays) { [self] in open(screen) }
         }
         func songs(_ tracks: [Track], showArtist: Bool) -> [Row] {
             tracks.enumerated().map { i, t in Row(title: t.title, detail: showArtist ? t.artist : clock(t.duration)) { [self] in playFiles(tracks, at: i) } }
+        }
+        func album(_ album: Album, by artist: String? = nil) -> Row {
+            let count = album.songs.count
+            return Row(title: album.name, detail: artist == nil ? album.artist : count == 1 ? "1 Song" : "\(count) Songs", opens: true,
+                       plays: .files(album.songs), cover: album.songs.first) { [self] in open(.album(album.name, by: artist)) }
         }
         let addFolder = Row(title: "Add Music…") { [self] in chooseFolder() }
 
@@ -326,10 +349,10 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
             return [MainItem.playlists, .artists, .albums, .songs].map(row) + [addFolder]
         case .playlists:
             // Spotify comes last, because its list grows at the end while you scroll.
-            return (library.songs.isEmpty ? [] : [link("My Files", .songs)]) + appleMusicPart + spotifyPart
+            return (library.songs.isEmpty ? [] : [link("My Files", .songs, plays: .files(library.songs))]) + appleMusicPart + spotifyPart
         case .artists: return library.artists.map { link($0, .artist($0)) }
-        case .artist(let name): return library.albums(by: name).map { link($0, .album($0, by: name)) }
-        case .albums: return library.albums.map { link($0, .album($0, by: nil)) }
+        case .artist(let name): return library.albums(by: name).map { album($0, by: name) }
+        case .albums: return library.albums.map { album($0) }
         case .album(let album, let artist): return songs(library.songs(on: album, by: artist), showArtist: false)
         case .songs: return songs(library.songs, showArtist: true)
         case .appleMusic:
@@ -355,7 +378,7 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
             return BodyColor.allCases.map { c in Row(title: c.title, detail: c == color ? "✓" : "") { [self] in color = c } }
         case .settings:
             var rows = [link("About", .about), link("Color", .color, detail: color.title), row(.appleMusic), row(.spotify),
-                        Row(title: "Shuffle", detail: files.shuffle ? "Songs" : "Off") { [self] in files.shuffle.toggle() },
+                        Row(title: "Shuffle", detail: files.shuffle.title) { [self] in files.shuffle = files.shuffle.following },
                         Row(title: "Repeat", detail: files.repeatMode.title) { [self] in files.repeatMode = files.repeatMode.following },
                         link("Main Menu", .mainMenu),
                         Row(title: "Clicker", detail: clicks ? "On" : "Off") { [self] in clicks.toggle() },
@@ -393,13 +416,14 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
 
     private func applePlaylists(tag: String = "") -> [Row] {
         music.playlists.map { p in
-            Row(title: p.name, detail: tag, opens: true) { [self] in open(.applePlaylist(id: p.id, name: p.name)); Task { await music.open(p.id) } }
+            Row(title: p.name, detail: tag, opens: true, plays: .appleMusic(p.id)) { [self] in open(.applePlaylist(id: p.id, name: p.name)); Task { await music.open(p.id) } }
         }
     }
+    /// Spotify can't start Liked Songs as a whole, so Play leaves that row alone.
     private func spotifyPlaylists(tag: String = "") -> [Row] {
         [Row(title: "Liked Songs", detail: tag, opens: true) { [self] in open(.liked); Task { await account.open(.liked) } }]
             + account.playlists.map { p in
-                Row(title: p.name, detail: tag, opens: true) { [self] in open(.playlist(id: p.id, name: p.name, uri: p.uri)); Task { await account.open(.playlist(p.id)) } }
+                Row(title: p.name, detail: tag, opens: true, plays: .spotify(p.uri)) { [self] in open(.playlist(id: p.id, name: p.name, uri: p.uri)); Task { await account.open(.playlist(p.id)) } }
             }
     }
 
@@ -434,7 +458,7 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
         case .source: { [self] in open(.source) }
         case .settings: { [self] in open(.settings) }
         // With nothing to shuffle, Music says how to add songs.
-        case .shuffleSongs: { [self] in if let i = library.songs.indices.randomElement() { playFiles(library.songs, at: i, shuffled: true) } else { open(.music) } }
+        case .shuffleSongs: { [self] in if library.songs.isEmpty { open(.music) } else { playFiles(library.songs, shuffled: .songs) } }
         case .nowPlaying: { [self] in open(.nowPlaying) }
         }
         return Row(title: item.title, opens: item != .shuffleSongs, action: action)

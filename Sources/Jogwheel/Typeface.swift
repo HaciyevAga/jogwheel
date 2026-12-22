@@ -8,10 +8,10 @@ enum Typeface: String {
     var title: String { rawValue.capitalized }
     var other: Typeface { self == .chicago ? .helvetica : .chicago }
 
-    /// `size` is Helvetica's. Chicago is always 12, the size it was drawn for: there its strokes are exactly one point wide.
-    func font(_ size: CGFloat, for text: String) -> Font {
+    /// `size` and `weight` are Helvetica's. Chicago is always 12, the size it was drawn for: there its strokes are exactly one point wide.
+    func font(_ size: CGFloat, _ weight: Font.Weight = .bold, for text: String) -> Font {
         if self == .chicago, let chicago = Self.chicagoFont, Self.has(chicago, text) { return Font(chicago) }
-        return .custom("Helvetica Neue", fixedSize: size).weight(.bold)
+        return .custom("Helvetica Neue", fixedSize: size).weight(weight)
     }
 
     /// ChicagoFLF by Robin Casady, who put it in the public domain: https://fontlibrary.org/font/chicagoflf

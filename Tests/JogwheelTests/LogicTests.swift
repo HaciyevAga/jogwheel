@@ -128,18 +128,21 @@ import Testing
         path.move(by: 1, of: 0); #expect(path.selected == 0)
     }
     @Test func mainMenuFitsWithoutScrolling() {
-        let rows = PlayerModel().rows
-        #expect(rows.map(\.title) == ["Music", "Source", "Settings", "Shuffle Songs", "Now Playing"])
-        #expect(rows.count <= MenuPath.fits)
+        let model = PlayerModel()
+        #expect(model.rows.map(\.title) == ["Music", "Playlists", "Source", "Settings", "Shuffle Songs", "Now Playing"])
+        #expect(model.rows.count <= model.path.fits)
     }
     @Test func mainMenuItemsCanBeAddedAndRemoved() {
+        // Saving the standard menu would count as a choice, and hide later changes to it.
+        func forget() { UserDefaults.standard.removeObject(forKey: "mainMenu") }
+        forget()
+        defer { forget() }
         let model = PlayerModel()
-        defer { model.mainMenu = MainItem.standard }
         func choose(_ title: String) { model.rows.first { $0.title == title }!.action() }
         model.open(.mainMenu)
         #expect(!model.rows.contains { $0.title == "Settings" })
         choose("Spotify"); choose("Source")
-        #expect(PlayerModel().rows.map(\.title) == ["Music", "Spotify", "Settings", "Shuffle Songs", "Now Playing"])  // remembered
+        #expect(PlayerModel().rows.map(\.title) == ["Music", "Playlists", "Spotify", "Settings", "Shuffle Songs", "Now Playing"])  // remembered
     }
     @Test func theServicesAreInSettings() {
         let model = PlayerModel(music: AppleMusicApp(bundleID: "io.github.haciyevaga.not-an-app"))
@@ -164,8 +167,8 @@ import Testing
             for step in [1, 1, 5, -2, 9, 99, -1, -7, -99, 3] {
                 path.move(by: step, of: count)
                 let top = path.top(of: count)
-                #expect(top >= 0 && path.selected >= top && path.selected < top + MenuPath.fits)
-                #expect(top == 0 || top + MenuPath.fits <= count)
+                #expect(top >= 0 && path.selected >= top && path.selected < top + path.fits)
+                #expect(top == 0 || top + path.fits <= count)
             }
         }
     }
@@ -177,6 +180,54 @@ import Testing
         path.move(by: -1, of: 20); #expect(path.top(of: 20) == 0)
         path.move(by: 99, of: 20); #expect(path.top(of: 20) == 12)
         #expect(path.top(of: 9) == 1)  // the list got shorter
+    }
+    @Test func albumListsShowFourTallRows() {
+        for screen in [Screen.albums, .artist("Mara")] {
+            var path = MenuPath()
+            path.open(screen)
+            path.move(by: 3, of: 20); #expect(path.top(of: 20) == 0)
+            path.move(by: 1, of: 20); #expect(path.top(of: 20) == 1)
+            path.open(.album("North", by: nil))
+            path.move(by: 7, of: 20); #expect(path.top(of: 20) == 0)
+            path.back(); #expect(path.top(of: 20) == 1 && path.selected == 4)
+        }
+    }
+}
+
+@Suite struct AlbumListTests {
+    func song(_ artist: String, _ album: String, _ number: Int, in folder: String = "") -> Track { Track(path: "\(folder)/\(album)\(number).mp3", modified: 0, title: "", artist: artist, album: album, number: number, duration: 1) }
+
+    @Test func rowsNameTheArtistOrCountTheSongs() {
+        let model = PlayerModel()
+        model.library.show([song("Mara", "Low Tide", 2), song("Pilots", "Low Tide", 1), song("Mara", "Solo", 1), song("Mara", "Low Tide", 3)])
+        model.open(.albums)
+        #expect(model.rows.map(\.title) == ["Low Tide", "Solo"] && model.rows.map(\.detail) == ["Various Artists", "Mara"])
+        #expect(model.rows.map { $0.cover?.number } == [1, 1])  // the album's first song has its cover
+        model.open(.artist("Mara"))
+        #expect(model.rows.map(\.title) == ["Low Tide", "Solo"] && model.rows.map(\.detail) == ["2 Songs", "1 Song"])
+        model.open(.artists)
+        #expect(model.rows.allSatisfy { $0.cover == nil })
+    }
+    @Test func coversAreKeptSmall() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "jogwheel-\(UUID())")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let picture = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 900, pixelsHigh: 900, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+        try picture.representation(using: .png, properties: [:])!.write(to: folder.appending(path: "cover.png"))
+        let covers = SmallCovers(), song = song("Mara", "Low Tide", 1, in: folder.path)
+        await covers.load(song)
+        let small = try #require(covers.images[song] ?? nil)
+        #expect(small.size.width == small.size.height && small.size.width < 100)
+        // Kept: the file isn't read again.
+        try FileManager.default.removeItem(at: folder)
+        await covers.load(song)
+        #expect(covers.images[song] == small)
+    }
+    @Test func aMissingCoverIsRemembered() async {
+        let covers = SmallCovers(), song = song("Mara", "Low Tide", 1, in: "/nowhere")
+        #expect(covers.images[song] == nil)
+        await covers.load(song)
+        #expect(covers.images[song] == .some(nil))
     }
 }
 
@@ -204,6 +255,15 @@ import Testing
         model.press(.menu)
         #expect(model.path.screen == .playlists)
     }
+    /// Whoever has just connected Spotify looks for their playlists in the main menu.
+    @Test func playlistsAreOnePressAwayFromTheMainMenu() async throws {
+        let spotify = FakeSpotify(), model = spotify.model()
+        model.move(to: try #require(model.rows.firstIndex { $0.title == "Playlists" }))
+        _ = await spotify.start { model.press(.select) }
+        spotify.reply(to: "me/playlists", 200, FakeSpotify.playlists)
+        while model.account.playlistsLoad.isLoading { await Task.yield() }
+        #expect(model.path.screen == .playlists && model.rows.contains { $0.title == "Party" })
+    }
     @Test func oneServiceNeedsNoTags() {
         let model = PlayerModel(music: AppleMusicApp(bundleID: "io.github.haciyevaga.not-an-app"), account: SpotifyLibrary(access: ("token", .distantFuture)))
         model.open(.playlists)
@@ -226,6 +286,56 @@ import Testing
         path.open(.liked)
         path.insert(-4, at: 1, in: .playlists); #expect(path.selected == 0)
         path.back(); #expect(path.selected == 9)
+    }
+}
+
+/// Play on a highlighted row: albums and playlists start as a whole, everything else pauses and resumes.
+@Suite(.timeLimit(.minutes(1))) struct PlayButtonTests {
+    func song(_ title: String, _ artist: String, _ album: String, _ number: Int) -> Track { Track(path: "/\(title)", modified: 0, title: title, artist: artist, album: album, number: number, duration: 1) }
+    /// Finder stands in for Music, because it always runs. It is never asked anything, so these tests look at what Play would start.
+    func model(_ spotify: FakeSpotify) -> PlayerModel {
+        let model = spotify.model(music: AppleMusicApp(bundleID: "com.apple.finder", playlists: [.init(id: "road", name: "Road Trip")]))
+        model.library.show([song("Undertow", "Mara", "Low Tide", 2), song("Compass", "Mara", "Low Tide", 1), song("Duet", "Pilots", "Low Tide", 3), song("Knots", "Pilots", "North", 1)])
+        return model
+    }
+
+    @Test func albumsPlayInTheirOwnOrder() {
+        let model = model(FakeSpotify())
+        func titles(_ row: Row) -> [String]? { if case .files(let songs) = row.plays { songs.map(\.title) } else { nil } }
+        model.open(.albums)
+        #expect(model.rows.map(titles) == [["Compass", "Undertow", "Duet"], ["Knots"]])
+        model.open(.artist("Mara"))
+        #expect(model.rows.map(titles) == [["Compass", "Undertow"]])  // what the album's screen lists, too
+    }
+    @Test func playlistsPlayWhateverServiceTheyAreFrom() async {
+        let spotify = FakeSpotify(), model = model(spotify)
+        model.open(.playlists)
+        let load = await spotify.start { await model.account.loadPlaylists() }
+        spotify.reply(to: "me/playlists", 200, FakeSpotify.playlists); await load.value
+        let party = Playable.spotify("spotify:playlist:4uLU6hMCjMI75M1A2tKUQC")
+        #expect(model.rows.map(\.title) == ["My Files", "Road Trip", "Liked Songs", "Party"])
+        #expect(model.rows.map(\.plays) == [.files(model.library.songs), .appleMusic("road"), nil, party])
+        model.open(.appleMusic); #expect(model.rows.map(\.plays) == [.appleMusic("road")])
+        model.open(.spotify); #expect(model.rows.map(\.plays) == [nil, party])
+    }
+    @Test func otherRowsStartNothing() {
+        let model = model(FakeSpotify())
+        for screen in [.main, .music, .artists, .songs, .album("Low Tide", by: nil), .applePlaylist(id: "road", name: ""), FakeSpotify.screen("party"), .liked, .source, .settings, .about, .color, .mainMenu] as [Screen] {
+            model.open(screen)
+            #expect(model.rows.allSatisfy { $0.plays == nil }, "\(screen)")
+        }
+    }
+    @Test func pressingPlayStartsTheHighlightedAlbum() {
+        let model = model(FakeSpotify()), before = model.choice
+        defer { model.choice = before }
+        model.choice = .files
+        model.open(.songs)
+        model.press(.playPause)
+        #expect(model.path.screen == .songs && model.message == nil)
+        model.open(.albums)
+        model.press(.playPause)
+        // These songs don't exist, so getting this far is how it shows.
+        #expect(model.path.screen == .nowPlaying && model.message?.hasPrefix("These files won't open") == true)
     }
 }
 
@@ -263,14 +373,19 @@ import Testing
         let model = PlayerModel(), before = (model.choice, model.files.shuffle, model.files.volume!)
         defer { model.choice = before.0; model.files.shuffle = before.1; model.files.setVolume(before.2) }
         model.choice = .files
-        model.files.shuffle = false
+        model.files.shuffle = .off
         model.files.setVolume(50)
         model.open(.nowPlaying)
         model.turn(1); #expect(model.bar == .volume && model.volume == 53)
         model.press(.select); #expect(model.bar == .position)
         model.press(.select); #expect(model.bar == .shuffle)
-        model.turn(1); #expect(model.files.shuffle)
-        model.turn(-1); #expect(!model.files.shuffle && model.volume == 53)
+        var clicks = 0
+        model.playClick = { clicks += 1 }
+        model.turn(1); #expect(model.files.shuffle == .songs)
+        model.turn(1); #expect(model.files.shuffle == .albums && clicks == 2)
+        model.turn(1); #expect(model.files.shuffle == .albums && clicks == 2)  // already at the end
+        model.turn(-9); #expect(model.files.shuffle == .songs)  // a flick doesn't skip the middle one
+        model.turn(-1); #expect(model.files.shuffle == .off && model.volume == 53)
         model.press(.menu); #expect(model.bar == .progress && model.path.screen == .nowPlaying)
         model.press(.menu); #expect(model.path.screen == .main)
     }
@@ -424,7 +539,7 @@ import Testing
     let songs = (0..<5).map { Track(path: "\($0)", modified: 0, title: "\($0)", artist: "", album: "", number: $0, duration: 1) }
 
     @Test func endingAndRepeating() {
-        var queue = PlayQueue(songs, startAt: 4, shuffle: false)!
+        var queue = PlayQueue(songs, startAt: 4, shuffle: .off)!
         #expect(!queue.advance(.off, pressed: false) && queue.index == 4)
         let stayed = queue.advance(.one, pressed: false)
         #expect(stayed && queue.index == 4)
@@ -434,11 +549,149 @@ import Testing
         #expect(queue.index == 0)
     }
     @Test func shuffleKeepsTheCurrentSongAndCanBeUndone() {
-        var queue = PlayQueue(songs, startAt: 2, shuffle: true)!
+        var queue = PlayQueue(songs, startAt: 2, shuffle: .songs)!
         #expect(queue.current == songs[2] && Set(queue.tracks) == Set(songs))
-        queue.setShuffle(false)
+        queue.setShuffle(.off)
         #expect(queue.tracks == songs && queue.index == 2)
-        #expect(PlayQueue([], startAt: 0, shuffle: false) == nil)
+        #expect(PlayQueue([], startAt: 0, shuffle: .off) == nil)
+    }
+    @Test func aWholeListStartsAtItsFirstSongUnlessShuffled() {
+        func starts(shuffle: ShuffleMode) -> Set<Track> { Set((0..<200).map { _ in PlayQueue(songs, shuffle: shuffle)!.current }) }
+        #expect(starts(shuffle: .off) == [songs[0]] && starts(shuffle: .albums) == [songs[0]])
+        #expect(starts(shuffle: .songs) == Set(songs))
+        #expect(PlayQueue([], shuffle: .songs) == nil)
+    }
+}
+
+/// Shuffle set to Albums: the current album in order, then the other albums at random, each in order.
+@Suite struct AlbumShuffleTests {
+    let library: [Track], albums: [Album]
+    init() {
+        func song(_ album: String, _ n: Int) -> Track { Track(path: "\(album)\(n)", modified: 0, title: "\(9 - n)\(album)", artist: n == 3 ? "Guest" : "Band", album: album, number: n, duration: 1) }
+        library = ["A", "B", "C", "D", "E"].flatMap { album in (1...3).map { song(album, $0) } }.sorted { $0.title < $1.title }  // like the list of all songs
+        albums = Album.all(in: library)
+    }
+    func paths(_ queue: PlayQueue) -> [String] { queue.tracks.map(\.path) }
+    /// The names of the albums in the order they play, if each plays whole and in order.
+    func order(_ queue: PlayQueue) -> [String]? {
+        let names = stride(from: 0, to: queue.tracks.count, by: 3).map { queue.tracks[$0].album }
+        return paths(queue) == names.flatMap { name in (1...3).map { "\(name)\($0)" } } ? names : nil
+    }
+
+    @Test func theCurrentAlbumComesFirstAndTheOthersFollowWhole() throws {
+        let start = try #require(library.firstIndex { $0.path == "C2" })
+        var orders: Set<[String]> = []
+        for _ in 0..<50 {
+            let queue = PlayQueue(library, startAt: start, shuffle: .albums, albums: albums)!
+            #expect(queue.current.path == "C2" && queue.index == 1)
+            let names = try #require(order(queue))
+            #expect(names.first == "C" && names.sorted() == ["A", "B", "C", "D", "E"])
+            orders.insert(names)
+        }
+        #expect(orders.count > 1)
+    }
+    @Test func pickingAnAlbumLeadsOnToTheRestOfTheLibrary() {
+        let queue = PlayQueue(albums[1].songs, shuffle: .albums, albums: albums)!
+        #expect(queue.current.path == "B1" && order(queue)?.first == "B" && queue.tracks.count == 15)
+    }
+    @Test func oneArtistsPartOfAnAlbumStaysThatPart() {
+        let part = albums[0].songs.filter { $0.artist == "Band" }
+        let queue = PlayQueue(part, shuffle: .albums, albums: albums)!
+        #expect(paths(queue).prefix(2) == ["A1", "A2"] && !paths(queue).contains("A3") && queue.tracks.count == 14)
+    }
+    /// By then a song from outside the picked list may be playing. It has to stay the current one.
+    @Test func switchingModesInALaterAlbumStaysInThatAlbum() {
+        for mode in [ShuffleMode.off, .songs] {
+            var queue = PlayQueue(albums[0].songs, shuffle: .albums, albums: albums)!
+            for _ in 0..<4 { _ = queue.advance(.off, pressed: true) }
+            let now = queue.current
+            #expect(now.album != "A" && now.number == 2)
+            queue.setShuffle(mode, albums: albums)
+            #expect(queue.current == now && Set(queue.tracks.map(\.album)) == [now.album] && queue.tracks.count == 3)
+            if mode == .off { #expect(queue.tracks.map(\.number) == [1, 2, 3]) }
+        }
+    }
+    @Test func switchingToAlbumsAndBackKeepsTheList() {
+        var queue = PlayQueue(library, startAt: 7, shuffle: .off)!
+        let now = queue.current
+        queue.setShuffle(.albums, albums: albums); #expect(queue.current == now && order(queue)?.first == now.album)
+        queue.setShuffle(.off, albums: albums); #expect(queue.tracks == library && queue.index == 7)
+    }
+}
+
+@Suite struct ShuffleSettingTests {
+    @Test func theOldSwitchBecomesSongs() {
+        #expect(ShuffleMode(saved: true) == .songs && ShuffleMode(saved: false) == .off && ShuffleMode(saved: nil) == .off)
+        #expect(ShuffleMode(saved: "albums") == .albums && ShuffleMode(saved: "songs") == .songs && ShuffleMode(saved: "nonsense") == .off)
+    }
+    @Test func theSettingSurvivesAnUpdateAndARestart() {
+        let before = UserDefaults.standard.object(forKey: "shuffle")
+        defer { UserDefaults.standard.set(before, forKey: "shuffle") }
+        UserDefaults.standard.set(true, forKey: "shuffle")  // what earlier versions saved
+        let files = LocalPlayer()
+        #expect(files.shuffle == .songs)
+        files.shuffle = .albums
+        #expect(LocalPlayer().shuffle == .albums)
+        files.shuffle = .off
+        #expect(LocalPlayer().shuffle == .off)
+    }
+    @Test func settingsOfferAllThree() throws {
+        let model = PlayerModel(), before = model.files.shuffle
+        defer { model.files.shuffle = before }
+        model.files.shuffle = .off
+        model.open(.settings)
+        model.move(to: try #require(model.rows.firstIndex { $0.title == "Shuffle" }))
+        let seen = (0..<4).map { _ in model.press(.select); return model.highlighted!.detail }
+        #expect(seen == ["Songs", "Albums", "Off", "Songs"])
+    }
+    @Test func shuffleSongsStillMeansSongs() {
+        let model = PlayerModel(), before = (model.files.shuffle, model.choice)
+        defer { (model.files.shuffle, model.choice) = before }
+        model.library.show([Track(path: "/a", modified: 0, title: "Compass", artist: "", album: "", number: 0, duration: 1)])
+        #expect(model.files.albums() == model.library.albums)
+        model.files.shuffle = .albums
+        model.rows.first { $0.title == "Shuffle Songs" }!.action()
+        #expect(model.files.shuffle == .songs)
+    }
+}
+
+/// When a change of output pauses the music: only when the headphones in use are gone.
+@Suite struct HeadphoneTests {
+    typealias Output = HeadphoneWatch.Output
+    let speakers = Output(device: 1, isHeadphones: false), headphones = Output(device: 2, isHeadphones: true), monitor = Output(device: 3, isHeadphones: false)
+
+    /// Whether each change pauses. The first is only what the app finds when it opens.
+    func pauses(_ changes: (now: Output?, connected: Set<UInt32>, at: Double)...) -> [Bool] {
+        var watch = HeadphoneWatch()
+        return changes.map { watch.areGone(now: $0.now, connected: $0.connected, at: $0.at) }
+    }
+
+    @Test func unpluggingOrDisconnectingPauses() {
+        #expect(pauses((headphones, [1, 2], 0), (speakers, [1], 9)) == [false, true])
+    }
+    /// macOS reports the lost device and the new output one after the other. Either may come first.
+    @Test func bothOrdersOfReportsPause() {
+        #expect(pauses((headphones, [1, 2], 0), (headphones, [1], 9)) == [false, true])
+        #expect(pauses((headphones, [1, 2], 0), (speakers, [1, 2], 9), (speakers, [1], 9.2), (speakers, [1], 9.3)) == [false, false, true, false])
+    }
+    /// They have one device for both, and only its source changes.
+    @Test func olderMacsKeepTheSameDevice() {
+        let jack = Output(device: 1, isHeadphones: true)
+        #expect(pauses((jack, [1], 0), (speakers, [1], 9), (jack, [1], 20)) == [false, true, false])
+    }
+    @Test func pluggingInDoesNotPause() {
+        #expect(pauses((speakers, [1], 0), (speakers, [1, 2], 9), (headphones, [1, 2], 9.1)) == [false, false, false])
+    }
+    @Test func choosingAnotherOutputDoesNotPause() {
+        // The headphones are unplugged only later, when nothing plays through them any more.
+        #expect(pauses((headphones, [1, 2, 3], 0), (speakers, [1, 2, 3], 9), (monitor, [1, 2, 3], 20), (monitor, [1, 3], 30)) == [false, false, false, false])
+    }
+    /// An AirPlay speaker leaves the list as soon as something else is chosen.
+    @Test func losingAnythingElseDoesNotPause() {
+        #expect(pauses((monitor, [1, 2, 3], 0), (speakers, [1, 2], 9), (speakers, [1], 9.1)) == [false, false, false])
+    }
+    @Test func aMacWithoutAnyOutputCopes() {
+        #expect(pauses((headphones, [2], 0), (nil, [], 9), (headphones, [2], 20)) == [false, true, false])
     }
 }
 

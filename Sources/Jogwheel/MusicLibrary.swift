@@ -1,6 +1,7 @@
 import AudioToolbox
 import AVFoundation
-import Foundation
+import AppKit
+import ImageIO
 import Observation
 
 nonisolated struct Track: Codable, Hashable, Sendable {
@@ -11,6 +12,25 @@ nonisolated struct Track: Codable, Hashable, Sendable {
     var album: String
     var number: Int
     var duration: Double
+}
+
+/// An album, or one artist's part of it.
+nonisolated struct Album: Hashable, Sendable {
+    let name: String
+    /// In the order of the album.
+    let songs: [Track]
+    let artist: String
+
+    init(name: String, songs: [Track]) {
+        self.name = name
+        self.songs = songs.sorted { ($0.number, $0.path) < ($1.number, $1.path) }
+        artist = Set(songs.map(\.artist)).count > 1 ? "Various Artists" : songs.first?.artist ?? ""
+    }
+
+    /// Sorted by name.
+    static func all(in songs: some Sequence<Track>) -> [Album] {
+        Dictionary(grouping: songs, by: \.album).map(Album.init).sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
 }
 
 /// Tags and cover art, read by macOS itself.
@@ -60,6 +80,14 @@ nonisolated enum AudioTags {
         return names.lazy.compactMap { try? Data(contentsOf: url.deletingLastPathComponent().appending(path: $0)) }.first
     }
 
+    /// The cover at the size of a row in the album lists. It is decoded here, so that drawing it costs nothing.
+    static func smallCover(path: String) async -> CGImage? {
+        guard let data = await artwork(path: path), let picture = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+        let options: [CFString: Any] = [kCGImageSourceThumbnailMaxPixelSize: 80, kCGImageSourceCreateThumbnailFromImageAlways: true,
+                                        kCGImageSourceCreateThumbnailWithTransform: true, kCGImageSourceShouldCacheImmediately: true]
+        return CGImageSourceCreateThumbnailAtIndex(picture, 0, options as CFDictionary)
+    }
+
     /// Rereads only files that changed since `known`.
     static func scan(_ folders: [URL], known: [String: Track]) -> [Track] {
         var found: [String: Track] = [:]
@@ -77,11 +105,26 @@ nonisolated enum AudioTags {
     }
 }
 
+/// The covers in the album lists, kept once they have been on the screen.
+@Observable final class SmallCovers {
+    /// An album without a cover is remembered as nil.
+    // ponytail: never emptied. A cover takes 25 KB, so a thousand albums take 25 MB; use NSCache if that gets too much.
+    private(set) var images: [Track: NSImage?] = [:]
+    @ObservationIgnored private var loading: Set<Track> = []
+
+    func load(_ song: Track) async {
+        guard images[song] == nil, loading.insert(song).inserted else { return }
+        let small = await Task.detached(priority: .userInitiated) { await AudioTags.smallCover(path: song.path) }.value
+        loading.remove(song)
+        images.updateValue(small.map { NSImage(cgImage: $0, size: .zero) }, forKey: song)
+    }
+}
+
 /// The folders the user picked and the songs inside them.
 @Observable final class MusicLibrary {
     private(set) var songs: [Track] = []
     private(set) var artists: [String] = []
-    private(set) var albums: [String] = []
+    private(set) var albums: [Album] = []
     private(set) var folders: [URL] = []
     private(set) var isScanning = false
     @ObservationIgnored private var scanAgain = false
@@ -141,18 +184,14 @@ nonisolated enum AudioTags {
     }
 
     func show(_ tracks: [Track]) {
-        func sorted(_ names: some Sequence<String>) -> [String] { Set(names).sorted { $0.localizedStandardCompare($1) == .orderedAscending } }
         songs = tracks.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
-        artists = sorted(tracks.lazy.map(\.artist))
-        albums = sorted(tracks.lazy.map(\.album))
+        artists = Set(tracks.lazy.map(\.artist)).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+        albums = Album.all(in: tracks)
     }
 
-    func albums(by artist: String) -> [String] {
-        Set(songs.lazy.filter { $0.artist == artist }.map(\.album)).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
-    }
+    func albums(by artist: String) -> [Album] { Album.all(in: songs.lazy.filter { $0.artist == artist }) }
 
     func songs(on album: String, by artist: String?) -> [Track] {
-        songs.filter { $0.album == album && (artist == nil || $0.artist == artist) }
-            .sorted { ($0.number, $0.path) < ($1.number, $1.path) }
+        Album(name: album, songs: songs.filter { $0.album == album && (artist == nil || $0.artist == artist) }).songs
     }
 }

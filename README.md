@@ -4,7 +4,7 @@ A small music player that floats on your Mac. You run it with a wheel you turn.
 
 - **Remote:** shows and controls what is playing in Apple Music, Spotify, or other apps such as YouTube Music in a browser.
 - **Player:** plays your own MP3, AAC, ALAC, FLAC, WAV and AIFF files.
-- **All your playlists in one list:** Apple Music, Spotify and your own files, together under Music > Playlists. Spotify needs a one-time setup.
+- **All your playlists in one list:** Apple Music, Spotify and your own files, together under Playlists. Spotify needs a one-time setup.
 
 Needs macOS 15 or later. No account, no tracking.
 
@@ -22,29 +22,32 @@ Needs macOS 15 or later. No account, no tracking.
 | Choose | Centre button | Return or Right |
 | Go back | Menu | Esc or Left |
 | Play or pause | Bottom of the ring | Space |
+| Play a whole album or playlist | Highlight it, then bottom of the ring | Highlight it, then Space |
 | Previous / next song | Left / right of the ring | Command-Left / Command-Right |
 | Rewind / fast-forward | Keep left / right of the ring pressed | |
 | Go to the main menu | Keep Menu pressed | |
 
-Spin the wheel faster to speed through long lists; in your own music, a large letter shows where you are. Turn the clicking sound off with **Clicker** in Settings. **Color** in Settings changes the body to silver, black or gray.
+Spin the wheel faster to speed through long lists; in your own music, a large letter shows where you are. Your albums show their covers, four to a screen. Turn the clicking sound off with **Clicker** in Settings. **Color** in Settings changes the body to silver, black or gray.
 
-On Now Playing, the wheel changes the volume. Press the centre button to move through the song instead, and again to shuffle your own files. Browsers have no separate volume here, so for them the wheel always moves through the song.
+Your own files pause when you unplug your headphones, or when Bluetooth headphones disconnect. Press Play to go on.
+
+On Now Playing, the wheel changes the volume. Press the centre button to move through the song instead, and again to shuffle your own files: **Songs** mixes the list you picked, **Albums** plays the current album in order, then a random other album from your library, and so on. Shuffle is in Settings too. Browsers have no separate volume here, so for them the wheel always moves through the song.
 
 Click the **Hold** switch on the top edge to switch the wheel and buttons off, so nothing happens by accident. Drag the body to move the player. Show, hide and quit are in the menu bar.
 
 Choose what the main menu shows in **Settings > Main Menu**. The lettering is Chicago, from the first iPods; **Font** in Settings changes it to Helvetica, as on the iPod classic. The battery in the title bar is your Mac's.
 
-**Music > Playlists** has the playlists of every service in one list. Choose one, and Jogwheel plays it in the right app. Settings > Apple Music and Settings > Spotify show one service at a time.
+**Playlists**, in the main menu and under Music, has the playlists of every service in one list. Choose one, and Jogwheel plays it in the right app. Settings > Apple Music and Settings > Spotify show one service at a time.
 
 **Source** is normally Auto, which follows whichever app is playing. If two apps play at once, macOS decides which one you see.
 
 ### Apple Music
 
-**Music > Playlists** shows all your songs and your playlists. If the Music app is closed, choose **Open Apple Music** there. The first time, macOS asks whether Jogwheel may control Music.
+**Playlists** shows all your songs and your playlists. If the Music app is closed, choose **Open Apple Music** there. The first time, macOS asks whether Jogwheel may control Music.
 
 ### Spotify playlists
 
-The remote works without this. To browse playlists you need Spotify Premium and your own free Client ID, because Spotify limits each ID to five people. Choose **Music > Playlists > Connect Spotify** and follow the steps. Spotify ends the login after about six months, and only lists songs from playlists you made; others can still be played whole.
+The remote works without this. To browse playlists you need Spotify Premium and your own free Client ID, because Spotify limits each ID to five people. Choose **Playlists > Connect Spotify** and follow the steps. Your playlists then appear in the same list. Spotify ends the login after about six months, and only lists songs from playlists you made; others can still be played whole.
 
 ## Privacy and security
 
