@@ -5,7 +5,8 @@ import SwiftUI
 import Testing
 @testable import Jogwheel
 
-/// Off by default. Set AUDIO_DIR to a folder of tagged songs, SNAPSHOT_DIR to save pictures of the screens.
+/// Off by default. Set AUDIO_DIR to a folder of tagged songs, SNAPSHOT_DIR to save pictures of the screens,
+/// MUSIC_CHECK=1 to read and quietly play your first Music playlist.
 nonisolated private func folder(_ name: String) -> URL? { ProcessInfo.processInfo.environment[name].map { URL(fileURLWithPath: $0) } }
 
 @Suite(.serialized) struct ManualChecks {
@@ -19,6 +20,38 @@ nonisolated private func folder(_ name: String) -> URL? { ProcessInfo.processInf
             print("AUDIO", (t.path as NSString).lastPathComponent, "|", t.title, "|", t.artist, "|", t.album, "|", t.number, "|", clock(t.duration), "| art", await AudioTags.artwork(path: t.path)?.count ?? 0, "| plays", player.nowPlaying?.isPlaying ?? false)
             player.stop()
         }
+    }
+
+    @Test(.enabled(if: folder("MUSIC_CHECK") != nil)) func musicAppReadsAndPlays() async throws {
+        let music = AppleMusicApp()
+        #expect(await music.launch())
+        await music.loadPlaylists()
+        #expect(music.problem == nil && !music.isDenied && !music.isLoading)
+        print("MUSIC playlists", music.playlists.count)
+        let list = try #require(music.playlists.first, "Music has no playlists to test with")
+        await music.open(list.id)
+        await music.loadMoreSongs()
+        print("MUSIC songs", music.songs.count)
+        let song = try #require(music.songs.first, "The first playlist is empty")
+        #expect(Set(music.songs).count == music.songs.count)
+        #expect(await music.play(playlist: list.id, song: song.id))
+        let before = music.volume
+        defer { music.pause(); if let before { music.setVolume(before) } }
+        music.setVolume(10)
+        try await Task.sleep(for: .seconds(4))
+        music.seek(to: 20)
+        try await Task.sleep(for: .seconds(2))
+        let now = try #require(music.nowPlaying)
+        #expect(now.isPlaying && now.title == song.name && music.volume == 10 && now.position(at: .now) >= 20)
+        if case .appleMusic(let id) = now.artwork { print("MUSIC cover bytes", await music.artwork(of: id)?.count ?? 0) }
+        if music.songs.count > 1 {
+            music.next()
+            try await Task.sleep(for: .seconds(3))
+            #expect(music.nowPlaying?.title == music.songs[1].name)
+        }
+        // Let the last commands reach Music.
+        music.pause(); if let before { music.setVolume(before) }
+        try await Task.sleep(for: .seconds(1))
     }
 
     /// A silent song with a cover next to it, both made here, so no one else's files are needed.
