@@ -385,6 +385,7 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
                         Row(title: "Shuffle", detail: files.shuffle.title) { [self] in files.shuffle = files.shuffle.following },
                         Row(title: "Repeat", detail: files.repeatMode.title) { [self] in files.repeatMode = files.repeatMode.following },
                         link("Main Menu", .mainMenu), volumeLimitRow, equalizerRow,
+                        Row(title: "Sound Check", detail: files.soundCheck ? "On" : "Off") { [self] in files.soundCheck.toggle() },
                         Row(title: "Clicker", detail: clicks ? "On" : "Off") { [self] in clicks.toggle() },
                         Row(title: "Font", detail: typeface.title) { [self] in typeface = typeface.other },
                         Row(title: "Keep on Top", detail: keepOnTop ? "On" : "Off") { [self] in keepOnTop.toggle() },

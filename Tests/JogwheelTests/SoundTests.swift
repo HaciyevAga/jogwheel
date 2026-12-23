@@ -281,3 +281,78 @@ final class Studio {
         #expect(model.hold(.menu) && model.files.volumeTrial == nil && model.files.sound.volume == 0.5)
     }
 }
+
+@Suite(.timeLimit(.minutes(1))) struct SoundCheckTests {
+    let studio: Studio
+    init() throws { studio = try Studio() }
+    private var cache: URL { studio.folder.appending(path: "loudness.json") }
+    /// With Sound Check on for this player only, not for the other tests.
+    private func player(checked: Bool = true) throws -> LocalPlayer {
+        let before = UserDefaults.standard.object(forKey: "soundCheck")
+        defer { UserDefaults.standard.set(before, forKey: "soundCheck") }
+        let player = LocalPlayer(check: SoundCheck(cache: cache))
+        try Studio.rehearse(player.sound)
+        player.soundCheck = checked
+        return player
+    }
+
+    /// The standard says that this tone at a tenth of full level is -20 LUFS in stereo.
+    @Test func measuresLikeTheStandard() async throws {
+        for (name, rate, channels) in [("a.wav", 44_100, 2), ("b.flac", 48_000, 2), ("c.wav", 96_000, 2), ("d.wav", 22_050, 2), ("mono.wav", 44_100, 1)] as [(String, Double, AVAudioChannelCount)] {
+            let loudness = try #require(await Loudness.of(URL(filePath: try studio.tone(name, 997, rate: rate, channels: channels).path)))
+            #expect(abs(loudness + 20) < 0.1, "\(name): \(loudness)")
+        }
+        #expect(await Loudness.of(URL(filePath: try studio.tone("silence.wav", loud: 0).path)) == nil)
+        #expect(await Loudness.of(URL(filePath: try studio.broken("broken.mp3").path)) == nil)
+    }
+    @Test func silentAndQuietPartsDontCount() throws {
+        let loud = [Double](repeating: 0.01, count: 100), quiet = [Double](repeating: 0.0001, count: 100), silent = [Double](repeating: 0, count: 100)
+        let alone = try #require(Loudness.loudness(of: loud))
+        #expect(abs(alone + 20.69) < 0.01)
+        #expect(abs(Loudness.loudness(of: loud + quiet + silent)! - alone) < 0.2)
+        #expect(Loudness.loudness(of: silent) == nil && Loudness.loudness(of: []) == nil && Loudness.loudness(of: [0.01]) != nil)
+    }
+    @Test func songsEndUpEquallyLoud() async throws {
+        let songs = [try studio.tone("quiet.wav", 997, seconds: 4, loud: 0.03), try studio.tone("loud.wav", 997, seconds: 4, loud: 0.9), try studio.tone("mono.flac", 997, seconds: 4, loud: 0.2, channels: 1),
+                     try studio.tone("fine.m4a", 997, seconds: 4, loud: 0.4, rate: 48_000)]
+        for round in ["measured while it plays", "remembered"] {
+            let player = try player()
+            player.play(songs, startAt: 0, shuffled: .off)
+            for song in songs {
+                #expect(player.nowPlaying?.title == song.title)
+                if round != "remembered" { try await Task.sleep(for: .milliseconds(300)) }
+                // -16 LUFS is this loud for this tone.
+                let heard = 20 * log10(Studio.loudness(Array(try await Studio.listen(to: player.sound, for: 0.8).suffix(8_820))) / 0.0707) - 20
+                #expect(abs(heard + 16) < 0.3, "\(song.title) \(round): \(heard)")
+                player.next()
+            }
+            player.stop()
+        }
+        // Without it, they are as different as they were.
+        let player = try player(checked: false)
+        player.play(songs, startAt: 0, shuffled: .off)
+        #expect(abs(Studio.loudness(Array(try await Studio.listen(to: player.sound, for: 0.8).suffix(8_820))) - 0.03 * 0.7071) < 0.001)
+    }
+    /// A quiet song with loud moments. Making it 15 dB louder would push those far over the top.
+    @Test func louderNeverMeansDistorted() async throws {
+        let sound = SoundEngine()
+        try Studio.rehearse(sound)
+        #expect(sound.open(URL(filePath: try studio.tone("peaks.wav", loud: 0.9).path)))
+        sound.gain = 15
+        sound.play()
+        let peak = try await Studio.listen(to: sound, for: 1).map(abs).max()!
+        #expect(peak > 0.7 && peak <= 1)
+    }
+    @Test func aChangedFileIsMeasuredAgain() async throws {
+        let check = SoundCheck(cache: cache)
+        var song = try studio.tone("a.wav", 997)
+        await check.measure(song)
+        #expect(abs(try #require(check.gain(for: song)) - 4) < 0.1)
+        #expect(SoundCheck(cache: cache).gain(for: song) == check.gain(for: song))
+        try studio.tone("a.wav", 997, loud: 0.05)
+        song.modified = 1
+        #expect(check.gain(for: song) == nil)
+        await check.measure(song)
+        #expect(abs(try #require(check.gain(for: song)) - 10) < 0.1)
+    }
+}

@@ -33,6 +33,8 @@ nonisolated struct PlayQueue: Sendable {
     }
 
     var current: Track { tracks[index] }
+    /// What plays after the current song, or the first again after the last.
+    var upcoming: Track { tracks[(index + 1) % tracks.count] }
 
     /// The current song stays. `albums` is the whole library, which Albums plays on into.
     mutating func setShuffle(_ mode: ShuffleMode, albums: [Album] = []) {
@@ -85,15 +87,21 @@ nonisolated struct PlayQueue: Sendable {
     /// While the limit is being picked, everything is this loud. Afterwards the volume is back where it was.
     var volumeTrial: Int? { didSet { sound.volume = loudness } }
     private var loudness: Float { Float(volumeTrial ?? min(volume!, volumeLimit)) / 100 }
+    var soundCheck = UserDefaults.standard.bool(forKey: "soundCheck") {
+        didSet { UserDefaults.standard.set(soundCheck, forKey: "soundCheck"); level() }
+    }
     /// The whole library, for shuffling albums.
     @ObservationIgnored var albums: () -> [Album] = { [] }
     @ObservationIgnored var onChange: () -> Void = {}
     @ObservationIgnored var onProblem: (String) -> Void = { _ in }
     @ObservationIgnored let sound = SoundEngine()
+    @ObservationIgnored private let check: SoundCheck
+    @ObservationIgnored private var measuring: Task<Void, Never>?
     @ObservationIgnored private var queue: PlayQueue?
     @ObservationIgnored private var remoteReady = false
 
-    init() {
+    init(check: SoundCheck = SoundCheck()) {
+        self.check = check
         sound.volume = loudness
         sound.equalizer = equalizer
         sound.onEnd = { [weak self] in self?.finished() }
@@ -112,6 +120,7 @@ nonisolated struct PlayQueue: Sendable {
         var skipped = 0
         while let track = queue?.current {
             if sound.open(URL(fileURLWithPath: track.path)) {
+                level()
                 if play { sound.play() }
                 if skipped > 0 { onProblem(skipped == 1 ? "Skipped a file that won't open" : "Skipped \(skipped) files that won't open") }
                 connectMediaKeys()
@@ -128,6 +137,19 @@ nonisolated struct PlayQueue: Sendable {
         sound.close()
         queue = nil
         publish()
+    }
+
+    /// Sets how loud the current song plays, and gets the next one ready.
+    private func level() {
+        measuring?.cancel()
+        guard soundCheck, let queue else { sound.gain = nil; return }
+        sound.gain = check.gain(for: queue.current) ?? SoundCheck.gain(SoundCheck.guess)
+        measuring = Task { [check, sound] in
+            await check.measure(queue.current)
+            guard !Task.isCancelled else { return }
+            if let gain = check.gain(for: queue.current) { sound.gain = gain }
+            await check.measure(queue.upcoming)
+        }
     }
 
     private func publish() {

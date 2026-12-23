@@ -6,6 +6,9 @@ final class SoundEngine {
     lazy var engine = AVAudioEngine()
     private let node = AVAudioPlayerNode()
     private lazy var filter = AVAudioUnitEQ(numberOfBands: Equalizer.frequencies.count)
+    /// Keeps songs that Sound Check makes louder from distorting.
+    private let limiter = AVAudioUnitEffect(audioComponentDescription: AudioComponentDescription(
+        componentType: kAudioUnitType_Effect, componentSubType: kAudioUnitSubType_PeakLimiter, componentManufacturer: kAudioUnitManufacturer_Apple, componentFlags: 0, componentFlagsMask: 0))
     private var file: AVAudioFile?
     /// Where in the file `node` started, or where it was paused.
     private var place = 0.0
@@ -23,6 +26,8 @@ final class SoundEngine {
     /// The sound output changed, and playing went on or had to stop.
     var onOutputChange: () -> Void = {}
     var equalizer = Equalizer.off { didSet { if watching { filter.use(equalizer) } } }
+    /// Decibels for the current file. Nil leaves it as it is.
+    var gain: Double? { didSet { if watching { level() } } }
     var volume: Float = 1 { didSet { if watching { engine.mainMixerNode.outputVolume = volume } } }
 
     var duration: Double { file.map { Double($0.length) / $0.processingFormat.sampleRate } ?? 0 }
@@ -87,6 +92,7 @@ final class SoundEngine {
             engine.attach(node)
             engine.attach(filter)
             filter.use(equalizer)
+            engine.attach(limiter)
             engine.mainMixerNode.outputVolume = volume
             NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated { self?.outputChanged() }
@@ -105,10 +111,19 @@ final class SoundEngine {
             // The mixer comes first, so that everything after it works at one sample rate, whatever the file has.
             let format = AVAudioFormat(standardFormatWithSampleRate: output.sampleRate, channels: min(2, output.channelCount))
             engine.connect(engine.mainMixerNode, to: filter, format: format)
-            engine.connect(filter, to: engine.outputNode, format: format)
+            engine.connect(filter, to: limiter, format: format)
+            engine.connect(limiter, to: engine.outputNode, format: format)
             try? engine.start()
         }
         return engine.isRunning
+    }
+
+    private func level() {
+        // The mixer turns mono down by 3 dB when it sends it to both speakers. This undoes it, so mono is as loud as the same song in stereo.
+        let mono = file?.processingFormat.channelCount == 1 ? 2.0.squareRoot() : 1
+        // The node's volume may go above 1, and it glides, so nothing clicks if this comes in the middle of a song.
+        node.volume = Float(mono * pow(10, (gain ?? 0) / 20))
+        limiter.bypass = gain == nil
     }
 
     /// Plays from `place` to the end of the file.
@@ -124,8 +139,7 @@ final class SoundEngine {
             Task { @MainActor in self?.ended(start, at: next) }
         }
         seen = (place, ProcessInfo.processInfo.systemUptime)
-        // The mixer turns mono down by 3 dB when it sends it to both speakers. This undoes it, so mono is as loud as the same song in stereo.
-        node.volume = file.processingFormat.channelCount == 1 ? Float(2).squareRoot() : 1
+        level()
         node.play()
         isPlaying = true
     }
