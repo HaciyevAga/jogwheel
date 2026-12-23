@@ -95,4 +95,24 @@ nonisolated private let pictures = ProcessInfo.processInfo.environment["SNAPSHOT
         try await screen(.log(watch.current!.id), "stopwatch-log")
         try await screen(.logMenu(watch.current!.id), "stopwatch-log-menu")
     }
+
+    @Test func calendars() async throws {
+        let calendars = model.extras.calendars, morning = Calendars.wholeDay(.now).start + 32_400, before = model.extras.clocks.hour24
+        defer { model.extras.clocks.hour24 = before }
+        model.extras.clocks.hour24 = false
+        calendars.source = .fake(.declined)
+        await calendars.load()
+        try await screen(.calendars, "calendars-declined")
+        func event(_ title: String, _ hours: Double, _ length: Double, day: Double = 0, isAllDay: Bool = false, place: String = "", notes: String = "") -> CalendarSource.Event {
+            .init(id: title, title: title, start: morning + (day * 24 + hours) * 3600, end: morning + (day * 24 + hours + length) * 3600, isAllDay: isAllDay, place: place, notes: notes, calendar: "Home")
+        }
+        let concert = event("The Pilots at the Lighthouse", 11, 2.5, place: "Harbour Street 12", notes: "Doors open at seven. Bring the tickets, and something warm for the way back.")
+        calendars.source = .fake(.allowed, [concert, event("Dentist", 0, 1), event("Mara's birthday", -9, 24, isAllDay: true), event("Rehearsal", 2, 1, day: -4), event("Train", 5, 3, day: 3), event("Ferry", 5, 3, day: -9)])
+        await calendars.load()
+        try await screen(.calendars, row: 1, "calendars")
+        await calendars.open(nil)
+        try await screen(.month, "calendars-month")
+        try await screen(.day(.now), row: 2, "calendars-day")
+        try await screen(.event(concert), "calendars-event")
+    }
 }

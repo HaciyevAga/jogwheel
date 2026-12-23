@@ -7,6 +7,7 @@ nonisolated enum Extra: Hashable, Sendable {
     /// A clock is named by its time zone; the Mac's own is empty.
     case clocks, clock(String), regions, cities(String)
     case alarms, alarm(UUID), alarmDate(UUID), alarmTime(UUID), alarmRepeat(UUID), alarmSound(UUID), alarmTones(UUID), alarmLabel(UUID), sleepTimer
+    case calendars, month, day(Date), event(CalendarSource.Event)
     case stopwatch, timer, log(UUID), logMenu(UUID)
 
     var title: String {
@@ -26,6 +27,9 @@ nonisolated enum Extra: Hashable, Sendable {
         case .alarmTones: "Tones"
         case .alarmLabel: "Label"
         case .sleepTimer: "Sleep Timer"
+        case .calendars, .month: "Calendars"
+        case .day(let date): Clocks.day(date)
+        case .event: "Event"
         case .stopwatch, .timer: "Stopwatch"
         case .log: "Log"
         case .logMenu: "Stopwatch"
@@ -43,6 +47,7 @@ nonisolated enum Extra: Hashable, Sendable {
 final class Extras {
     let clocks = Clocks()
     let alarms = Alarms()
+    let calendars = Calendars()
     let stopwatch = Stopwatch()
 
     /// True while ExtraCover hides the screen.
@@ -51,7 +56,7 @@ final class Extras {
 
 extension MainItem {
     /// In the order of the original's Extras menu.
-    nonisolated static let ofExtras = [clocks, alarms, stopwatch]
+    nonisolated static let ofExtras = [clocks, calendars, alarms, stopwatch]
 }
 
 extension PlayerModel {
@@ -59,6 +64,7 @@ extension PlayerModel {
         switch item {
         case .clocks: open(.extra(.clocks))
         case .alarms: open(.extra(.alarms))
+        case .calendars: openCalendars()
         case .stopwatch: openStopwatch()
         default: open(.extra(.menu))
         }
@@ -69,7 +75,8 @@ extension PlayerModel {
         case .menu: MainItem.ofExtras.map(row)
         case .dateAndTime, .clocks, .clock, .regions, .cities: clockRows(for: extra)
         case .stopwatch, .log, .logMenu: stopwatchRows(for: extra)
-        case .alarmDate, .alarmTime, .timer: []
+        case .calendars, .day: calendarRows(for: extra)
+        case .alarmDate, .alarmTime, .timer, .month, .event: []
         default: alarmRows(for: extra)
         }
     }
@@ -77,6 +84,7 @@ extension PlayerModel {
     func note(for extra: Extra) -> String? {
         switch extra {
         case .dateAndTime: "The date, time and time zone come from your Mac."
+        case .calendars, .day: calendarNote(for: extra)
         default: alarmNote(for: extra)
         }
     }
@@ -88,6 +96,7 @@ extension PlayerModel {
         case .alarmDate: return dateWheelTakes(button, isTime: false)
         case .alarmTime: return dateWheelTakes(button, isTime: true)
         case .timer: return timerTakes(button)
+        case .month: return monthTakes(button)
         default: return false
         }
     }
@@ -97,6 +106,7 @@ extension PlayerModel {
         switch extra {
         case .alarmDate(let id): return dateWheelTurns(steps, id, isTime: false)
         case .alarmTime(let id): return dateWheelTurns(steps, id, isTime: true)
+        case .month: extras.calendars.move(.day, by: steps); return true
         default: return nil
         }
     }
@@ -117,6 +127,8 @@ struct ExtraView: View {
         case .alarmDate(let id): DateWheelView(model: model, id: id, isTime: false)
         case .alarmTime(let id): DateWheelView(model: model, id: id, isTime: true)
         case .timer: StopwatchView(model: model)
+        case .month: MonthView(model: model)
+        case .event(let event): EventView(model: model, event: event)
         default: MenuView(model: model)
         }
     }

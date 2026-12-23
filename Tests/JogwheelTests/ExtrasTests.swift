@@ -256,3 +256,73 @@ func date(_ text: String, _ zone: String = "UTC") -> Date {
         }
     }
 }
+
+extension CalendarSource {
+    /// Made-up calendars. Nothing here asks macOS.
+    static func fake(_ access: Access = .allowed, allow: Bool = true, _ events: [Event] = []) -> CalendarSource {
+        CalendarSource(access: { access }, ask: { allow }, lists: { [List(id: "home", name: "Home"), List(id: "work", name: "Work")] },
+                       events: { time, id in events.filter { $0.start < time.end && $0.end > time.start && (id == nil || $0.calendar == id) } })
+    }
+}
+
+@Suite struct CalendarTests {
+    func day(_ text: String) -> DateInterval { Calendars.wholeDay(date(text, TimeZone.current.identifier)) }
+    func event(_ title: String, _ start: String, _ end: String, isAllDay: Bool = false) -> CalendarSource.Event {
+        .init(id: title, title: title, start: date(start, TimeZone.current.identifier), end: date(end, TimeZone.current.identifier), isAllDay: isAllDay)
+    }
+
+    @Test func monthsStartOnTheRightWeekday() {
+        var calendar = AlarmTests.utc
+        let december = calendar.dateInterval(of: .month, for: date("2026-12-23 12:00"))!  // begins on a Tuesday
+        calendar.firstWeekday = 2
+        let weeks = Calendars.weeks(of: december, calendar)
+        #expect(weeks.count == 5 && weeks.allSatisfy { $0.count == 7 } && weeks[0][0] == nil && weeks[0][1] == december.start && weeks.joined().compactMap(\.self).count == 31)
+        calendar.firstWeekday = 1
+        #expect(Calendars.weeks(of: december, calendar)[0][2] == december.start)
+    }
+    @Test func eventsBelongToEveryDayTheyTouch() {
+        let party = event("Party", "2026-12-23 22:00", "2026-12-24 02:00"), call = event("Call", "2026-12-23 09:00", "2026-12-23 09:00"), midnight = event("Late", "2026-12-23 22:00", "2026-12-24 00:00")
+        #expect(party.isOn(day("2026-12-23 00:00")) && party.isOn(day("2026-12-24 00:00")) && !party.isOn(day("2026-12-25 00:00")))
+        #expect(call.isOn(day("2026-12-23 00:00")) && !midnight.isOn(day("2026-12-24 00:00")))
+    }
+    @Test func timesAreShortInListsAndWholeOnTheEvent() {
+        forgetting("hour24") {
+            let clocks = Clocks(); clocks.hour24 = true
+            let party = event("Party", "2026-12-23 22:00", "2026-12-24 02:00"), trip = event("Trip", "2026-12-23 00:00", "2026-12-26 00:00", isAllDay: true)
+            #expect(clocks.brief(party, on: party.start) == "22:00" && clocks.brief(party, on: party.end) == "until 2:00" && clocks.brief(trip, on: party.end) == "All day")
+            #expect(clocks.span(party) == "Wed, Dec 23, 2026, 22:00 to Thu, Dec 24, 2026, 2:00" && clocks.span(trip) == "Wed, Dec 23, 2026 to Fri, Dec 25, 2026")
+        }
+    }
+    @Test func asksOnlyWhenOpenedAndExplainsARefusal() async {
+        let model = PlayerModel(), calendars = model.extras.calendars
+        calendars.source = .fake(.unknown, allow: false)
+        #expect(calendars.access == .unknown)
+        model.open(.extra(.calendars)); await calendars.load()
+        #expect(model.rows.isEmpty && model.note?.contains("System Settings") == true)
+        calendars.source = .fake()  // allowed in System Settings since
+        await calendars.load()
+        #expect(model.titles == ["All Calendars", "Home", "Work"] && model.note == nil)
+    }
+    @Test func aDayLeadsToItsEvents() async throws {
+        let model = PlayerModel(), calendars = model.extras.calendars, noon = Calendars.wholeDay(.now).start + 43_200
+        let lunch = CalendarSource.Event(id: "1", title: "Lunch", start: noon, end: noon + 3600, calendar: "home"), work = CalendarSource.Event(id: "2", title: "Review", start: noon - 7200, end: noon, calendar: "work")
+        calendars.source = .fake(allow: true, [lunch, work])
+        await calendars.load()
+        model.open(.extra(.month)); await calendars.open(nil)
+        model.press(.select); #expect(model.titles == ["Review", "Lunch"])
+        model.press(.select); #expect(model.path.screen == .extra(.event(work)))
+        model.press(.menu); model.press(.menu)
+        await calendars.open("home"); #expect(calendars.events == [lunch])
+        model.turn(1); model.press(.next); model.press(.previous); model.turn(-1)
+        #expect(Clocks.gregorian.isDate(calendars.day, inSameDayAs: .now) || Clocks.gregorian.component(.day, from: .now) >= 28)
+    }
+    /// macOS ends an app that asks without saying why.
+    @Test func theAppSaysWhyItAsks() throws {
+        let folder = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../Resources").standardized
+        func read(_ name: String) throws -> [String: Any] { try #require(PropertyListSerialization.propertyList(from: Data(contentsOf: folder.appending(path: name)), format: nil) as? [String: Any]) }
+        for (text, permission) in [("NSCalendarsFullAccessUsageDescription", "com.apple.security.personal-information.calendars")] {
+            let why = try read("Info.plist")[text] as? String, isAllowed = try read("Jogwheel.entitlements")[permission] as? Bool
+            #expect(why?.isEmpty == false && isAllowed == true)
+        }
+    }
+}
