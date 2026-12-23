@@ -7,6 +7,7 @@ A small music player that floats on your Mac. You run it with a wheel you turn.
 - **Remote:** shows and controls what is playing in Apple Music, Spotify, or other apps such as YouTube Music in a browser.
 - **Player:** plays your own MP3, AAC, ALAC, FLAC, WAV and AIFF files.
 - **All your playlists in one list:** Apple Music, Spotify and your own files, together under Playlists. Spotify needs a one-time setup.
+- **Videos, photos and notes:** plays the videos in a folder you choose, shows your photos one by one or as a slideshow with music, and opens text files.
 
 Needs macOS 15 or later. No account, no tracking.
 
@@ -30,6 +31,7 @@ Needs macOS 15 or later. No account, no tracking.
 | Previous / next song | Left / right of the ring | Command-Left / Command-Right |
 | Rewind / fast-forward | Keep left / right of the ring pressed | |
 | Go to the main menu | Keep Menu pressed | |
+| Switch off | Keep the bottom of the ring pressed | |
 
 Spin the wheel faster to speed through long lists; in your own music, a large letter shows where you are. Your albums show their covers, four to a screen. Turn the clicking sound off with **Clicker** in Settings. **Color** in Settings changes the body to silver, black or gray.
 
@@ -43,7 +45,25 @@ Choose what the main menu shows in **Settings > Main Menu**. The lettering is Ch
 
 **Playlists**, in the main menu and under Music, has the playlists of every service in one list. Choose one, and Jogwheel plays it in the right app. Settings > Apple Music and Settings > Spotify show one service at a time.
 
-**Source** is normally Auto, which follows whichever app is playing. If two apps play at once, macOS decides which one you see.
+**Source**, in Settings, is normally Auto, which follows whichever app is playing. If two apps play at once, macOS decides which one you see.
+
+Switched off, Jogwheel pauses and its screen is black. Any button wakes it. **Settings > Backlight** darkens the screen by itself when you haven't used the wheel for a while; normally it stays on. **Settings > Brightness** makes it dimmer.
+
+### Videos
+
+Open **Videos** in the main menu and choose a folder. Folders inside it are shown as folders. Your music pauses while a video plays, and goes on afterwards.
+
+During a video, the wheel changes the volume. Press the centre button to move through the video instead, and again to change the brightness. **Fit to Screen**, in Videos > Settings, fills the screen and cuts off the edges.
+
+### Photos
+
+Open **Photos** in the main menu and choose a folder. The folders inside it are its albums. Choose an album for its thumbnails, and a thumbnail to see it in full. The wheel then goes through the photos.
+
+Press the centre button on a photo to start a slideshow, or Play on an album or a thumbnail. **Photos > Settings** has its music, the time per slide, repeat, shuffle and transitions. During a slideshow, the wheel changes the volume, or the brightness after a press of the centre button. At a video it waits: press Play to watch it, or Next to go on.
+
+### Notes
+
+Open **Extras > Notes** and choose a folder with text files (`.txt`). The wheel scrolls through a note.
 
 ### Apple Music
 
@@ -57,19 +77,22 @@ The remote works without this. To browse playlists you need Spotify Premium and 
 
 - Runs in Apple's App Sandbox.
 - Connects only to Spotify: for cover art while Spotify is playing, and for playlists if you connect them.
-- Can read only the music folders you choose, and can't change them.
+- Can read only the folders you choose for music, videos, photos and notes, and can't change them.
 - Asks for permission to control the Music and Spotify apps, and no other app. If you decline, both still work through the general route, without cover art or volume, and without Apple Music playlists.
 - In Music it can play and read your library, but not change it.
 - Your Spotify login is read-only and stored in your Mac's keychain. Disconnect Spotify in Settings deletes it.
 - Has no third-party code. The Chicago typeface is [ChicagoFLF](https://fontlibrary.org/font/chicagoflf) by Robin Casady, in the public domain.
 
-macOS may ask for these permissions again after an update, and you may need to add your music folder again.
+macOS may ask for these permissions again after an update, and you may need to choose your folders again.
 
 ## Known limits
 
 - Reading other apps relies on a private part of macOS. An update may break it; Apple Music, Spotify and your own files would keep working.
 - Music plays a picked song on its own, so Jogwheel starts the next one. That stops if you quit Jogwheel or fix **Source** to something else. **Play All** keeps going either way.
 - Cover art for browsers isn't available, and covers embedded in FLAC files aren't read. A `cover.jpg` in the folder is.
+
+- Videos play if macOS itself can play them: MP4, M4V and MOV, but not MKV, AVI or WebM.
+- Photos shows a folder of pictures. It doesn't read the library of Apple's Photos app.
 
 ## Build
 
