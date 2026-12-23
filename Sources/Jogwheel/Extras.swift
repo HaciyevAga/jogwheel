@@ -11,6 +11,7 @@ nonisolated enum Extra: Hashable, Sendable {
     case screenLock, combination(ScreenLock.Step)
     case stopwatch, timer, log(UUID), logMenu(UUID)
     case voiceMemos, recording, memo(URL)
+    case games, solitaire, solitaireMenu
 
     var title: String {
         switch self {
@@ -40,6 +41,8 @@ nonisolated enum Extra: Hashable, Sendable {
         case .logMenu: "Stopwatch"
         case .voiceMemos, .recording: "Voice Memos"
         case .memo: "Voice Memo"
+        case .games: "Games"
+        case .solitaire, .solitaireMenu: "Solitaire"
         }
     }
 
@@ -47,6 +50,14 @@ nonisolated enum Extra: Hashable, Sendable {
         switch self {
         case .clocks: 4
         default: 8
+        }
+    }
+
+    /// Here Next and Previous do something else than move through a song, also when they are kept down.
+    var usesSides: Bool {
+        switch self {
+        case .alarmDate, .alarmTime, .month, .combination, .solitaire: true
+        default: false
         }
     }
 }
@@ -58,6 +69,7 @@ final class Extras {
     let lock = ScreenLock()
     let stopwatch = Stopwatch()
     let memos = VoiceMemos()
+    let games = Games()
 
     /// True while ExtraCover hides the screen.
     var isCovering: Bool { coverTitle != nil }
@@ -66,7 +78,7 @@ final class Extras {
 
 extension MainItem {
     /// In the order of the original's Extras menu.
-    nonisolated static let ofExtras = [clocks, calendars, alarms, screenLock, stopwatch, voiceMemos]
+    nonisolated static let ofExtras = [clocks, calendars, alarms, games, screenLock, stopwatch, voiceMemos]
 }
 
 extension PlayerModel {
@@ -75,6 +87,7 @@ extension PlayerModel {
         case .clocks: open(.extra(.clocks))
         case .alarms: open(.extra(.alarms))
         case .calendars: openCalendars()
+        case .games: open(.extra(.games))
         case .screenLock: openScreenLock()
         case .stopwatch: openStopwatch()
         case .voiceMemos: openVoiceMemos()
@@ -91,7 +104,8 @@ extension PlayerModel {
         case .calendars, .day: calendarRows(for: extra)
         case .screenLock: lockRows()
         case .voiceMemos, .recording, .memo: memoRows(for: extra)
-        case .alarmDate, .alarmTime, .timer, .month, .event, .combination: []
+        case .alarmDate, .alarmTime, .timer, .month, .event, .combination, .solitaire: []
+        case .games, .solitaireMenu: gameRows(for: extra)
         default: alarmRows(for: extra)
         }
     }
@@ -115,6 +129,7 @@ extension PlayerModel {
         case .timer: return timerTakes(button)
         case .month: return monthTakes(button)
         case .recording: return recordingTakes(button)
+        case .solitaire: return solitaireTakes(button)
         case .combination(let step): return combinationTakes(button, step)
         default: return false
         }
@@ -127,6 +142,7 @@ extension PlayerModel {
         case .alarmTime(let id): return dateWheelTurns(steps, id, isTime: true)
         case .month: extras.calendars.move(.day, by: steps); return true
         case .combination: extras.lock.turn(steps); return true
+        case .solitaire: return extras.games.solitaire.turn(steps)
         default: return nil
         }
     }
@@ -149,6 +165,7 @@ struct ExtraView: View {
         case .timer: StopwatchView(model: model)
         case .month: MonthView(model: model)
         case .recording: RecordingView(model: model)
+        case .solitaire: SolitaireView(model: model)
         case .event(let event): EventView(model: model, event: event)
         case .combination(let step): CombinationView(model: model, step: step)
         default: MenuView(model: model)

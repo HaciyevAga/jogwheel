@@ -153,4 +153,32 @@ nonisolated private let pictures = ProcessInfo.processInfo.environment["SNAPSHOT
         try await screen(.recording, row: 1, "memos-paused")
         memos.save()
     }
+
+    @Test func solitaire() async throws {
+        var dice = Dice(seed: 11), game = Solitaire(deck: Card.deck.shuffled(using: &dice))
+        model.extras.games.solitaire = game
+        try await screen(.games, "games")
+        try await screen(.solitaire, "solitaire-new")
+        // Plays sensibly for a while: whatever can move moves, otherwise a card from the stock.
+        for turn in 0..<260 {
+            let useful = game.places.first { place in
+                guard let to = game.targets(from: place).first else { return false }
+                if case .foundation = to { return true }
+                if case .column(_, let card) = place { return card == 0 }
+                return true
+            }
+            let goal = useful ?? .stock
+            while game.cursor != goal { _ = game.turn(1) }
+            _ = game.press()
+            if turn > 60, let held = game.held, game.cards(at: held).count > 1 { break }
+            if game.held != nil { _ = game.press() }
+        }
+        model.extras.games.solitaire = game
+        try await screen(.solitaire, "solitaire-holding")
+        _ = game.putBack()
+        while game.cursor == .stock || game.cursor == .waste { _ = game.turn(1) }
+        model.extras.games.solitaire = game
+        try await screen(.solitaire, "solitaire")
+        try await screen(.solitaireMenu, "solitaire-menu")
+    }
 }

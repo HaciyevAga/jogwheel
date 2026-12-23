@@ -70,6 +70,12 @@ enum ScreenColor {
     static let noCover = [Color(white: 0.96), Color(white: 0.80)]
     static let noCoverNote = Color(white: 0.62)
     static let frame = Color(white: 0.055)
+    // The games.
+    static let felt = [Color(hex: 0x2E8B57), Color(hex: 0x1B5E3A)]
+    static let cardFront = [Color.white, Color(hex: 0xECEEF0)]
+    static let cardBack = [Color(hex: 0x4C7FC4), Color(hex: 0x1F4A8A)]
+    static let redSuit = Color(hex: 0xC8241B)
+    static let pick = Color(hex: 0xFFC21A)  // around the card the wheel is on
 }
 
 /// Shiny glass: two shades above the middle, two below, and a hard line between them.

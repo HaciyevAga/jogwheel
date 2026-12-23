@@ -43,7 +43,7 @@ nonisolated enum Screen: Hashable, Sendable {
 
 /// What the main menu can show, in this order. The user picks in Settings > Main Menu.
 nonisolated enum MainItem: String, CaseIterable, Sendable {
-    case music, playlists, artists, albums, songs, appleMusic, spotify, source, extras, clocks, calendars, alarms, screenLock, stopwatch, voiceMemos, settings, shuffleSongs, nowPlaying
+    case music, playlists, artists, albums, songs, appleMusic, spotify, source, extras, clocks, calendars, alarms, games, screenLock, stopwatch, voiceMemos, settings, shuffleSongs, nowPlaying
     static let standard: Set = [music, playlists, source, extras, settings, shuffleSongs, nowPlaying]
 
     var title: String {
@@ -60,6 +60,7 @@ nonisolated enum MainItem: String, CaseIterable, Sendable {
         case .clocks: "Clocks"
         case .calendars: "Calendars"
         case .alarms: "Alarms"
+        case .games: "Games"
         case .screenLock: "Screen Lock"
         case .stopwatch: "Stopwatch"
         case .voiceMemos: "Voice Memos"

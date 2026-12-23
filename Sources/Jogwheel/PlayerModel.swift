@@ -222,6 +222,7 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
     /// A button that is kept down. Menu goes to the main menu; Next and Previous move through the song. Says whether it did anything.
     func hold(_ button: WheelButton) -> Bool {
         guard !isLocked, !extras.isCovering else { return false }
+        if button != .menu, case .extra(let extra) = path.screen, extra.usesSides { return false }
         switch button {
         case .menu where path.screen != .main:
             goingBack = true
@@ -478,7 +479,7 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
         case .appleMusic: { [self] in open(.appleMusic); Task { await loadAppleMusic() } }
         case .spotify: { [self] in open(.spotify); Task { await account.loadPlaylists() } }
         case .source: { [self] in open(.source) }
-        case .extras, .clocks, .calendars, .alarms, .screenLock, .stopwatch, .voiceMemos: { [self] in openExtra(item) }
+        case .extras, .clocks, .calendars, .alarms, .games, .screenLock, .stopwatch, .voiceMemos: { [self] in openExtra(item) }
         case .settings: { [self] in open(.settings) }
         // With nothing to shuffle, Music says how to add songs.
         case .shuffleSongs: { [self] in if library.songs.isEmpty { open(.music) } else { playFiles(library.songs, shuffled: .songs) } }
