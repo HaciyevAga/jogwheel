@@ -13,6 +13,7 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
     let system = SystemNowPlaying()
     let library = MusicLibrary()
     let covers = SmallCovers()
+    let flowCovers = FlowCovers()
     let power = BatteryMonitor()
     let headphones = Headphones()
     let account: SpotifyLibrary
@@ -204,7 +205,7 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
 
     func press(_ button: WheelButton) {
         guard !isLocked else { return show("Hold is on. Click the switch on the top edge to turn it off.") }
-        if popupTakes(button) || searchTakes(button) { return }
+        if popupTakes(button) || searchTakes(button) || coverFlowTakes(button) { return }
         switch button {
         case .menu:
             if bar == .position || bar == .shuffle { show(.progress) } else { goingBack = true; show(.progress); path.back() }
@@ -229,6 +230,7 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
         if isTyping, button == .previous { search.delete(); return true }
         guard popup == nil && !isTyping || button == .menu else { return false }
         popup = nil
+        if coverFlowTakes(button) { return true }
         switch button {
         case .menu where path.screen != .main:
             goingBack = true
@@ -463,6 +465,7 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
         case .artists: { [self] in open(.artists) }
         case .albums: { [self] in open(.albums) }
         case .songs: { [self] in open(.songs) }
+        case .coverFlow: { [self] in open(.browse(.coverFlow)) }
         case .genres: { [self] in open(.browse(.genres)) }
         case .composers: { [self] in open(.browse(.composers)) }
         case .compilations: { [self] in open(.browse(.compilations)) }

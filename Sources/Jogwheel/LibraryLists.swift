@@ -24,6 +24,8 @@ nonisolated struct Part: Hashable, Sendable {
 nonisolated struct LibraryLists: Sendable {
     // ponytail: a few ID3v2.4 files store a genre as a bare number, which macOS leaves as it is. Add the table of names if people meet it.
     private(set) var genres: [String] = []
+    /// All albums in the order of Cover Flow: by artist, and each artist's by name.
+    private(set) var byArtist: [Album] = []
     private(set) var composers: [String] = []
     /// Albums by various artists. Songs without an album don't make one together.
     private(set) var compilations: [Album] = []
@@ -35,6 +37,8 @@ nonisolated struct LibraryLists: Sendable {
     init() {}
     init(_ songs: [Track], _ artists: [String], _ albums: [Album]) {
         func names(_ tag: (Track) -> String?) -> [String] { byName(Set(songs.compactMap(tag)).subtracting([""]), \.self) }
+        let place = Dictionary(uniqueKeysWithValues: byName(Set(albums.map(\.artist)), \.self).enumerated().map { ($1, $0) })
+        byArtist = albums.enumerated().sorted { (place[$0.element.artist]!, $0.offset) < (place[$1.element.artist]!, $1.offset) }.map(\.element)
         genres = names(\.genre)
         composers = names(\.composer)
         byPath = Dictionary(songs.map { ($0.path, $0) }) { first, _ in first }

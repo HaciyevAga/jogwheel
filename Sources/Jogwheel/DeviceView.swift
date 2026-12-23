@@ -280,10 +280,12 @@ struct ScreenView: View {
             VStack(spacing: 0) {
                 TitleBar(model: model)
                 Group {
-                    if model.path.screen == .nowPlaying { NowPlayingView(model: model) } else { MenuView(model: model) }
+                    if model.path.screen == .nowPlaying { NowPlayingView(model: model) }
+                    else if model.path.isCoverFlow, !model.library.albums.isEmpty { CoverFlowView(model: model) }
+                    else { MenuView(model: model) }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                .id(model.path.stack)
+                .id(model.path.pages)
                 .transition(reduceMotion ? .identity : .push(from: model.goingBack ? .leading : .trailing))
                 .clipped()
             }
@@ -295,7 +297,7 @@ struct ScreenView: View {
                     .transition(reduceMotion ? .identity : .move(edge: .trailing))
             }
         }
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: model.path.stack)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: model.path.pages)
         .foregroundStyle(.black)
         .background(ScreenColor.background)
         .overlay {
@@ -320,7 +322,7 @@ struct ScreenView: View {
 }
 
 /// The menu's title, then Hold, play and battery. Like the original's, but two points taller so the letters fit.
-private struct TitleBar: View {
+struct TitleBar: View {
     static let height = 16.0
     let model: PlayerModel
 
@@ -426,7 +428,7 @@ struct MenuView: View {
             }
             if let note = model.note, rows.count < fits {
                 model.label(note, 11).foregroundStyle(ScreenColor.quietText).fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, 5).padding(.top, 7)
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 5).padding(.top, 7)
             }
         }
         // Leave the scroll bar its own strip, so it never covers a row.

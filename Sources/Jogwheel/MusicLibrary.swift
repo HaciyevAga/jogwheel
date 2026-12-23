@@ -85,10 +85,10 @@ nonisolated enum AudioTags {
         return names.lazy.compactMap { try? Data(contentsOf: url.deletingLastPathComponent().appending(path: $0)) }.first
     }
 
-    /// The cover at the size of a row in the album lists. It is decoded here, so that drawing it costs nothing.
-    static func smallCover(path: String) async -> CGImage? {
+    /// The cover, by default at the size of a row in the album lists. It is decoded here, so that drawing it costs nothing.
+    static func smallCover(path: String, side: Int = 80) async -> CGImage? {
         guard let data = await artwork(path: path), let picture = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
-        let options: [CFString: Any] = [kCGImageSourceThumbnailMaxPixelSize: 80, kCGImageSourceCreateThumbnailFromImageAlways: true,
+        let options: [CFString: Any] = [kCGImageSourceThumbnailMaxPixelSize: side, kCGImageSourceCreateThumbnailFromImageAlways: true,
                                         kCGImageSourceCreateThumbnailWithTransform: true, kCGImageSourceShouldCacheImmediately: true]
         return CGImageSourceCreateThumbnailAtIndex(picture, 0, options as CFDictionary)
     }

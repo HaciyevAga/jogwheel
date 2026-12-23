@@ -43,15 +43,16 @@ nonisolated enum Screen: Hashable, Sendable {
 
 /// What the main menu can show, in this order. The user picks in Settings > Main Menu.
 nonisolated enum MainItem: String, CaseIterable, Sendable {
-    case music, playlists, artists, albums, songs, genres, composers, compilations, search, appleMusic, spotify, source, settings, shuffleSongs, nowPlaying
+    case music, coverFlow, playlists, artists, albums, songs, genres, composers, compilations, search, appleMusic, spotify, source, settings, shuffleSongs, nowPlaying
     static let standard: Set = [music, playlists, source, settings, shuffleSongs, nowPlaying]
     /// What the Music menu can show, in the original's order. The user picks in Settings > Music Menu.
-    static let ofMusic = [playlists, artists, albums, compilations, songs, genres, composers, search]
+    static let ofMusic = [coverFlow, playlists, artists, albums, compilations, songs, genres, composers, search]
     static let standardOfMusic = Set(ofMusic).subtracting([compilations])
 
     var title: String {
         switch self {
         case .music: "Music"
+        case .coverFlow: "Cover Flow"
         case .playlists: "Playlists"
         case .artists: "Artists"
         case .albums: "Albums"
@@ -98,6 +99,11 @@ nonisolated struct MenuPath: Equatable, Sendable {
     var screen: Screen { stack.last! }
     var selected: Int { places.last!.row }
     var fits: Int { screen.fits }
+    /// What the screen slides between. An album in Cover Flow turns around on the same page.
+    var pages: [Screen] { stack.filter { if case .browse(.turned) = $0 { false } else { true } } }
+    var isCoverFlow: Bool { pages.last == .browse(.coverFlow) }
+    /// The selected row of a screen the user came through.
+    func row(of screen: Screen) -> Int { stack.lastIndex(of: screen).map { places[$0].row } ?? 0 }
 
     mutating func open(_ screen: Screen) { stack.append(screen); places.append(Place()) }
     mutating func back() { if stack.count > 1 { stack.removeLast(); places.removeLast() } }

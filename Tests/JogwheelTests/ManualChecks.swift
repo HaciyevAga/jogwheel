@@ -194,6 +194,13 @@ nonisolated private func folder(_ name: String) -> URL? { ProcessInfo.processInf
         try await screen(.album("Low Tide", by: nil), row: 1, "album")
         try await screen(.songs, row: 5, "songs")
         try await screen(.songs, row: 0, "songs-long-title")
+        model.open(.browse(.coverFlow))
+        try await shot("cover-flow-first")
+        model.move(to: 2)
+        try await shot("cover-flow")
+        model.press(.next); model.press(.select); model.turn(1)
+        try await shot("cover-flow-turned")
+        model.press(.menu); model.press(.menu)
         try await screen(.browse(.genres), row: 1, "genres")
         try await screen(.browse(.artists(Part(genre: "Folk"))), row: 1, "genre")
         try await screen(.browse(.albums(Part(composer: "Mara Quill"))), row: 1, "composer")
@@ -208,9 +215,6 @@ nonisolated private func folder(_ name: String) -> URL? { ProcessInfo.processInf
         model.open(.songs); model.move(to: 2); #expect(model.hold(.select)); model.turn(1)
         try await shot("hold-centre")
         model.press(.menu); model.press(.menu)
-        model.open(.albums); #expect(model.hold(.select)); model.press(.select)
-        try await shot("added-album")
-        model.press(.menu); model.show("")
         model.openSearch()
         try await shot("search-empty")
         model.search.add("lo"); model.turn(9)
@@ -269,6 +273,8 @@ nonisolated private func folder(_ name: String) -> URL? { ProcessInfo.processInf
         model.color = .silver
         model.show("A music folder isn't available. Reconnect its drive, or add it again in Settings.")
         try await shot("message")
+        model.open(.albums); #expect(model.hold(.select)); model.press(.select)
+        try await shot("message-added")
     }
 }
 
@@ -422,7 +428,7 @@ nonisolated private func folder(_ name: String) -> URL? { ProcessInfo.processInf
         try await stream.startCapture()
         try await wait(1.2)
         try await press(0, 0); try await wait(0.6)  // Music
-        try await turn(2, from: 40, in: 0.6); try await wait(0.3)
+        try await turn(3, from: 40, in: 0.6); try await wait(0.3)
         try await press(0, 0); try await wait(0.8)  // Albums
         #expect(model.path.screen == .albums)
         try await turn(4, from: 40, in: 1.2); try await wait(0.5)

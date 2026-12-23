@@ -2,6 +2,8 @@ import Foundation
 
 /// The iPod's other ways to browse the user's own files. Each is a `Screen` too, as `.browse(…)`.
 nonisolated enum Browse: Hashable, Sendable {
+    /// The covers, and one of them turned around to its songs.
+    case coverFlow, turned(String)
     case genres, composers, compilations, search, musicMenu, onTheGo
     /// A playlist saved from On-The-Go.
     case saved(String)
@@ -10,6 +12,7 @@ nonisolated enum Browse: Hashable, Sendable {
 
     var title: String {
         switch self {
+        case .coverFlow, .turned: "Cover Flow"
         case .genres: "Genres"
         case .composers: "Composers"
         case .compilations: "Compilations"
@@ -26,6 +29,7 @@ nonisolated enum Browse: Hashable, Sendable {
     var fits: Int {
         switch self {
         case .compilations, .albums, .search: 4
+        case .turned: 6
         default: 8
         }
     }
@@ -34,6 +38,8 @@ nonisolated enum Browse: Hashable, Sendable {
 extension PlayerModel {
     func rows(for screen: Browse) -> [Row] {
         switch screen {
+        case .coverFlow: library.lists.byArtist.map { albumRow($0, .browse(.turned($0.name))) }
+        case .turned(let name): songRows(library.songs(on: name, by: nil), showArtist: false)
         case .genres: library.lists.genres.map { link($0, .browse(.artists(Part(genre: $0))), all: Part(genre: $0)) }
         case .composers: library.lists.composers.map { link($0, .browse(.albums(Part(composer: $0))), all: Part(composer: $0)) }
         case .compilations: library.lists.compilations.map { albumRow($0, .album($0.name, by: nil), counts: true) }
@@ -63,6 +69,7 @@ extension PlayerModel {
     /// Text shown under a short or empty list.
     func note(for screen: Browse) -> String? {
         switch screen {
+        case .coverFlow where library.albums.isEmpty: "Add music to see its covers here."
         case .genres where library.lists.genres.isEmpty: library.isScanning ? "Reading your music…" : "Your songs don't name a genre."
         case .composers where library.lists.composers.isEmpty: library.isScanning ? "Reading your music…" : "Your songs don't name a composer."
         case .compilations where library.lists.compilations.isEmpty: "Albums by various artists appear here."
@@ -77,6 +84,7 @@ extension PlayerModel {
     func name(at row: Int, on screen: Browse) -> String? {
         let names: [String]
         switch screen {
+        case .coverFlow: names = library.lists.byArtist.map(\.artist)
         case .genres: names = library.lists.genres
         case .composers: names = library.lists.composers
         case .compilations: names = library.lists.compilations.map(\.name)
