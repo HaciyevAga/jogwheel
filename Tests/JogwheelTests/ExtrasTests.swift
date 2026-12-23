@@ -63,7 +63,7 @@ func date(_ text: String, _ zone: String = "UTC") -> Date {
         }
     }
     @Test func extrasCanBeAddedToTheMainMenu() throws {
-        try forgetting("mainMenu") {
+        try forgetting("mainMenu", "mainMenuOffered") {
             let model = PlayerModel()
             model.open(.mainMenu)
             for item in MainItem.ofExtras { try model.choose(item.title) }
@@ -511,7 +511,7 @@ extension VoiceMemos {
              "\(model.media.video.fitsToScreen)", "\(model.media.show.time)", "\(model.media.show.repeats)", "\(model.media.show.shuffles)", "\(model.media.show.transition)", "\(model.media.show.music)"]
         }
         let model = PlayerModel(), fresh = settings(model)
-        #expect(fresh.count == ResetSettings.keys.count)
+        #expect(fresh.count == ResetSettings.keys.subtracting(["mainMenuOffered"]).count)  // which is part of mainMenu
         (model.choice, model.color, model.keepOnTop, model.clicks, model.typeface, model.mainMenu) = (.files, .black, false, false, .helvetica, [.settings, .music])
         (model.files.shuffle, model.files.repeatMode) = (.songs, .one)
         model.extras.clocks.hour24.toggle(); model.extras.clocks.inTitle = true; model.extras.memos.isHighQuality = false

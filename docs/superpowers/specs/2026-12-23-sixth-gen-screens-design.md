@@ -10,6 +10,7 @@ Jogwheel should look and behave like a real iPod classic (6th generation), not j
 
 - **Services are in Settings.** Apple Music, Spotify and Source left the main menu. Settings > Main Menu can bring them back, as the guide describes for other items. Source stayed at first, but with Videos, Photos and Extras the menu would have had nine rows, and eight fit.
 - **Playlists is in the main menu from the start**, unlike on the original, and in Music too. People who had just connected Spotify didn't know where to find their playlists.
+- **What a new version adds to the main menu also appears in menus the user has changed.** Otherwise only new users would find Extras. Switching it off after that lasts.
 - **All playlists are in one list**, Playlists, because many people use two or three sources at once. Each playlist is tagged with its service. A service that is closed or not connected has one row in its place, which opens or connects it. Artists, Albums and Songs still list only the user's own files.
 - **Chicago is the default typeface**, because the user picked it. The real 6th generation uses Helvetica, so Settings > Font offers both. Chicago is always 12 points, where its strokes are whole points. Titles with letters it lacks, such as Turkish ş or Cyrillic, appear in Helvetica.
 - **The battery is the Mac's.** A Mac without one shows the plug.

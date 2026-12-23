@@ -62,8 +62,11 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle, ratin
         didSet { UserDefaults.standard.set(typeface.rawValue, forKey: "typeface") }
     }
 
-    var mainMenu = (UserDefaults.standard.stringArray(forKey: "mainMenu")?.compactMap(MainItem.init)).map(Set.init) ?? MainItem.standard {
-        didSet { UserDefaults.standard.set(mainMenu.map(\.rawValue), forKey: "mainMenu") }
+    var mainMenu = MainItem.savedMenu {
+        didSet {
+            UserDefaults.standard.set(mainMenu.map(\.rawValue), forKey: "mainMenu")
+            UserDefaults.standard.set(MainItem.allCases.map(\.rawValue), forKey: "mainMenuOffered")
+        }
     }
 
     var musicMenu = (UserDefaults.standard.stringArray(forKey: "musicMenu")?.compactMap(MainItem.init)).map(Set.init) ?? MainItem.standardOfMusic {

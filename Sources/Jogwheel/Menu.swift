@@ -63,6 +63,14 @@ nonisolated enum MainItem: String, CaseIterable, Sendable {
     case extras, clocks, calendars, alarms, games, notes, screenLock, stopwatch, voiceMemos, settings, shuffleSongs, nowPlaying
     /// As many as fit without scrolling. Source is in Settings.
     static let standard: Set = [music, playlists, videos, photos, extras, settings, shuffleSongs, nowPlaying]
+    /// The user's main menu, with the standard items that didn't exist yet when it was saved. Otherwise a new version would hide what it adds.
+    static var savedMenu: Set<Self> {
+        guard let saved = UserDefaults.standard.stringArray(forKey: "mainMenu") else { return standard }
+        // Up to 0.3 this wasn't saved. These are the items of 0.1 and 0.2.
+        let offered = UserDefaults.standard.stringArray(forKey: "mainMenuOffered")
+            ?? ["music", "playlists", "artists", "albums", "songs", "appleMusic", "spotify", "source", "settings", "shuffleSongs", "nowPlaying"]
+        return Set(saved.compactMap(Self.init)).union(standard.filter { !offered.contains($0.rawValue) })
+    }
     /// What the Music menu can show, in the original's order. The user picks in Settings > Music Menu.
     static let ofMusic = [coverFlow, playlists, artists, albums, compilations, songs, genres, composers, audiobooks, search]
     static let standardOfMusic = Set(ofMusic).subtracting([compilations])

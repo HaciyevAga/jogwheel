@@ -3,7 +3,7 @@ import Foundation
 /// Settings > Reset Settings (p. 9). What the user made or added stays: folders, playlists, ratings, places in audiobooks, the Spotify login, clocks, alarms, stopwatch logs, the combination.
 nonisolated enum ResetSettings {
     /// Everything it clears. A new setting belongs here and in `resetSettings`; a test finds those that are missing.
-    static let keys: Set = ["source", "bodyColor", "keepOnTop", "clicks", "typeface", "mainMenu", "musicMenu", "shuffle", "repeat", "equalizer", "volumeLimit", "soundCheck", "bookSpeed",
+    static let keys: Set = ["source", "bodyColor", "keepOnTop", "clicks", "typeface", "mainMenu", "mainMenuOffered", "musicMenu", "shuffle", "repeat", "equalizer", "volumeLimit", "soundCheck", "bookSpeed",
                             "brightness", "backlight", "fitToScreen", "slideTime", "slideRepeat", "slideShuffle", "slideTransition", "slideMusic", "hour24", "timeInTitle", "memoQualityHigh"]
     static let kept: Set = ["folders", "videosFolder", "photosFolder", "notesFolder", "ratings", "bookPlaces", "spotifyClientID", "spotifyConnected", "volume", "clocks", "alarms", "alarmsChecked", "stopwatch", "stopwatchSessions", "combination", "screenLocked", "reboundBest", "quizBest"]
 }
