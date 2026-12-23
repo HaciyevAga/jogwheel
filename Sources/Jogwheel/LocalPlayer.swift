@@ -90,6 +90,11 @@ nonisolated struct PlayQueue: Sendable {
     var soundCheck = UserDefaults.standard.bool(forKey: "soundCheck") {
         didSet { UserDefaults.standard.set(soundCheck, forKey: "soundCheck"); level() }
     }
+    /// Stars by `Track.key`.
+    var ratings = UserDefaults.standard.dictionary(forKey: "ratings") as? [String: Int] ?? [:] {
+        didSet { UserDefaults.standard.set(ratings, forKey: "ratings") }
+    }
+    var song: Track? { queue?.current }
     /// The whole library, for shuffling albums.
     @ObservationIgnored var albums: () -> [Album] = { [] }
     @ObservationIgnored var onChange: () -> Void = {}

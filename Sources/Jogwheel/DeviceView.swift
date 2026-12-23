@@ -441,6 +441,7 @@ struct NowPlayingView: View {
                         Group {
                             model.label(now.artist, 10.5)
                             model.label(now.album, 10.5)
+                            if model.active == .files, model.files.rating > 0 { RatingStars(rating: model.files.rating) }
                             if !now.sequence.isEmpty { model.label(now.sequence, 10.5) }
                         }
                         .lineLimit(1).foregroundStyle(ScreenColor.quietText)
@@ -453,6 +454,7 @@ struct NowPlayingView: View {
                     switch model.bar {
                     case .volume: volumeBar(model.volume ?? 0, limit: model.active == .files ? model.files.volumeLimit : 100)
                     case .shuffle: shuffleSlider
+                    case .rating: RatingBar(rating: model.files.rating)
                     case .progress, .position: progress(now)
                     }
                 }

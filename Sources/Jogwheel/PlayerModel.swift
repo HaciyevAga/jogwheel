@@ -3,7 +3,7 @@ import Observation
 import SwiftUI
 
 /// What the bottom of Now Playing shows, and so what the wheel changes there.
-nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
+nonisolated enum Bar: Sendable { case progress, volume, position, shuffle, rating }
 
 /// Connects the wheel and screen to whichever source is active.
 @Observable final class PlayerModel {
@@ -199,11 +199,11 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
         guard !isLocked else { return show("Hold is on. Click the switch on the top edge to turn it off.") }
         switch button {
         case .menu:
-            if bar == .position || bar == .shuffle { show(.progress) } else { goingBack = true; show(.progress); path.back() }
+            if bar != .progress, bar != .volume { show(.progress) } else { goingBack = true; show(.progress); path.back() }
         case .select:
             if path.screen == .nowPlaying {
                 // Without a volume, the wheel always moves through the song.
-                let bars: [Bar] = [.progress] + (volume == nil ? [] : [.position]) + (active == .files ? [.shuffle] : [])
+                let bars: [Bar] = [.progress] + (volume == nil ? [] : [.position]) + (active == .files ? [.shuffle] : []) + (active == .files && files.song != nil ? [.rating] : [])
                 show(bars[((bars.firstIndex(of: bar) ?? 0) + 1) % bars.count])
             } else if let volume = files.volumeTrial { files.volumeLimit = volume } else { highlighted?.action() }
         case .playPause: if let list = highlighted?.plays { play(list) } else { source.playPause() }
@@ -276,6 +276,11 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
             let all = ShuffleMode.allCases, wanted = all.firstIndex(of: files.shuffle)! + steps.signum()
             guard all.indices.contains(wanted) else { return }
             files.shuffle = all[wanted]
+        } else if bar == .rating {
+            show(.rating)
+            let before = files.rating
+            files.rating = max(0, min(5, before + steps.signum()))
+            if files.rating == before { return }
         } else if let volume, bar != .position {
             show(.volume)
             let wanted = max(0, min(active == .files ? files.volumeLimit : 100, volume + steps * 3))

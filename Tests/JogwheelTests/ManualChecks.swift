@@ -276,7 +276,7 @@ nonisolated private func folder(_ name: String) -> URL? { ProcessInfo.processInf
 extension ManualChecks {
     /// The equalizer, the volume limit and so on. A song from a file is loaded.
     private func soundPictures(of model: PlayerModel, _ shot: (String, NSColor?) async throws -> Void) async throws {
-        let keys = ["equalizer", "volumeLimit"], before = keys.map { UserDefaults.standard.object(forKey: $0) }
+        let keys = ["equalizer", "volumeLimit", "ratings", "soundCheck"], before = keys.map { UserDefaults.standard.object(forKey: $0) }
         defer { for (key, value) in zip(keys, before) { UserDefaults.standard.set(value, forKey: key) } }
         model.files.equalizer = .rock
         model.files.volumeLimit = 100
@@ -284,7 +284,9 @@ extension ManualChecks {
         try await shot("sound-settings", nil)
         model.rows.first { $0.title == "EQ" }!.action()
         try await shot("sound-equalizer", nil)
-        model.press(.menu); model.open(.volumeLimit); model.turn(5)
+        model.press(.menu); model.move(to: 10)
+        try await shot("sound-settings-more", nil)
+        model.open(.volumeLimit); model.turn(5)
         try await shot("sound-volume-limit", nil)
         model.press(.select)
         try await shot("sound-volume-limit-set", nil)
@@ -296,6 +298,15 @@ extension ManualChecks {
         _ = model.hold(.menu)
         model.files.volumeLimit = 100
         model.files.equalizer = .off
+        model.files.rating = 0
+        model.open(.nowPlaying)
+        while model.bar != .rating { model.press(.select) }
+        try await shot("sound-rating-none", nil)
+        for _ in 0..<4 { model.turn(1) }
+        try await shot("sound-rating", nil)
+        model.press(.menu)
+        try await shot("sound-rated", nil)
+        _ = model.hold(.menu)
     }
 }
 

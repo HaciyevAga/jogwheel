@@ -356,3 +356,43 @@ final class Studio {
         #expect(abs(try #require(check.gain(for: song)) - 10) < 0.1)
     }
 }
+
+@Suite struct RatingTests {
+    private func song(_ path: String) -> Track { Track(path: path, modified: 0, title: "", artist: "", album: "", number: 0, duration: 1) }
+
+    @Test func theCentreButtonLeadsToTheStarsAndTheWheelSetsThem() async throws {
+        let keys = ["ratings", "source"], before = keys.map { UserDefaults.standard.object(forKey: $0) }, studio = try Studio(), model = PlayerModel()
+        defer { for (key, value) in zip(keys, before) { UserDefaults.standard.set(value, forKey: key) } }
+        try Studio.rehearse(model.files.sound)
+        model.choice = .files
+        model.files.ratings = [:]
+        model.files.play([try studio.tone("a.wav"), try studio.tone("b.wav")], startAt: 0, shuffled: .off)
+        model.open(.nowPlaying)
+        let bars = (0..<4).map { _ in model.press(.select); return model.bar }
+        #expect(bars == [.position, .shuffle, .rating, .progress])  // the guide's order
+        for _ in 0..<3 { model.press(.select) }
+        var clicks = 0
+        model.playClick = { clicks += 1 }
+        model.turn(-1); #expect(model.files.rating == 0 && clicks == 0)
+        for _ in 0..<7 { model.turn(1) }
+        #expect(model.files.rating == 5 && clicks == 5)
+        model.turn(-1); #expect(model.files.rating == 4)
+        model.press(.menu); #expect(model.bar == .progress && model.path.screen == .nowPlaying)
+        model.files.next(); #expect(model.files.rating == 0)  // another song
+        model.files.previous()
+        #expect(model.files.rating == 4 && LocalPlayer().ratings == model.files.ratings && model.files.ratings.count == 1)
+        model.files.rating = 0; #expect(model.files.ratings.isEmpty)
+    }
+    @Test func ratingsSurviveMovingTheMusicFolder() {
+        #expect(song("/Volumes/Music/Mara Quill/Low Tide/01.mp3").key == song("/Users/me/Songs/Mara Quill/Low Tide/01.mp3").key)
+        #expect(song("/Music/Mara Quill/Low Tide/01.mp3").key != song("/Music/Mara Quill/Salt/01.mp3").key)
+        #expect(song("/a.mp3").key == "a.mp3")
+    }
+    @Test func withoutASongThereIsNothingToRate() {
+        let model = PlayerModel(), before = model.choice
+        defer { model.choice = before }
+        model.choice = .files
+        model.files.rating = 3
+        #expect(model.files.rating == 0)
+    }
+}
