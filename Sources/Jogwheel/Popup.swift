@@ -8,6 +8,15 @@ struct Popup {
 }
 
 extension PlayerModel {
+    /// What VoiceOver says the wheel is on.
+    var highlightedName: String { popup.map { $0.rows[$0.selected].title } ?? (isTyping ? pickedLetter : highlighted?.title ?? "") }
+
+    /// A click on a row of the list.
+    func click(_ row: Int) {
+        if !isLocked { search.isTyping = false; move(to: row) }
+        press(.select)
+    }
+
     /// Whether the popup took the button.
     func popupTakes(_ button: WheelButton) -> Bool {
         guard let popup else { return false }

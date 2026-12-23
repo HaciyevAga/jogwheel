@@ -17,6 +17,7 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
     let headphones = Headphones()
     let account: SpotifyLibrary
     let onTheGo: OnTheGo
+    let search = Search()
 
     var path = MenuPath()
     var popup: Popup?
@@ -203,7 +204,7 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
 
     func press(_ button: WheelButton) {
         guard !isLocked else { return show("Hold is on. Click the switch on the top edge to turn it off.") }
-        if popupTakes(button) { return }
+        if popupTakes(button) || searchTakes(button) { return }
         switch button {
         case .menu:
             if bar == .position || bar == .shuffle { show(.progress) } else { goingBack = true; show(.progress); path.back() }
@@ -224,8 +225,9 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
     /// A button that is kept down. Menu goes to the main menu, Next and Previous move through the song, the centre button offers more commands. Says whether it did anything.
     func hold(_ button: WheelButton) -> Bool {
         guard !isLocked else { return false }
-        if button == .select { return openCommands() }
-        guard popup == nil || button == .menu else { return false }
+        if button == .select { return !isTyping && openCommands() }
+        if isTyping, button == .previous { search.delete(); return true }
+        guard popup == nil && !isTyping || button == .menu else { return false }
         popup = nil
         switch button {
         case .menu where path.screen != .main:
@@ -240,7 +242,7 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
 
     /// The wheel. Spinning fast speeds through long lists; the arrow keys use `turn`, so they always move one row.
     func spin(_ steps: Int, at time: Double = ProcessInfo.processInfo.systemUptime) {
-        guard path.screen != .nowPlaying, popup == nil else { return turn(steps) }
+        guard path.screen != .nowPlaying, popup == nil, !isTyping else { return turn(steps) }
         let wanted = speed.rows(for: steps, at: time, of: rows.count)
         turn(wanted)
         guard abs(wanted) > abs(steps), let first = selectedName?.first else { return }
@@ -277,7 +279,7 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
     func turn(_ steps: Int) {
         guard !isLocked else { return }
         // At the end of a list or a bar nothing moves, so nothing clicks.
-        if let moved = popupTurns(steps) {
+        if let moved = popupTurns(steps) ?? searchTurns(steps) {
             guard moved else { return }
         } else if path.screen != .nowPlaying {
             let before = path.selected
@@ -464,6 +466,7 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
         case .genres: { [self] in open(.browse(.genres)) }
         case .composers: { [self] in open(.browse(.composers)) }
         case .compilations: { [self] in open(.browse(.compilations)) }
+        case .search: { [self] in openSearch() }
         case .appleMusic: { [self] in open(.appleMusic); Task { await loadAppleMusic() } }
         case .spotify: { [self] in open(.spotify); Task { await account.loadPlaylists() } }
         case .source: { [self] in open(.source) }

@@ -28,13 +28,18 @@ nonisolated struct LibraryLists: Sendable {
     /// Albums by various artists. Songs without an album don't make one together.
     private(set) var compilations: [Album] = []
     private(set) var byPath: [String: Track] = [:]
+    /// How many albums each artist is on.
+    private(set) var albumCount: [String: Int] = [:]
+    private(set) var search = SearchIndex()
 
     init() {}
-    init(_ songs: [Track], _ albums: [Album]) {
+    init(_ songs: [Track], _ artists: [String], _ albums: [Album]) {
         func names(_ tag: (Track) -> String?) -> [String] { byName(Set(songs.compactMap(tag)).subtracting([""]), \.self) }
         genres = names(\.genre)
         composers = names(\.composer)
         byPath = Dictionary(songs.map { ($0.path, $0) }) { first, _ in first }
+        albumCount = Dictionary(grouping: songs, by: \.artist).mapValues { Set($0.map(\.album)).count }
+        search = SearchIndex(songs: songs, artists: artists, albums: albums)
         compilations = albums.filter { $0.artist == Album.various && $0.name != Album.unknown }
     }
 }

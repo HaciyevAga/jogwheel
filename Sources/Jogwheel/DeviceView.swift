@@ -174,7 +174,7 @@ struct WheelView: View {
         .accessibilityRepresentation {
             VStack {
                 Button("Select") { model.press(.select) }
-                    .accessibilityValue(model.popup.map { $0.rows[$0.selected].title } ?? model.highlighted?.title ?? "")
+                    .accessibilityValue(model.highlightedName)
                     .accessibilityAction(named: "More") { _ = model.hold(.select) }
                     .accessibilityAdjustableAction { model.turn($0 == .increment ? 1 : -1) }
                 Button("Menu") { model.press(.menu) }
@@ -306,6 +306,7 @@ struct ScreenView: View {
                     .accessibilityHidden(true)
             }
         }
+        .overlay(alignment: .bottom) { if model.isTyping { SearchBar(model: model).padding(.bottom, 15) } }
         .overlay { if let popup = model.popup { PopupView(model: model, popup: popup) } }
         .overlay(alignment: .bottom) {
             if let message = model.message {
@@ -326,7 +327,7 @@ private struct TitleBar: View {
     var body: some View {
         // Tight, so that half a screen fits "Jogwheel" and all three icons.
         HStack(spacing: 1.5) {
-            model.label(model.path.screen.title, 11).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+            model.label(model.title, 11).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
             if model.isLocked { Image(systemName: "lock.fill").font(.system(size: 8.5)).frame(width: 7).foregroundStyle(ScreenColor.icon).accessibilityLabel("Hold is on") }
             if let now = model.nowPlaying {
                 Image(systemName: now.isPlaying ? "play.fill" : "pause.fill").font(.system(size: 9)).frame(width: 7.5)
@@ -387,7 +388,7 @@ struct MenuView: View {
         let first = model.path.top(of: rows.count)
         VStack(alignment: .leading, spacing: 0) {
             ForEach(first..<min(first + fits, rows.count), id: \.self) { i in
-                let row = rows[i], on = i == selected
+                let row = rows[i], on = i == selected && !model.isTyping
                 HStack(spacing: 0) {
                     if row.isTall {
                         Group { if let song = row.cover { RowCover(song: song, covers: model.covers) } else { RowIcon(name: row.icon!) } }
@@ -419,7 +420,7 @@ struct MenuView: View {
                     }
                 }
                 .contentShape(.rect)
-                .onTapGesture { if !model.isLocked { model.move(to: i) }; model.press(.select) }
+                .onTapGesture { model.click(i) }
                 .accessibilityElement(children: .combine)
                 .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
             }

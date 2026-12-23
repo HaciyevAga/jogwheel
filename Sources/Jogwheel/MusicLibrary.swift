@@ -200,7 +200,7 @@ nonisolated enum AudioTags {
         songs = byName(tracks, \.title)
         artists = byName(Set(tracks.lazy.map(\.artist)), \.self)
         albums = Album.all(in: tracks)
-        lists = LibraryLists(songs, albums)
+        lists = LibraryLists(songs, artists, albums)
     }
 
     func albums(by artist: String) -> [Album] { Album.all(in: songs.lazy.filter { $0.artist == artist }) }

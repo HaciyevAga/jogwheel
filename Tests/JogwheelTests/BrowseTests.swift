@@ -239,3 +239,69 @@ extension MusicFolderTests {
         #expect(OnTheGo(file: file).songs.count == 3)
     }
 }
+
+@Suite struct SearchTests {
+    func model() -> PlayerModel {
+        let model = PlayerModel(onTheGo: OnTheGo(file: FileManager.default.temporaryDirectory.appending(path: "jogwheel-\(UUID()).json")))
+        model.library.show([track("Ağ gəmi", by: "Dəniz", on: "Xəzər"), track("Low", by: "Lowell", on: "Below"), track("Slow Boat", by: "Mara", on: "Salt"), track("ISIQ", by: "Mara", on: "Salt")])
+        return model
+    }
+    func letters(_ model: PlayerModel) -> [String] { model.library.lists.search.letters }
+    func pick(_ letter: String, in model: PlayerModel) { model.turn(letters(model).firstIndex(of: letter)! - model.search.letter); model.press(.select) }
+    func key(_ characters: String, _ flags: NSEvent.ModifierFlags = []) -> NSEvent {
+        NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: 0, context: nil, characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: 0)!
+    }
+    func key(_ special: NSEvent.SpecialKey) -> NSEvent { key(String(special.unicodeScalar)) }
+    func find(_ text: String, in model: PlayerModel) -> [String] { model.openSearch(); model.search.add(text); return model.rows.dropFirst().map(\.title) }
+
+    @Test func theWheelPicksLettersAndResultsAppearAtOnce() {
+        let model = model()
+        model.open(.music); model.openSearch()
+        #expect(model.isTyping && model.rows.count == 1 && model.title == "Search")
+        pick("l", in: model)
+        #expect(model.title == "Search Results: 5" && model.path.selected == 0)
+        pick("o", in: model); pick("w", in: model)
+        #expect(model.rows.map(\.title) == ["Search", "Lowell", "Below", "Low", "Slow Boat"])  // artists, albums, songs
+        #expect(model.rows.map(\.detail) == ["Results for: low", "1 Album", "1 Song", "Lowell", "Mara"])
+        model.press(.next); pick("b", in: model); #expect(model.rows.map(\.title) == ["Search", "Slow Boat"])  // Next is a space
+        model.press(.previous); #expect(model.hold(.previous)); #expect(model.search.text == "low")  // Previous deletes, also when kept pressed
+        // Menu closes the bar. Now the wheel moves through the results.
+        model.press(.menu); #expect(!model.isTyping && model.path.selected == 1)
+        model.turn(-1); model.press(.select); #expect(model.isTyping && model.search.text == "low")  // back to typing
+        model.press(.menu); model.press(.select); #expect(model.path.screen == .artist("Lowell"))
+        model.press(.menu); #expect(model.path.screen == .browse(.search) && !model.isTyping && model.path.selected == 1)
+        model.press(.menu); #expect(model.path.screen == .music)
+        model.openSearch(); #expect(model.search.text.isEmpty)
+        model.press(.menu); #expect(model.path.screen == .music)  // nothing typed, nothing to show
+    }
+    @Test func capitalsAndAccentsDontMatter() {
+        let model = model()
+        #expect(find("AG", in: model) == ["Ağ gəmi"] && find("isiq", in: model) == ["ISIQ"] && find("ısıq", in: model) == ["ISIQ"])
+        #expect(find("xəz", in: model) == ["Xəzər"] && find("zzz", in: model).isEmpty && model.note != nil)
+        #expect(letters(model).contains("ə") && letters(model).first == "a" && letters(model).last == "9")  // the wheel can write what the library uses
+    }
+    @Test func savedPlaylistsAreFound() {
+        let model = model()
+        model.onTheGo.add([model.library.songs[0]]); _ = model.onTheGo.save()
+        #expect(find("playlist", in: model) == ["New Playlist 1"] && model.rows[1].detail == "1 Song" && model.rows[1].plays != nil)
+    }
+    @Test func theKeyboardTypes() {
+        let model = model()
+        #expect(!model.type(key("l")))  // only in Search
+        model.openSearch()
+        for letter in ["L", "o", "w", " ", "b"] { #expect(model.type(key(letter))) }
+        #expect(model.search.text == "Low b" && model.rows.count == 2)
+        #expect(model.type(key(.delete)) && model.type(key(.delete)) && model.search.text == "Low")
+        #expect(!model.type(key("q", .command)) && !model.type(key("\u{1B}")) && !model.type(key(.leftArrow)))
+        #expect(model.type(key(.carriageReturn)) && !model.isTyping && model.path.selected == 1)
+        // In the results, these keys do what they do in any list, and a letter goes on typing.
+        #expect(!model.type(key(.carriageReturn)) && !model.type(key(.downArrow)) && !model.type(key(" ")) && !model.type(key(.delete)))
+        #expect(model.type(key("e")) && model.isTyping && model.search.text == "Lowe")
+        model.isLocked = true; #expect(!model.type(key("l")))
+    }
+    @Test func aClickOpensAResultWhileTyping() {
+        let model = model()
+        _ = find("low", in: model)
+        model.click(2); #expect(model.path.screen == .album("Below", by: nil))
+    }
+}

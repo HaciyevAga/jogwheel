@@ -2,7 +2,7 @@ import Foundation
 
 /// The iPod's other ways to browse the user's own files. Each is a `Screen` too, as `.browse(…)`.
 nonisolated enum Browse: Hashable, Sendable {
-    case genres, composers, compilations, musicMenu, onTheGo
+    case genres, composers, compilations, search, musicMenu, onTheGo
     /// A playlist saved from On-The-Go.
     case saved(String)
     /// What a part of the library has: its artists, its albums, the songs of one of those albums, or all of its songs.
@@ -13,6 +13,7 @@ nonisolated enum Browse: Hashable, Sendable {
         case .genres: "Genres"
         case .composers: "Composers"
         case .compilations: "Compilations"
+        case .search: "Search"
         case .musicMenu: "Music Menu"
         case .onTheGo: "On-The-Go"
         case .saved(let name): name
@@ -24,7 +25,7 @@ nonisolated enum Browse: Hashable, Sendable {
     /// Rows on one screen.
     var fits: Int {
         switch self {
-        case .compilations, .albums: 4
+        case .compilations, .albums, .search: 4
         default: 8
         }
     }
@@ -45,6 +46,7 @@ extension PlayerModel {
         case .albums(let part): [allSongs(part)] + library.albums(in: part).map { albumRow($0, .browse(.album($0.name, in: part)), counts: part.artist != nil) }
         case .album(let name, let part): songRows(Album(name: name, songs: library.songs(in: part).filter { $0.album == name }).songs, showArtist: false)
         case .songs(let part): songRows(library.songs(in: part), showArtist: part.artist == nil)
+        case .search: searchRows
         case .onTheGo: onTheGoRows
         case .saved(let name): songRows(library.songs(at: onTheGo.songs(of: name)), showArtist: true)
         case .musicMenu:
@@ -64,6 +66,7 @@ extension PlayerModel {
         case .genres where library.lists.genres.isEmpty: library.isScanning ? "Reading your music…" : "Your songs don't name a genre."
         case .composers where library.lists.composers.isEmpty: library.isScanning ? "Reading your music…" : "Your songs don't name a composer."
         case .compilations where library.lists.compilations.isEmpty: "Albums by various artists appear here."
+        case .search where !search.text.isEmpty && found.isEmpty: "Nothing in your library has that in its name."
         case .onTheGo where !onTheGo.songs.isEmpty && onTheGoRows.isEmpty, .saved where rows(for: screen).isEmpty: "These songs aren't in your library right now."
         case .onTheGo where onTheGoRows.isEmpty: "Highlight a song, album or playlist and keep the centre button pressed. Then choose Add to On-The-Go."
         default: nil
