@@ -98,6 +98,8 @@ import Testing
         }
         let model = PlayerModel(), window = DevicePanel(model: model)
         model.library.show((0..<1000).flatMap { i in (1...12).map { Track(path: folder.appending(path: "\(i)/\($0).mp3").path, modified: 0, title: "Song \($0)", artist: "Artist \(i / 3)", album: "Album \(i)", number: $0, duration: 200) } })
+        // Otherwise a Mac with Reduce Motion would measure covers that jump.
+        window.contentView = NSHostingView(rootView: DeviceView(model: model).environment(\._accessibilityReduceMotion, false))
         model.open(.browse(.coverFlow))
         window.orderFrontRegardless()
         defer { window.orderOut(nil) }
@@ -116,11 +118,17 @@ import Testing
         }
         func ms(_ times: [Double], _ share: Double) -> String { times.isEmpty ? "-" : String(format: "%.1f", times[min(times.count - 1, Int(Double(times.count) * share))] * 1000) }
         link.add(to: .main, forMode: .common)
+        func row(in view: NSView) -> CoverRow.Stage? { view as? CoverRow.Stage ?? view.subviews.lazy.compactMap(row).first }
+        let stage = try #require(row(in: window.contentView!))
+        model.turn(3)
+        try await Task.sleep(for: .milliseconds(60))
+        #expect(!stage.glide.isResting)  // it glides
         try await measure("slow turns", seconds: 4) { if $0 % 10 == 0 { model.spin(1) } }
         try await measure("fast spins", seconds: 4) { i in if i % 2 == 0 { model.spin((i / 120) % 2 == 0 ? 1 : -1) } }
         try await measure("turning around", seconds: 4) { i in if i % 40 == 0 { model.press((i / 40) % 2 == 0 ? .select : .menu) } }
         link.invalidate()
         try await Task.sleep(for: .seconds(2))
+        #expect(stage.glide.isResting && stage.link?.isPaused == true)
         let used = processor()
         try await Task.sleep(for: .seconds(8))
         print("COVERS at rest: processor \(String(format: "%.2f", (processor() - used) / 8 * 100))%")
@@ -135,5 +143,40 @@ import Testing
             if last > 0, now - last < 1 { late.append(now - last) }
             last = now
         }
+    }
+}
+
+@Suite(.timeLimit(.minutes(1))) struct SlideshowTests {
+    /// An album in its own folder, with a cover of its own width so that it can be recognized.
+    func album(_ width: Int, in folder: URL, cover: Bool = true) throws -> Album {
+        let place = folder.appending(path: "\(width)")
+        if cover {
+            try FileManager.default.createDirectory(at: place, withIntermediateDirectories: true)
+            let picture = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: width, pixelsHigh: 10, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+            try picture.representation(using: .png, properties: [:])!.write(to: place.appending(path: "cover.png"))
+        }
+        return Album(name: "\(width)", songs: [Track(path: place.appending(path: "1.mp3").path, modified: 0, title: "", artist: "", album: "", number: 1, duration: 1)])
+    }
+
+    @Test func everyCoverComesOnceBeforeAnyComesAgain() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "jogwheel-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let slides = Slideshow(), albums = try (20..<25).map { try album($0, in: folder) } + (30..<33).map { try album($0, in: folder, cover: false) }
+        slides.use(albums)
+        #expect(!slides.isEmpty)
+        for _ in 1...2 {
+            var seen: Set<Int> = []
+            for _ in 1...5 { await slides.next(); seen.insert(try #require(slides.picture).width) }
+            #expect(seen == Set(20..<25))  // the albums without a cover are passed over
+            slides.use(albums)  // drawing the menu again changes nothing
+            slides.use([]); #expect(slides.isEmpty && slides.picture == nil)
+            slides.use(albums)
+        }
+    }
+    @Test func withoutCoversTheCurrentSongsCoverStays() async throws {
+        let slides = Slideshow()
+        slides.use(try (1...40).map { try album($0, in: URL(filePath: "/nowhere"), cover: false) })
+        await slides.next()
+        #expect(slides.isEmpty && slides.picture == nil)
     }
 }
