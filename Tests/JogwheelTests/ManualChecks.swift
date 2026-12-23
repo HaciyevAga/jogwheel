@@ -15,12 +15,39 @@ nonisolated private func folder(_ name: String) -> URL? { ProcessInfo.processInf
         let tracks = AudioTags.scan([folder("AUDIO_DIR")!], known: [:])
         #expect(!tracks.isEmpty)
         for t in tracks.sorted(by: { $0.path < $1.path }) {
-            let player = LocalPlayer()
+            let player = LocalPlayer(), volume = player.volume!
             player.setVolume(0)
+            defer { player.setVolume(volume) }
             player.play([t], startAt: 0, shuffled: .off)
+            try await Task.sleep(for: .milliseconds(400))
+            #expect(player.sound.currentTime > 0.2, "\(t.path) doesn't play")
             print("AUDIO", (t.path as NSString).lastPathComponent, "|", t.title, "|", t.artist, "|", t.album, "|", t.number, "|", clock(t.duration), "| art", await AudioTags.artwork(path: t.path)?.count ?? 0, "| plays", player.nowPlaying?.isPlaying ?? false)
             player.stop()
         }
+    }
+
+    /// Sends what the keys on a keyboard send. macOS passes it to whatever it thinks is playing, so this first makes sure that it is this player.
+    @Test(.enabled(if: folder("AUDIO_DIR") != nil)) func mediaKeysWork() async throws {
+        let studio = try Studio(), player = LocalPlayer(), keys = SystemNowPlaying(), volume = player.volume!
+        defer { player.stop(); player.setVolume(volume) }
+        player.setVolume(0)
+        let names = ["Media Keys \(UUID())", "Next"]
+        player.play(try names.map { try studio.tone("\($0).wav", seconds: 30) }, startAt: 0, shuffled: .off)
+        try await Task.sleep(for: .seconds(1))
+        let reader = Process(), pipe = Pipe()
+        reader.executableURL = URL(filePath: "/usr/bin/osascript")
+        reader.arguments = ["-l", "JavaScript", URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../Resources/nowplaying.js").standardized.path]
+        reader.standardOutput = pipe
+        try reader.run()
+        let line = String(decoding: pipe.fileHandleForReading.availableData, as: UTF8.self)
+        reader.terminate()
+        try #require(line.contains(names[0]), "macOS says something else is playing")
+        func wait() async throws { try await Task.sleep(for: .milliseconds(500)) }
+        keys.pause(); try await wait(); #expect(player.nowPlaying?.isPlaying == false)
+        keys.playPause(); try await wait(); #expect(player.nowPlaying?.isPlaying == true)
+        keys.seek(to: 20); try await wait(); #expect(player.sound.currentTime > 19)
+        keys.next(); try await wait(); #expect(player.nowPlaying?.title == "Next")
+        keys.previous(); try await wait(); #expect(player.nowPlaying?.title == names[0])
     }
 
     @Test(.enabled(if: folder("MUSIC_CHECK") != nil)) func musicAppReadsAndPlays() async throws {

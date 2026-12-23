@@ -1,4 +1,4 @@
-import AVFoundation
+import Foundation
 import MediaPlayer
 import Observation
 
@@ -66,7 +66,7 @@ nonisolated struct PlayQueue: Sendable {
 }
 
 /// Plays the user's own files.
-@Observable final class LocalPlayer: NSObject, PlaybackSource, AVAudioPlayerDelegate {
+@Observable final class LocalPlayer: PlaybackSource {
     private(set) var nowPlaying: NowPlaying?
     private(set) var volume: Int? = UserDefaults.standard.object(forKey: "volume") as? Int ?? 70
     var shuffle = ShuffleMode(saved: UserDefaults.standard.object(forKey: "shuffle")) {
@@ -79,9 +79,15 @@ nonisolated struct PlayQueue: Sendable {
     @ObservationIgnored var albums: () -> [Album] = { [] }
     @ObservationIgnored var onChange: () -> Void = {}
     @ObservationIgnored var onProblem: (String) -> Void = { _ in }
-    @ObservationIgnored private var player: AVAudioPlayer?
+    @ObservationIgnored let sound = SoundEngine()
     @ObservationIgnored private var queue: PlayQueue?
     @ObservationIgnored private var remoteReady = false
+
+    init() {
+        sound.volume = Float(volume ?? 70) / 100
+        sound.onEnd = { [weak self] in self?.finished() }
+        sound.onOutputChange = { [weak self] in self?.publish() }
+    }
 
     func play(_ tracks: [Track], startAt index: Int? = nil, shuffled: ShuffleMode? = nil) {
         if let shuffled, shuffled != shuffle { shuffle = shuffled }
@@ -94,12 +100,8 @@ nonisolated struct PlayQueue: Sendable {
         guard queue != nil else { return }
         var skipped = 0
         while let track = queue?.current {
-            if let p = try? AVAudioPlayer(contentsOf: URL(fileURLWithPath: track.path)) {
-                player?.stop()
-                player = p
-                p.delegate = self
-                p.volume = Float(volume ?? 70) / 100
-                if play { p.play() }
+            if sound.open(URL(fileURLWithPath: track.path)) {
+                if play { sound.play() }
                 if skipped > 0 { onProblem(skipped == 1 ? "Skipped a file that won't open" : "Skipped \(skipped) files that won't open") }
                 connectMediaKeys()
                 return publish()
@@ -112,16 +114,15 @@ nonisolated struct PlayQueue: Sendable {
     }
 
     func stop() {
-        player?.stop()
-        player = nil
+        sound.close()
         queue = nil
         publish()
     }
 
     private func publish() {
-        if let player, let track = queue?.current {
-            nowPlaying = NowPlaying(title: track.title, artist: track.artist, album: track.album, duration: player.duration,
-                                    elapsed: player.currentTime, asOf: .now, isPlaying: player.isPlaying,
+        if let track = queue?.current {
+            nowPlaying = NowPlaying(title: track.title, artist: track.artist, album: track.album, duration: sound.duration,
+                                    elapsed: sound.currentTime, asOf: .now, isPlaying: sound.isPlaying,
                                     appID: Bundle.main.bundleIdentifier, artwork: .file(track.path),
                                     sequence: "\(queue!.index + 1) of \(queue!.tracks.count)")
         } else { nowPlaying = nil }
@@ -132,50 +133,46 @@ nonisolated struct PlayQueue: Sendable {
     // MARK: Controls
 
     func playPause() {
-        guard let player else { return }
-        if player.isPlaying { player.pause() } else { player.play() }
+        guard queue != nil else { return }
+        if sound.isPlaying { sound.pause() } else { sound.play() }
         publish()
     }
 
-    func pause() { if player?.isPlaying == true { playPause() } }
+    func pause() { if sound.isPlaying { playPause() } }
 
     func next() {
-        let playing = player?.isPlaying ?? false
+        let playing = sound.isPlaying
         guard queue?.advance(repeatMode, pressed: true) == true else { return }
         load(play: playing)
     }
 
     func previous() {
-        if let player, player.currentTime > 3 || queue?.index == 0 { return seek(to: 0) }
-        let playing = player?.isPlaying ?? false
+        if sound.currentTime > 3 || queue?.index == 0 { return seek(to: 0) }
+        let playing = sound.isPlaying
         queue?.goBack()
         load(play: playing)
     }
 
     func seek(to seconds: Double) {
-        guard let player else { return }
-        // Landing exactly on the end wraps AVAudioPlayer to the start.
-        player.currentTime = max(0, min(seconds, player.duration - 0.5))
+        guard queue != nil else { return }
+        sound.seek(to: seconds)
         publish()
     }
 
     func setVolume(_ value: Int) {
         volume = max(0, min(100, value))
-        player?.volume = Float(volume!) / 100
+        sound.volume = Float(volume!) / 100
         UserDefaults.standard.set(volume, forKey: "volume")
     }
 
     private func finished() {
         if queue?.advance(repeatMode, pressed: false) == true { load(play: true) } else { publish() }
     }
-    nonisolated func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
-        Task { @MainActor in self.finished() }
-    }
 
     // MARK: Media keys and Control Center
 
     private func connectMediaKeys() {
-        guard !remoteReady else { return }
+        guard !remoteReady, !sound.isRehearsal else { return }
         remoteReady = true
         let center = MPRemoteCommandCenter.shared()
         func on(_ command: MPRemoteCommand, _ action: @escaping @MainActor @Sendable (LocalPlayer) -> Void) {
@@ -184,7 +181,7 @@ nonisolated struct PlayQueue: Sendable {
                 return .success
             }
         }
-        on(center.playCommand) { if $0.player?.isPlaying == false { $0.playPause() } }
+        on(center.playCommand) { if !$0.sound.isPlaying { $0.playPause() } }
         on(center.pauseCommand) { $0.pause() }
         on(center.togglePlayPauseCommand) { $0.playPause() }
         on(center.nextTrackCommand) { $0.next() }
@@ -197,6 +194,7 @@ nonisolated struct PlayQueue: Sendable {
     }
 
     private func publishToSystem() {
+        guard !sound.isRehearsal else { return }
         let center = MPNowPlayingInfoCenter.default()
         guard let now = nowPlaying else { center.nowPlayingInfo = nil; center.playbackState = .stopped; return }
         center.nowPlayingInfo = [

@@ -1,0 +1,192 @@
+import AVFoundation
+import Testing
+@testable import Jogwheel
+
+/// Makes sound files, and plays them into memory instead of the speakers, as fast as the Mac can.
+final class Studio {
+    let folder = FileManager.default.temporaryDirectory.appending(path: "jogwheel-\(UUID())")
+    init() throws { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) }
+    deinit { try? FileManager.default.removeItem(at: folder) }
+
+    /// A steady tone. The file's extension decides its format.
+    @discardableResult func tone(_ name: String, _ hertz: Double = 440, seconds: Double = 2, loud: Double = 0.1, codec: AudioFormatID? = nil, rate: Double = 44_100, channels: AVAudioChannelCount = 2) throws -> Track {
+        let url = folder.appending(path: name)
+        let codec = codec ?? ["m4a": kAudioFormatMPEG4AAC, "m4b": kAudioFormatMPEG4AAC, "aac": kAudioFormatMPEG4AAC, "flac": kAudioFormatFLAC][url.pathExtension] ?? kAudioFormatLinearPCM
+        var settings: [String: Any] = [AVFormatIDKey: codec, AVSampleRateKey: rate, AVNumberOfChannelsKey: channels]
+        if codec != kAudioFormatMPEG4AAC { settings[codec == kAudioFormatLinearPCM ? AVLinearPCMBitDepthKey : AVEncoderBitDepthHintKey] = 16 }
+        if codec == kAudioFormatLinearPCM { settings[AVLinearPCMIsBigEndianKey] = url.pathExtension != "wav" }
+        let file = try AVAudioFile(forWriting: url, settings: settings)
+        let count = AVAudioFrameCount(seconds * rate), sound = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: count)!
+        sound.frameLength = count
+        for c in 0..<Int(channels) { for i in 0..<Int(count) { sound.floatChannelData![c][i] = Float(loud * sin(2 * .pi * hertz * Double(i) / rate)) } }
+        try file.write(from: sound)
+        return Track(path: url.path, modified: 0, title: url.deletingPathExtension().lastPathComponent, artist: "", album: "", number: 0, duration: seconds)
+    }
+
+    func broken(_ name: String) throws -> Track {
+        try Data("not a song".utf8).write(to: folder.appending(path: name))
+        return Track(path: folder.appending(path: name).path, modified: 0, title: name, artist: "", album: "", number: 0, duration: 1)
+    }
+
+    static func rehearse(_ sound: SoundEngine) throws {
+        try sound.engine.enableManualRenderingMode(.offline, format: AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 2)!, maximumFrameCount: 4096)
+        sound.isRehearsal = true
+        sound.volume = 1
+    }
+
+    /// The next seconds of sound. Whatever happens at the end of a song has happened when it returns.
+    @discardableResult static func listen(to sound: SoundEngine, for seconds: Double) async throws -> [Float] {
+        let part = AVAudioPCMBuffer(pcmFormat: sound.engine.manualRenderingFormat, frameCapacity: 4096)!
+        var heard: [Float] = []
+        while heard.count < Int(seconds * 44_100), sound.engine.isRunning {
+            #expect(try sound.engine.renderOffline(4096, to: part) == .success)
+            heard += UnsafeBufferPointer(start: part.floatChannelData![0], count: Int(part.frameLength))
+            try await Task.sleep(for: .milliseconds(1))
+        }
+        try await Task.sleep(for: .milliseconds(30))
+        return heard
+    }
+
+    static func loudness(_ sound: [Float]) -> Float { (sound.reduce(0) { $0 + $1 * $1 } / Float(max(1, sound.count))).squareRoot() }
+    /// Counts how often the sound swings from below to above zero.
+    static func pitch(_ sound: [Float]) -> Double { Double(zip(sound, sound.dropFirst()).count { $0 < 0 && $1 >= 0 }) * 44_100 / Double(sound.count) }
+}
+
+/// Everything the player did when it was still an AVAudioPlayer.
+@Suite(.timeLimit(.minutes(1))) struct LocalPlayerTests {
+    let studio: Studio, player = LocalPlayer()
+    init() throws {
+        studio = try Studio()
+        try Studio.rehearse(player.sound)
+    }
+    @discardableResult private func listen(_ seconds: Double) async throws -> [Float] { try await Studio.listen(to: player.sound, for: seconds) }
+    /// Changes a setting on this player only, not for the other tests.
+    private func set(_ repeating: RepeatMode) {
+        let before = UserDefaults.standard.object(forKey: "repeat")
+        player.repeatMode = repeating
+        UserDefaults.standard.set(before, forKey: "repeat")
+    }
+
+    @Test func playsPausesAndGoesOnWhereItStopped() async throws {
+        player.play([try studio.tone("a.wav", seconds: 5)], startAt: 0)
+        #expect(player.nowPlaying?.isPlaying == true && player.nowPlaying?.duration == 5)
+        let heard = try await listen(1)
+        #expect(abs(Studio.pitch(heard) - 440) < 5 && abs(Studio.loudness(heard) - 0.0707) < 0.003)
+        player.playPause()
+        let place = try #require(player.nowPlaying?.elapsed)
+        #expect(player.nowPlaying?.isPlaying == false && abs(place - 1) < 0.15)
+        #expect(try await listen(1).isEmpty)
+        player.playPause()
+        #expect(abs(player.nowPlaying!.elapsed - place) < 0.01 && player.nowPlaying!.isPlaying)
+        try await listen(1)
+        #expect(abs(player.sound.currentTime - place - 1) < 0.15)
+    }
+    @Test func seeksWhilePlayingAndWhilePaused() async throws {
+        player.play([try studio.tone("a.wav", seconds: 5)], startAt: 0)
+        player.seek(to: 3); #expect(abs(player.nowPlaying!.elapsed - 3) < 0.01 && player.nowPlaying?.isPlaying == true)
+        try await listen(0.5)
+        #expect(abs(player.sound.currentTime - 3.5) < 0.15)
+        player.pause()
+        player.seek(to: 1); #expect(player.nowPlaying?.elapsed == 1 && player.nowPlaying?.isPlaying == false)
+        player.seek(to: 99); #expect(player.nowPlaying?.elapsed == 4.5)  // never straight into the next song
+        player.seek(to: -9); #expect(player.nowPlaying?.elapsed == 0)
+    }
+    @Test func goesOnToTheNextSongAndStopsAfterTheLast() async throws {
+        player.play([try studio.tone("low.wav", 300, seconds: 1), try studio.tone("high.wav", 900, seconds: 1)], startAt: 0, shuffled: .off)
+        set(.off)
+        try await listen(1.2)
+        #expect(player.nowPlaying?.title == "high" && player.nowPlaying?.isPlaying == true && player.nowPlaying?.sequence == "2 of 2")
+        #expect(abs(Studio.pitch(try await listen(0.5)) - 900) < 10)
+        try await listen(1)
+        #expect(player.nowPlaying?.title == "high" && player.nowPlaying?.isPlaying == false && player.nowPlaying?.elapsed == 0)
+        #expect(!player.sound.engine.isRunning)  // costs nothing once it is quiet
+        player.playPause()
+        #expect(player.nowPlaying?.isPlaying == true)
+    }
+    @Test func repeatsOneOrAll() async throws {
+        let songs = [try studio.tone("a.wav", seconds: 0.6), try studio.tone("b.wav", seconds: 0.6)]
+        player.play(songs, startAt: 1, shuffled: .off)
+        set(.one); try await listen(0.8)
+        #expect(player.nowPlaying?.title == "b" && player.nowPlaying?.isPlaying == true)
+        set(.all); try await listen(0.6)
+        #expect(player.nowPlaying?.title == "a" && player.nowPlaying?.isPlaying == true)
+    }
+    @Test func skipsFilesThatWontOpen() async throws {
+        var problems: [String] = []
+        player.onProblem = { problems.append($0) }
+        set(.off)
+        player.play([try studio.broken("a.mp3"), try studio.broken("b.m4a"), try studio.tone("c.wav", seconds: 0.6), try studio.broken("d.flac"), try studio.tone("e.wav")], startAt: 0, shuffled: .off)
+        #expect(player.nowPlaying?.title == "c" && player.nowPlaying?.isPlaying == true && problems == ["Skipped 2 files that won't open"])
+        try await listen(0.8)
+        #expect(player.nowPlaying?.title == "e" && player.nowPlaying?.isPlaying == true && problems.last == "Skipped a file that won't open")
+        player.play([try studio.broken("a.mp3")], startAt: 0)
+        #expect(player.nowPlaying == nil && problems.last?.hasPrefix("These files won't open") == true)
+    }
+    @Test func nextAndPreviousKeepPlayingOrStayPaused() async throws {
+        let songs = try ["a", "b", "c"].map { try studio.tone("\($0).wav", seconds: 6) }
+        player.play(songs, startAt: 0, shuffled: .off)
+        player.next(); #expect(player.nowPlaying?.title == "b" && player.nowPlaying?.isPlaying == true)
+        player.pause()
+        player.next(); #expect(player.nowPlaying?.title == "c" && player.nowPlaying?.isPlaying == false)
+        player.previous(); #expect(player.nowPlaying?.title == "b" && player.nowPlaying?.isPlaying == false)
+        player.seek(to: 4)
+        player.previous(); #expect(player.nowPlaying?.title == "b" && player.nowPlaying?.elapsed == 0)
+    }
+    @Test func everyFormatPlays() async throws {
+        // MP3 is missing, because macOS can't make one. AUDIO_DIR in ManualChecks covers it.
+        for (name, codec, rate, channels) in [("a.wav", nil, 44_100, 2), ("a.aif", nil, 48_000, 2), ("a.aiff", nil, 44_100, 1), ("aac.m4a", nil, 44_100, 2), ("a.aac", nil, 44_100, 2),
+                                              ("alac.m4a", kAudioFormatAppleLossless, 96_000, 2), ("a.flac", nil, 48_000, 1)] as [(String, AudioFormatID?, Double, AVAudioChannelCount)] {
+            player.play([try studio.tone(name, seconds: 2, codec: codec, rate: rate, channels: channels)], startAt: 0)
+            #expect(player.nowPlaying?.isPlaying == true, "\(name)")
+            player.seek(to: 0.5)
+            let heard = try await listen(1).suffix(22_050)
+            #expect(abs(Studio.pitch(Array(heard)) - 440) < 8 && abs(Studio.loudness(Array(heard)) - 0.0707) < 0.005, "\(name)")
+        }
+    }
+    @Test func songsWithDifferentSampleRatesFollowEachOther() async throws {
+        let rates = [44_100.0, 96_000, 48_000, 192_000, 22_050, 88_200, 44_100]
+        player.play(try rates.map { try studio.tone("\(Int($0)).wav", seconds: 1, rate: $0) }, startAt: 0, shuffled: .off)
+        for rate in rates {
+            #expect(player.nowPlaying?.title == "\(Int(rate))")
+            let heard = Array(try await listen(0.6).suffix(11_025))
+            #expect(abs(Studio.pitch(heard) - 440) < 10 && abs(Studio.loudness(heard) - 0.0707) < 0.005, "\(rate)")
+            player.next()
+        }
+    }
+    @Test func volumeIsForThisPlayerOnly() async throws {
+        let before = player.volume!
+        defer { player.setVolume(before) }
+        player.play([try studio.tone("a.wav", seconds: 5)], startAt: 0)
+        player.setVolume(50)
+        #expect(abs(Studio.loudness(try await listen(1).suffix(22_050)) - 0.0354) < 0.002)
+    }
+    /// macOS stops the engine then, and forgets how far it had played.
+    @Test func anotherSoundOutputPlaysOnFromTheSamePlace() async throws {
+        player.play([try studio.tone("a.wav", seconds: 5)], startAt: 0)
+        try await listen(1)
+        let place = player.sound.currentTime
+        func changeOutput() async throws {
+            player.sound.engine.stop()
+            NotificationCenter.default.post(name: .AVAudioEngineConfigurationChange, object: player.sound.engine)
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        try await changeOutput()
+        #expect(player.nowPlaying?.isPlaying == true && abs(player.sound.currentTime - place) < 0.2)
+        #expect(Studio.loudness(try await listen(0.5)) > 0.05)
+        player.pause()
+        try await changeOutput()
+        #expect(player.nowPlaying?.isPlaying == false && !player.sound.engine.isRunning)
+        player.playPause()
+        #expect(player.nowPlaying?.isPlaying == true)
+    }
+    @Test func unpluggedHeadphonesPause() async throws {
+        let model = PlayerModel()
+        try Studio.rehearse(model.files.sound)
+        model.files.play([try studio.tone("a.wav", seconds: 5)], startAt: 0)
+        try await Studio.listen(to: model.files.sound, for: 1)
+        model.headphones.onGone()
+        #expect(model.files.nowPlaying?.isPlaying == false && abs(model.files.nowPlaying!.elapsed - 1) < 0.15)
+        model.press(.playPause)
+        #expect(model.files.nowPlaying?.isPlaying == true)
+    }
+}
