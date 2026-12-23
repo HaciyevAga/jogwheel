@@ -15,7 +15,8 @@ enum Typeface: String {
     }
 
     /// ChicagoFLF by Robin Casady, who put it in the public domain: https://fontlibrary.org/font/chicagoflf
-    static let chicagoFont: CTFont? = {
+    static let chicagoFont = makeChicago()
+    nonisolated static func makeChicago() -> CTFont? {
         var file = Bundle.main.url(forResource: "ChicagoFLF", withExtension: "ttf")
         #if DEBUG
         // Tests run without an app around them.
@@ -23,7 +24,7 @@ enum Typeface: String {
         #endif
         guard let file, let found = CTFontManagerCreateFontDescriptorsFromURL(file as CFURL) as? [CTFontDescriptor], let first = found.first else { return nil }
         return CTFontCreateWithFontDescriptor(first, 12, nil)
-    }()
+    }
 
     /// Chicago knows only Western European letters. Titles it can't write whole are set in Helvetica, rather than mixing both in one word.
     nonisolated static func has(_ font: CTFont, _ text: String) -> Bool {

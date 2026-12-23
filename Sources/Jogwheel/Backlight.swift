@@ -113,6 +113,8 @@ struct GlassBar: View {
     let share: Double
     /// The diamond means the wheel is moving through the video.
     var marker = false
+    /// The triangle marks the volume limit.
+    var limit = 1.0
 
     var body: some View {
         GeometryReader { g in
@@ -124,6 +126,7 @@ struct GlassBar: View {
                     Rectangle().fill(.white).stroke(ScreenColor.highlight[2], lineWidth: 1.5).frame(width: 8, height: 8)
                         .rotationEffect(.degrees(45)).offset(x: filled - 4)
                 }
+                if limit < 1 { Image(systemName: "arrowtriangle.down.fill").font(.system(size: 6)).frame(width: 8).offset(x: g.size.width * limit - 4, y: -7.5) }
             }
         }
         .frame(height: 9)

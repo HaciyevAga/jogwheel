@@ -266,11 +266,12 @@ extension PlayerModel {
 
     /// A video is as loud as the user's own files.
     var mediaVolume: Int? { path.screen == .media(.video) ? files.volume : volume }
+    var mediaVolumeLimit: Int { path.screen == .media(.video) || active == .files ? files.volumeLimit : 100 }
 
     private func turnVolume(_ steps: Int) -> Bool {
         guard let before = mediaVolume else { return false }
-        let wanted = max(0, min(100, before + steps * 3))
-        if path.screen == .media(.video) { files.setVolume(wanted); media.video.setVolume(files.volume ?? wanted) } else { source.setVolume(wanted) }
+        let wanted = max(0, min(mediaVolumeLimit, before + steps * 3))
+        if path.screen == .media(.video) { files.setVolume(wanted); media.video.setVolume(wanted) } else { source.setVolume(wanted) }
         return wanted != before
     }
 

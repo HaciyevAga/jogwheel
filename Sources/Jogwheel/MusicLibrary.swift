@@ -12,6 +12,9 @@ nonisolated struct Track: Codable, Hashable, Sendable {
     var album: String
     var number: Int
     var duration: Double
+    /// Empty when the file has none. Nil when an earlier version of the app read the file and didn't look: `scan` then reads it again.
+    var genre: String?
+    var composer: String?
 }
 
 /// An album, or one artist's part of it.
@@ -20,22 +23,23 @@ nonisolated struct Album: Hashable, Sendable {
     /// In the order of the album.
     let songs: [Track]
     let artist: String
+    static let various = "Various Artists", unknown = "Unknown album"
 
     init(name: String, songs: [Track]) {
         self.name = name
         self.songs = songs.sorted { ($0.number, $0.path) < ($1.number, $1.path) }
-        artist = Set(songs.map(\.artist)).count > 1 ? "Various Artists" : songs.first?.artist ?? ""
+        artist = Set(songs.map(\.artist)).count > 1 ? Self.various : songs.first?.artist ?? ""
     }
 
     /// Sorted by name.
     static func all(in songs: some Sequence<Track>) -> [Album] {
-        Dictionary(grouping: songs, by: \.album).map(Album.init).sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        byName(Dictionary(grouping: songs, by: \.album).map(Album.init), \.name)
     }
 }
 
 /// Tags and cover art, read by macOS itself.
 nonisolated enum AudioTags {
-    static let extensions: Set<String> = ["mp3", "m4a", "aac", "alac", "flac", "wav", "aif", "aiff"]
+    static let extensions: Set<String> = ["mp3", "m4a", "aac", "alac", "flac", "wav", "aif", "aiff", "m4b"]
 
     private static func open<T>(_ url: URL, _ body: (AudioFileID) -> T?) -> T? {
         var file: AudioFileID?
@@ -62,10 +66,11 @@ nonisolated enum AudioTags {
             return Track(path: url.path, modified: modified,
                          title: text(kAFInfoDictionary_Title) ?? url.deletingPathExtension().lastPathComponent,
                          artist: text(kAFInfoDictionary_Artist) ?? "Unknown artist",
-                         album: text(kAFInfoDictionary_Album) ?? "Unknown album",
+                         album: text(kAFInfoDictionary_Album) ?? Album.unknown,
                          // Often written as "3/12".
                          number: Int((text(kAFInfoDictionary_TrackNumber) ?? "").prefix { $0.isNumber }) ?? 0,
-                         duration: seconds.isFinite ? seconds : 0)
+                         duration: seconds.isFinite ? seconds : 0,
+                         genre: text(kAFInfoDictionary_Genre) ?? "", composer: text(kAFInfoDictionary_Composer) ?? "")
         }
     }
 
@@ -80,10 +85,10 @@ nonisolated enum AudioTags {
         return names.lazy.compactMap { try? Data(contentsOf: url.deletingLastPathComponent().appending(path: $0)) }.first
     }
 
-    /// The cover at the size of a row in the album lists. It is decoded here, so that drawing it costs nothing.
-    static func smallCover(path: String) async -> CGImage? {
+    /// The cover, by default at the size of a row in the album lists. It is decoded here, so that drawing it costs nothing.
+    static func smallCover(path: String, side: Int = 80) async -> CGImage? {
         guard let data = await artwork(path: path), let picture = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
-        let options: [CFString: Any] = [kCGImageSourceThumbnailMaxPixelSize: 80, kCGImageSourceCreateThumbnailFromImageAlways: true,
+        let options: [CFString: Any] = [kCGImageSourceThumbnailMaxPixelSize: side, kCGImageSourceCreateThumbnailFromImageAlways: true,
                                         kCGImageSourceCreateThumbnailWithTransform: true, kCGImageSourceShouldCacheImmediately: true]
         return CGImageSourceCreateThumbnailAtIndex(picture, 0, options as CFDictionary)
     }
@@ -97,7 +102,7 @@ nonisolated enum AudioTags {
             for case let url as URL in files where extensions.contains(url.pathExtension.lowercased()) {
                 guard let info = try? url.resourceValues(forKeys: Set(keys)), info.isRegularFile == true else { continue }
                 let modified = info.contentModificationDate?.timeIntervalSince1970 ?? 0
-                if let old = known[url.path], old.modified == modified { found[url.path] = old }
+                if let old = known[url.path], old.modified == modified, old.genre != nil { found[url.path] = old }
                 else if let track = track(at: url, modified: modified) { found[url.path] = track }
             }
         }
@@ -123,8 +128,12 @@ nonisolated enum AudioTags {
 /// The folders the user picked and the songs inside them.
 @Observable final class MusicLibrary {
     private(set) var songs: [Track] = []
+    /// Not among the songs, artists and albums.
+    private(set) var books: [Track] = []
+    var isEmpty: Bool { songs.isEmpty && books.isEmpty }
     private(set) var artists: [String] = []
     private(set) var albums: [Album] = []
+    private(set) var lists = LibraryLists()
     private let picked = PickedFolders(key: "folders")
     var folders: [URL] { picked.open }
     private(set) var isScanning = false
@@ -156,23 +165,26 @@ nonisolated enum AudioTags {
         guard !isScanning else { scanAgain = true; return }
         guard !folders.isEmpty else { return }
         isScanning = true
-        let folders = folders, known = Dictionary(songs.map { ($0.path, $0) }, uniquingKeysWith: { a, _ in a })
+        let folders = folders, known = Dictionary((songs + books).map { ($0.path, $0) }, uniquingKeysWith: { a, _ in a })
         Task {
             let found = await Task.detached(priority: .utility) { AudioTags.scan(folders, known: known) }.value
             isScanning = false
             if folders == self.folders {
                 show(found)
                 try? FileManager.default.createDirectory(at: cache.deletingLastPathComponent(), withIntermediateDirectories: true)
-                try? JSONEncoder().encode(songs).write(to: cache, options: .atomic)
+                try? JSONEncoder().encode(found).write(to: cache, options: .atomic)
             }
             if scanAgain || folders != self.folders { scanAgain = false; rescan() }
         }
     }
 
-    func show(_ tracks: [Track]) {
-        songs = tracks.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
-        artists = Set(tracks.lazy.map(\.artist)).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+    func show(_ all: [Track]) {
+        books = byName(all.filter(\.isBook), \.title)
+        let tracks = all.filter { !$0.isBook }
+        songs = byName(tracks, \.title)
+        artists = byName(Set(tracks.lazy.map(\.artist)), \.self)
         albums = Album.all(in: tracks)
+        lists = LibraryLists(songs, artists, albums)
     }
 
     func albums(by artist: String) -> [Album] { Album.all(in: songs.lazy.filter { $0.artist == artist }) }

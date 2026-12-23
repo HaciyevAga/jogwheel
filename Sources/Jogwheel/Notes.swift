@@ -1,10 +1,12 @@
-@preconcurrency import CoreText  // fonts never change, so threads can share them
+import CoreText
 import Observation
 import SwiftUI
 
 nonisolated enum NoteText {
     /// Longer than most novels. The original stops after 4 KB.
     static let limit = 4_000_000
+
+    static func makeHelvetica() -> CTFont { CTFontCreateWithName("Helvetica Neue" as CFString, 12, nil) }
 
     /// Nil if the file can't be read.
     static func read(_ file: URL) -> String? {
@@ -41,24 +43,26 @@ nonisolated enum NoteText {
 /// The note on the screen.
 @Observable final class NoteReader {
     private(set) var lines: [String] = []
-    private(set) var font = CTFontCreateWithName("Helvetica Neue" as CFString, 12, nil)
+    private(set) var font = NoteText.makeHelvetica()
     private(set) var problem: String?
     @ObservationIgnored private var loading: Task<Void, Never>?
 
     func open(_ file: FoundFile, in typeface: Typeface) {
         loading?.cancel()
         (lines, problem) = ([], nil)
-        let chicago = typeface == .chicago ? Typeface.chicagoFont : nil, helvetica = CTFontCreateWithName("Helvetica Neue" as CFString, 12, nil)
+        let wantsChicago = typeface == .chicago
         loading = Task {
-            let page = await Task.detached(priority: .userInitiated) { () -> (lines: [String], font: CTFont)? in
+            // Swift doesn't let a font cross into the background, so each side makes its own.
+            let page = await Task.detached(priority: .userInitiated) { () -> (lines: [String], isChicago: Bool)? in
                 guard let text = NoteText.read(file.url) else { return nil }
                 // One typeface for the whole note.
-                let font = chicago.flatMap { Typeface.has($0, String(text.filter { !$0.isNewline && $0 != "\t" })) ? $0 : nil } ?? helvetica
-                return (NoteText.lines(of: text, font: font, width: NoteView.width), font)
+                let letters = String(text.filter { !$0.isNewline && $0 != "\t" })
+                let chicago = wantsChicago ? Typeface.makeChicago().flatMap { Typeface.has($0, letters) ? $0 : nil } : nil
+                return (NoteText.lines(of: text, font: chicago ?? NoteText.makeHelvetica(), width: NoteView.width), chicago != nil)
             }.value
             if Task.isCancelled { return }
             guard let page else { return problem = "This note can't be read." }
-            font = page.font
+            font = (page.isChicago ? Typeface.chicagoFont : nil) ?? NoteText.makeHelvetica()
             lines = page.lines
             if page.lines == [""] { problem = "This note is empty." }
         }

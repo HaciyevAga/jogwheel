@@ -152,6 +152,7 @@ extension Box {
     @Test func keepingPlayPressedSwitchesOff() throws {
         let box = try Box(keeping: "source", "volume"), model = PlayerModel()
         defer { model.files.stop() }
+        try Studio.rehearse(model.files.sound)
         model.files.setVolume(0)
         model.files.play([try box.silence()])
         model.open(.settings); model.move(to: 2)
@@ -248,6 +249,7 @@ extension Box {
         let box = try Box(keeping: "videosFolder", "source", "volume", "mainMenu", "fitToScreen", "brightness")
         for path in paths { try await box.film("Films/\(path)", seconds: seconds) }
         let model = PlayerModel()
+        try Studio.rehearse(model.files.sound)
         model.files.setVolume(0)
         model.media.videos.pick(box.url.appending(path: "Films"))
         try await wait { !model.media.videos.isScanning }
@@ -480,10 +482,11 @@ extension Box {
     }
 }
 
-@Suite(.serialized, .timeLimit(.minutes(1))) struct SlideshowTests {
+@Suite(.serialized, .timeLimit(.minutes(1))) struct PhotoShowTests {
     func model(_ names: [String] = ["a.jpg", "b.jpg", "c.jpg"]) throws -> (box: Box, model: PlayerModel) {
         let box = try Box(keeping: "photosFolder", "source", "volume", "slideTime", "slideRepeat", "slideShuffle", "slideTransition", "slideMusic", "brightness")
         let model = PlayerModel()
+        try Studio.rehearse(model.files.sound)
         model.files.setVolume(0)
         model.media.photos.show(try names.map { FoundFile(path: try box.photo("Pictures/Sea/\($0)").path, folders: ["Sea"]) })
         return (box, model)
@@ -677,5 +680,74 @@ extension Box {
         try open("Trips"); try open("Short")
         try await wait { model.media.note.lines == ["Bread"] }
         model.turn(1); #expect(model.path.selected == 0 && clicks == 2)
+    }
+}
+
+/// Where the media screens meet browsing and sound.
+@Suite(.serialized, .timeLimit(.minutes(1))) struct MediaMeetingTests {
+    let box: Box, model: PlayerModel
+    init() async throws {
+        box = try Box(keeping: "source", "volume", "videosFolder", "photosFolder", "brightness", "slideMusic")
+        model = PlayerModel(music: AppleMusicApp(bundleID: "io.github.haciyevaga.not-an-app"), onTheGo: OnTheGo(file: box.url.appending(path: "playlists.json")))
+        try Studio.rehearse(model.files.sound)
+        try await box.film("Films/a.mp4", seconds: 60)
+        model.media.videos.show([FoundFile(path: box.url.appending(path: "Films/a.mp4").path, folders: [])])
+    }
+    func playVideo() { model.open(.media(.videos([]))); model.press(.select) }
+
+    @Test func aVideoKeepsTheVolumeLimit() {
+        privately("volumeLimit", "volume") { model.files.volumeLimit = 40; model.files.setVolume(34) }
+        playVideo()
+        var clicks = 0
+        model.playClick = { clicks += 1 }
+        model.turn(1); #expect(model.files.volume == 37 && clicks == 1)
+        model.turn(5); #expect(model.files.volume == 40 && abs(model.media.video.player.volume - 0.4) < 0.001 && clicks == 2)
+        model.turn(1); #expect(model.files.volume == 40 && clicks == 2)  // at the limit nothing moves, so nothing clicks
+    }
+    @Test func musicGoesOnWhereAVideoStoppedIt() async throws {
+        let sound = model.files.sound
+        model.files.play([try box.silence()])
+        try await Studio.listen(to: sound, for: 2)
+        playVideo()
+        let place = sound.currentTime
+        #expect(!sound.isPlaying && place > 1.5)
+        model.press(.select); model.turn(2)  // moves through the video, not the song
+        #expect(sound.currentTime == place)
+        model.press(.menu)
+        #expect(sound.isPlaying && abs(sound.currentTime - place) < 0.2)
+        try await Studio.listen(to: sound, for: 1)
+        #expect(sound.currentTime > place + 0.5)
+    }
+    @Test func keepingPlayPressedSwitchesOffFromAnyScreen() throws {
+        let song = try box.silence()
+        model.library.show([song])
+        model.open(.songs); #expect(model.hold(.select) && model.popup != nil)
+        #expect(model.hold(.playPause) && model.backlight.isOff)
+        // The button that wakes it chooses nothing.
+        model.press(.select); #expect(!model.backlight.isOff && model.popup != nil && model.onTheGo.songs.isEmpty)
+        model.press(.select); #expect(model.popup == nil && model.onTheGo.songs == [song.path])
+
+        model.openSearch()
+        #expect(model.hold(.playPause) && model.backlight.isOff)
+        let key = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, characters: "s", charactersIgnoringModifiers: "s", isARepeat: false, keyCode: 0)!
+        #expect(!model.type(key) && model.search.text.isEmpty)
+        model.press(.menu); #expect(!model.backlight.isOff && model.isTyping)
+        #expect(model.type(key) && model.search.text == "s")
+    }
+    @Test func keepingTheCentreButtonPressedOffersNothingDuringAVideo() {
+        playVideo()
+        #expect(!model.hold(.select) && model.popup == nil)
+        model.press(.select); #expect(model.media.bar == .position)
+        model.press(.select); #expect(model.media.bar == .brightness)
+    }
+    @Test func onTheGoCanPlayAlongWithASlideshow() throws {
+        let song = try box.silence()
+        model.library.show([song])
+        #expect(!model.slideMusicRows.map(\.title).contains("On-The-Go"))  // still empty
+        model.onTheGo.add([song])
+        try #require(model.slideMusicRows.first { $0.title == "On-The-Go" }).action()
+        model.media.photos.show([FoundFile(path: try box.photo("Pictures/a.jpg").path, folders: [])])
+        model.open(.media(.album(nil))); model.press(.playPause)
+        #expect(model.files.nowPlaying?.isPlaying == true && model.path.screen == .media(.photo(nil)))
     }
 }

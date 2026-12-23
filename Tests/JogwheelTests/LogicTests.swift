@@ -204,7 +204,9 @@ import Testing
         #expect(model.rows.map(\.title) == ["Low Tide", "Solo"] && model.rows.map(\.detail) == ["Various Artists", "Mara"])
         #expect(model.rows.map { $0.cover?.number } == [1, 1])  // the album's first song has its cover
         model.open(.artist("Mara"))
-        #expect(model.rows.map(\.title) == ["Low Tide", "Solo"] && model.rows.map(\.detail) == ["2 Songs", "1 Song"])
+        #expect(model.rows.map(\.title) == ["All Songs", "Low Tide", "Solo"] && model.rows.map(\.detail) == ["", "2 Songs", "1 Song"])
+        model.press(.select)
+        #expect(model.path.screen.title == "Mara" && model.rows.count == 3)
         model.open(.artists)
         #expect(model.rows.allSatisfy { $0.cover == nil })
     }
@@ -241,15 +243,15 @@ import Testing
         let spotify = FakeSpotify(), model = spotify.model(music: music(["Road Trip", "Focus"]))
         model.library.show([song])
         model.open(.music)
-        #expect(model.rows.map(\.title) == ["Playlists", "Artists", "Albums", "Songs", "Add Music…"])
+        #expect(model.rows.map(\.title) == ["Cover Flow", "Playlists", "Artists", "Albums", "Songs", "Genres", "Composers", "Audiobooks", "Search", "Add Music…"])
         model.open(.playlists)
         let load = await spotify.start { await model.account.loadPlaylists() }
         #expect(model.note == "Loading…")
         spotify.reply(to: "me/playlists", 200, FakeSpotify.playlists); await load.value
-        #expect(model.rows.map(\.title) == ["My Files", "Road Trip", "Focus", "Liked Songs", "Party"] && model.note == nil)
-        #expect(model.rows.map(\.detail) == ["", "Apple", "Apple", "Spotify", "Spotify"])
+        #expect(model.rows.map(\.title) == ["My Files", "On-The-Go", "Road Trip", "Focus", "Liked Songs", "Party"] && model.note == nil)
+        #expect(model.rows.map(\.detail) == ["", "", "Apple", "Apple", "Spotify", "Spotify"])
         // Choosing one opens it, whatever service it is from.
-        let songs = await spotify.start { model.rows[4].action() }
+        let songs = await spotify.start { model.rows[5].action() }
         #expect(model.path.screen.title == "Party")
         spotify.reply(to: "playlists/party", 200, FakeSpotify.song); await songs.value
         model.press(.menu)
@@ -305,7 +307,7 @@ import Testing
         model.open(.albums)
         #expect(model.rows.map(titles) == [["Compass", "Undertow", "Duet"], ["Knots"]])
         model.open(.artist("Mara"))
-        #expect(model.rows.map(titles) == [["Compass", "Undertow"]])  // what the album's screen lists, too
+        #expect(model.rows.map(titles) == [["Compass", "Undertow"], ["Compass", "Undertow"]])  // all songs, then the album
     }
     @Test func playlistsPlayWhateverServiceTheyAreFrom() async {
         let spotify = FakeSpotify(), model = model(spotify)
@@ -313,8 +315,8 @@ import Testing
         let load = await spotify.start { await model.account.loadPlaylists() }
         spotify.reply(to: "me/playlists", 200, FakeSpotify.playlists); await load.value
         let party = Playable.spotify("spotify:playlist:4uLU6hMCjMI75M1A2tKUQC")
-        #expect(model.rows.map(\.title) == ["My Files", "Road Trip", "Liked Songs", "Party"])
-        #expect(model.rows.map(\.plays) == [.files(model.library.songs), .appleMusic("road"), nil, party])
+        #expect(model.rows.map(\.title) == ["My Files", "On-The-Go", "Road Trip", "Liked Songs", "Party"])
+        #expect(model.rows.map(\.plays) == [.files(model.library.songs), nil, .appleMusic("road"), nil, party])
         model.open(.appleMusic); #expect(model.rows.map(\.plays) == [.appleMusic("road")])
         model.open(.spotify); #expect(model.rows.map(\.plays) == [nil, party])
     }
@@ -782,7 +784,8 @@ final class FakeSpotify {
     private var waiting: [(url: String, done: CheckedContinuation<(Int, String), Never>)] = []
 
     func model(music: AppleMusicApp = AppleMusicApp(bundleID: "io.github.haciyevaga.not-an-app")) -> PlayerModel {
-        PlayerModel(music: music, account: SpotifyLibrary(access: ("token", .distantFuture)) { [self] in await answer($0) })
+        PlayerModel(music: music, account: SpotifyLibrary(access: ("token", .distantFuture)) { [self] in await answer($0) },
+                    onTheGo: OnTheGo(file: FileManager.default.temporaryDirectory.appending(path: "jogwheel-\(UUID()).json")))
     }
     private func answer(_ request: URLRequest) async -> (Data, HTTPURLResponse) {
         let url = request.url!
@@ -837,7 +840,7 @@ final class FakeSpotify {
 }
 
 /// Real folders and bookmarks. Deleting a folder stands in for unplugging its drive.
-@Suite struct MusicFolderTests {
+@Suite(.serialized) struct MusicFolderTests {
     @Test(.timeLimit(.minutes(1))) func anUnpluggedFolderSurvivesAddingAnother() async throws {
         let box = URL(filePath: "/private/tmp").appending(path: "jogwheel-\(UUID())"), drive = box.appending(path: "Drive"), other = box.appending(path: "Other")
         func plugIn(_ folder: URL) throws { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) }

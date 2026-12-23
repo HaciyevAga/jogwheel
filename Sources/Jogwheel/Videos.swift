@@ -124,14 +124,15 @@ struct MediaBarView: View {
             Group {
                 switch bar {
                 case .volume:
+                    let volume = model.mediaVolume ?? 0, limit = model.mediaVolumeLimit
                     HStack(spacing: 6) {
                         Image(systemName: "speaker.fill")
-                        GlassBar(share: Double(model.mediaVolume ?? 0) / 100)
+                        GlassBar(share: Double(volume) / 100, limit: Double(limit) / 100)
                         Image(systemName: "speaker.wave.3.fill")
                     }
                     .font(.system(size: 10))
                     .accessibilityElement(children: .ignore)
-                    .accessibilityLabel("Volume").accessibilityValue("\(model.mediaVolume ?? 0) percent")
+                    .accessibilityLabel("Volume").accessibilityValue(limit < 100 ? "\(volume) percent, limited to \(limit)" : "\(volume) percent")
                 case .brightness: BrightnessBar(brightness: model.backlight.brightness)
                 case .position: position
                 }

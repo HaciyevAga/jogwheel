@@ -13,9 +13,11 @@ nonisolated struct NowPlaying: Equatable, Sendable {
     var artwork: ArtworkRef?
     /// "3 of 12", when the source says where in its queue the song is.
     var sequence = ""
+    /// Audiobooks can play faster or slower.
+    var rate = 1.0
 
     func position(at date: Date) -> Double {
-        let moved = isPlaying ? max(0, date.timeIntervalSince(asOf)) : 0
+        let moved = isPlaying ? max(0, date.timeIntervalSince(asOf)) * rate : 0
         let now = max(0, elapsed + moved)
         return duration > 0 ? min(now, duration) : now
     }
