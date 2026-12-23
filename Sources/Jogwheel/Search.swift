@@ -161,8 +161,8 @@ extension PlayerModel {
     }
 }
 
-/// The dark bar in front of the results: what was typed, and the letters to pick from. Measured from
-/// https://the-gadgeteer.com/assets/apple-ipod-classic-24.jpg
+/// The dark bar in front of the results: what was typed, and the letters to pick from. Measured from a photo of a real
+/// iPod classic, which docs/superpowers/specs/2026-12-23-sixth-gen-screens-design.md links to.
 struct SearchBar: View {
     private static let letterWidth = 11.5
     let model: PlayerModel

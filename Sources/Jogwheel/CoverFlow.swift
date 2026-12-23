@@ -1,8 +1,7 @@
 import Observation
 import SwiftUI
 
-// Cover Flow. Its sizes are measured from photos of a real iPod classic: https://the-gadgeteer.com/assets/apple-ipod-classic-13.jpg
-// shows the covers, and apple-ipod-classic-25.jpg an album turned around to its songs.
+// Cover Flow. Its sizes are measured from photos of a real iPod classic, which docs/superpowers/specs/2026-12-23-sixth-gen-screens-design.md links to.
 
 /// Where a cover stands. Zero is the middle, 1 the first on the right; fractions are on the way.
 nonisolated struct CoverPlace {

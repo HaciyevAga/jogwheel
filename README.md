@@ -6,6 +6,7 @@ A small music player that floats on your Mac. You run it with a wheel you turn.
 
 - **Remote:** shows and controls what is playing in Apple Music, Spotify, or other apps such as YouTube Music in a browser.
 - **Player:** plays your own MP3, AAC, ALAC, FLAC, WAV and AIFF files.
+- **Cover Flow:** flip through your albums, and turn a cover around to see its songs.
 - **All your playlists in one list:** Apple Music, Spotify and your own files, together under Playlists. Spotify needs a one-time setup.
 
 Needs macOS 15 or later. No account, no tracking.
@@ -30,6 +31,7 @@ Needs macOS 15 or later. No account, no tracking.
 | Previous / next song | Left / right of the ring | Command-Left / Command-Right |
 | Rewind / fast-forward | Keep left / right of the ring pressed | |
 | Go to the main menu | Keep Menu pressed | |
+| See more commands | Keep the centre button pressed | |
 
 Spin the wheel faster to speed through long lists; in your own music, a large letter shows where you are. Your albums show their covers, four to a screen. Turn the clicking sound off with **Clicker** in Settings. **Color** in Settings changes the body to silver, black or gray.
 
@@ -44,6 +46,16 @@ Choose what the main menu shows in **Settings > Main Menu**. The lettering is Ch
 **Playlists**, in the main menu and under Music, has the playlists of every service in one list. Choose one, and Jogwheel plays it in the right app. Settings > Apple Music and Settings > Spotify show one service at a time.
 
 **Source** is normally Auto, which follows whichever app is playing. If two apps play at once, macOS decides which one you see.
+
+### Your own music
+
+**Music** has Cover Flow, Playlists, Artists, Albums, Songs, Genres, Composers and Search. **Settings > Music Menu** picks what it shows, and can add Compilations, the albums by various artists. Next to the main menu, covers from your library come by at random.
+
+- **Cover Flow** sorts your albums by artist. Turn the wheel to flip through them, and press the centre button to turn a cover around to its songs.
+- **Search** finds artists, albums, songs and playlists you saved, wherever the letters are in the name. Pick letters with the wheel and the centre button, or type on your keyboard. Right on the ring is a space, left deletes. Menu or Return goes to the results.
+- **On-The-Go** is a playlist you fill as you listen. Highlight a song, album, artist or playlist, keep the centre button pressed, and choose **Add to On-The-Go**. For a song, and on Now Playing, that menu can also open its album or its artist's songs. The playlist is under Playlists, where you can clear it, or save it as New Playlist 1, 2 and so on. To delete a saved one, keep the centre button pressed on it.
+
+With **Reduce Motion** on in your Mac's Accessibility settings, covers change place without gliding or turning.
 
 ### Apple Music
 
