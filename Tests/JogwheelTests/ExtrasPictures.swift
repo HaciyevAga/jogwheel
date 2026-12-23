@@ -133,4 +133,22 @@ nonisolated private let pictures = ProcessInfo.processInfo.environment["SNAPSHOT
         try await shot("lock-wrong")
         lock.unlock()
     }
+
+    @Test func voiceMemos() async throws {
+        let memos = model.extras.memos, folder = FileManager.default.temporaryDirectory.appending(path: "jogwheel-\(UUID())"), recorders = memos.pretend(in: folder)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        memos.ask = { false }
+        await memos.load()
+        try await screen(.voiceMemos, "memos-declined")
+        memos.ask = { true }
+        await memos.load()
+        for _ in 0..<3 { memos.start(); memos.save() }
+        try await screen(.voiceMemos, row: 2, "memos")
+        try await screen(.memo(memos.memos[0].file), "memos-one")
+        memos.start(); recorders().last!.currentTime = 83
+        try await screen(.recording, "memos-recording")
+        memos.pauseOrResume()
+        try await screen(.recording, row: 1, "memos-paused")
+        memos.save()
+    }
 }

@@ -10,6 +10,7 @@ nonisolated enum Extra: Hashable, Sendable {
     case calendars, month, day(Date), event(CalendarSource.Event)
     case screenLock, combination(ScreenLock.Step)
     case stopwatch, timer, log(UUID), logMenu(UUID)
+    case voiceMemos, recording, memo(URL)
 
     var title: String {
         switch self {
@@ -36,6 +37,8 @@ nonisolated enum Extra: Hashable, Sendable {
         case .stopwatch, .timer: "Stopwatch"
         case .log: "Log"
         case .logMenu: "Stopwatch"
+        case .voiceMemos, .recording: "Voice Memos"
+        case .memo: "Voice Memo"
         }
     }
 
@@ -53,6 +56,7 @@ final class Extras {
     let calendars = Calendars()
     let lock = ScreenLock()
     let stopwatch = Stopwatch()
+    let memos = VoiceMemos()
 
     /// True while ExtraCover hides the screen.
     var isCovering: Bool { coverTitle != nil }
@@ -61,7 +65,7 @@ final class Extras {
 
 extension MainItem {
     /// In the order of the original's Extras menu.
-    nonisolated static let ofExtras = [clocks, calendars, alarms, screenLock, stopwatch]
+    nonisolated static let ofExtras = [clocks, calendars, alarms, screenLock, stopwatch, voiceMemos]
 }
 
 extension PlayerModel {
@@ -72,6 +76,7 @@ extension PlayerModel {
         case .calendars: openCalendars()
         case .screenLock: openScreenLock()
         case .stopwatch: openStopwatch()
+        case .voiceMemos: openVoiceMemos()
         default: open(.extra(.menu))
         }
     }
@@ -83,6 +88,7 @@ extension PlayerModel {
         case .stopwatch, .log, .logMenu: stopwatchRows(for: extra)
         case .calendars, .day: calendarRows(for: extra)
         case .screenLock: lockRows()
+        case .voiceMemos, .recording, .memo: memoRows(for: extra)
         case .alarmDate, .alarmTime, .timer, .month, .event, .combination: []
         default: alarmRows(for: extra)
         }
@@ -92,6 +98,7 @@ extension PlayerModel {
         switch extra {
         case .dateAndTime: "The date, time and time zone come from your Mac."
         case .calendars, .day: calendarNote(for: extra)
+        case .voiceMemos: memoNote()
         default: alarmNote(for: extra)
         }
     }
@@ -104,6 +111,7 @@ extension PlayerModel {
         case .alarmTime: return dateWheelTakes(button, isTime: true)
         case .timer: return timerTakes(button)
         case .month: return monthTakes(button)
+        case .recording: return recordingTakes(button)
         case .combination(let step): return combinationTakes(button, step)
         default: return false
         }
@@ -137,6 +145,7 @@ struct ExtraView: View {
         case .alarmTime(let id): DateWheelView(model: model, id: id, isTime: true)
         case .timer: StopwatchView(model: model)
         case .month: MonthView(model: model)
+        case .recording: RecordingView(model: model)
         case .event(let event): EventView(model: model, event: event)
         case .combination(let step): CombinationView(model: model, step: step)
         default: MenuView(model: model)

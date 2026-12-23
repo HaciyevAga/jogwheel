@@ -320,7 +320,7 @@ extension CalendarSource {
     @Test func theAppSaysWhyItAsks() throws {
         let folder = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../Resources").standardized
         func read(_ name: String) throws -> [String: Any] { try #require(PropertyListSerialization.propertyList(from: Data(contentsOf: folder.appending(path: name)), format: nil) as? [String: Any]) }
-        for (text, permission) in [("NSCalendarsFullAccessUsageDescription", "com.apple.security.personal-information.calendars")] {
+        for (text, permission) in [("NSCalendarsFullAccessUsageDescription", "com.apple.security.personal-information.calendars"), ("NSMicrophoneUsageDescription", "com.apple.security.device.audio-input")] {
             let why = try read("Info.plist")[text] as? String, isAllowed = try read("Jogwheel.entitlements")[permission] as? Bool
             #expect(why?.isEmpty == false && isAllowed == true)
         }
@@ -392,5 +392,89 @@ extension CalendarSource {
             model.press(.menu)
             #expect(model.extras.alarms.ringing == nil && model.extras.lock.isLocked)
         }
+    }
+}
+
+/// Writes a second of silence instead of listening.
+final class FakeRecorder: Recorder {
+    let file: URL
+    var currentTime = 0.0, level = 0.6, isRunning = false, works = true
+    init(_ file: URL) { self.file = file }
+    func record() -> Bool { isRunning = works; return works }
+    func pause() { isRunning = false }
+    func stop() { isRunning = false; try! Tone.wave.write(to: file) }
+}
+
+extension VoiceMemos {
+    /// Records into a folder of its own, and never asks macOS. Gives the recorders it makes.
+    func pretend(in folder: URL) -> () -> [FakeRecorder] {
+        var made: [FakeRecorder] = []
+        self.folder = folder
+        (ask, hasMicrophone, trash) = ({ true }, { true }, { try FileManager.default.removeItem(at: $0) })
+        makeRecorder = { file, _ in
+            // The clock is too coarse for a test.
+            let recorder = FakeRecorder(file.deletingLastPathComponent().appending(path: "\(made.count).wav"))
+            made.append(recorder)
+            return recorder
+        }
+        return { made }
+    }
+}
+
+@Suite struct VoiceMemoTests {
+    func box() -> URL { FileManager.default.temporaryDirectory.appending(path: "jogwheel-\(UUID())") }
+
+    @Test func recordPauseResumeSavePlayDelete() async throws {
+        let folder = box(); defer { try? FileManager.default.removeItem(at: folder) }
+        let model = PlayerModel(), memos = model.extras.memos, recorders = memos.pretend(in: folder)
+        model.open(.extra(.voiceMemos)); await memos.load()
+        #expect(model.titles == ["Start Recording", "Quality"])
+        model.press(.select)
+        #expect(model.path.screen == .extra(.recording) && memos.state == .recording && recorders()[0].isRunning)
+        model.press(.playPause); #expect(memos.state == .paused && !recorders()[0].isRunning && model.titles == ["Resume", "Stop and Save"])
+        model.press(.select); #expect(memos.state == .recording && recorders()[0].isRunning)
+        model.press(.menu); #expect(memos.state == .recording && model.titles.first == "Recording")  // goes on elsewhere
+        model.press(.select); try model.choose("Stop and Save")
+        #expect(model.path.screen == .extra(.voiceMemos) && memos.memos.count == 1 && model.titles.count == 3 && model.rows[2].detail == "0:01")
+        guard case .files(let songs) = model.rows[2].plays else { Issue.record("not playable"); return }
+        #expect(songs.map { ($0.path as NSString).lastPathComponent } == ["0.wav"])
+        model.move(to: 2); model.press(.select)
+        #expect(model.titles == ["Play", "Show in Finder", "Delete"])
+        try model.choose("Delete")
+        #expect(memos.memos.isEmpty && model.path.screen == .extra(.voiceMemos) && model.path.selected == 1)
+    }
+    @Test func aLongRecordingGoesOnInANewMemo() async {
+        let folder = box(); defer { try? FileManager.default.removeItem(at: folder) }
+        let memos = VoiceMemos(), recorders = memos.pretend(in: folder)
+        await memos.load(); memos.start()
+        recorders()[0].currentTime = 7199; memos.goOnInANewMemo(); #expect(recorders().count == 1)
+        recorders()[0].currentTime = 7200; memos.goOnInANewMemo()
+        #expect(recorders().count == 2 && !recorders()[0].isRunning && recorders()[1].isRunning && memos.memos.count == 1 && memos.state == .recording)
+        memos.save(); #expect(memos.memos.count == 2)
+    }
+    @Test func aRefusalIsExplainedAndKeepsTheMemos() async throws {
+        let folder = box(); defer { try? FileManager.default.removeItem(at: folder) }
+        let model = PlayerModel(), memos = model.extras.memos
+        _ = memos.pretend(in: folder)
+        await memos.load(); memos.start(); memos.save()
+        memos.ask = { false }
+        model.open(.extra(.voiceMemos)); await memos.load()
+        #expect(model.rows.count == 1 && model.note?.contains("System Settings") == true)
+        (memos.ask, memos.hasMicrophone) = ({ true }, { false })
+        await memos.load(); #expect(model.rows.count == 1 && model.note == "Connect a microphone to record.")
+    }
+    @Test func aMicrophoneThatFailsSaysSo() async {
+        let memos = VoiceMemos(); var problem: String?
+        _ = memos.pretend(in: box())
+        memos.onProblem = { problem = $0 }
+        memos.makeRecorder = { file, _ in let recorder = FakeRecorder(file); recorder.works = false; return recorder }
+        memos.start()
+        #expect(memos.state == .idle && problem != nil)
+        try? FileManager.default.removeItem(at: memos.folder)
+    }
+    @Test func aMemoDoesntLeadOnIntoTheLibrary() {
+        func song(_ title: String, _ album: String) -> Track { Track(path: "/\(title)", modified: 0, title: title, artist: "", album: album, number: 0, duration: 1) }
+        let library = Album.all(in: [song("a", "A"), song("b", "B")])
+        #expect(PlayQueue([song("memo", "Voice Memos")], shuffle: .albums, albums: library)?.tracks.count == 1)
     }
 }

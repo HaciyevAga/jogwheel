@@ -10,6 +10,8 @@
     <key>com.apple.security.files.bookmarks.app-scope</key><true/>
     <!-- Extras > Calendars. macOS has no read-only version of this, but Jogwheel never changes anything. -->
     <key>com.apple.security.personal-information.calendars</key><true/>
+    <!-- Extras > Voice Memos -->
+    <key>com.apple.security.device.audio-input</key><true/>
     <!-- Control Spotify and Music, and no other app -->
     <key>com.apple.security.automation.apple-events</key><true/>
     <key>com.apple.security.temporary-exception.apple-events</key>

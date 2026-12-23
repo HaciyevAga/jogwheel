@@ -15,6 +15,7 @@
     <key>LSUIElement</key><true/>
     <key>NSHighResolutionCapable</key><true/>
     <key>NSCalendarsFullAccessUsageDescription</key><string>Extras > Calendars shows your events on the player. Jogwheel only reads them, and they stay on your Mac.</string>
+    <key>NSMicrophoneUsageDescription</key><string>Extras > Voice Memos records with your microphone, only while you record. The recordings stay on your Mac.</string>
     <key>NSAppleEventsUsageDescription</key><string>Jogwheel shows what Music and Spotify are playing and lets the wheel control them.</string>
 </dict>
 </plist>

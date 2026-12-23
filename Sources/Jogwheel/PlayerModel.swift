@@ -88,7 +88,7 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
         extras.alarms.start()
     }
 
-    func stop() { extras.alarms.stop(); extras.stopwatch.stop(); power.stop(); system.stop(); music.setActive(false); spotify.setActive(false) }
+    func stop() { extras.alarms.stop(); extras.stopwatch.stop(); extras.memos.save(); power.stop(); system.stop(); music.setActive(false); spotify.setActive(false) }
 
     // MARK: Sources
 
@@ -477,7 +477,7 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
         case .appleMusic: { [self] in open(.appleMusic); Task { await loadAppleMusic() } }
         case .spotify: { [self] in open(.spotify); Task { await account.loadPlaylists() } }
         case .source: { [self] in open(.source) }
-        case .extras, .clocks, .calendars, .alarms, .screenLock, .stopwatch: { [self] in openExtra(item) }
+        case .extras, .clocks, .calendars, .alarms, .screenLock, .stopwatch, .voiceMemos: { [self] in openExtra(item) }
         case .settings: { [self] in open(.settings) }
         // With nothing to shuffle, Music says how to add songs.
         case .shuffleSongs: { [self] in if library.songs.isEmpty { open(.music) } else { playFiles(library.songs, shuffled: .songs) } }

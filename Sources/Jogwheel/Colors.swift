@@ -65,6 +65,7 @@ enum ScreenColor {
     static let batteryEdge = Color(hex: 0x4A4B49)
     static let batterySign = Color(hex: 0x24331B)
     static let hold = Color(hex: 0xF07C1D)
+    static let recording = Color(hex: 0xD9291C)
     static let lock = [Color(white: 0.62), Color(white: 0.36)]
     static let noCover = [Color(white: 0.96), Color(white: 0.80)]
     static let noCoverNote = Color(white: 0.62)
