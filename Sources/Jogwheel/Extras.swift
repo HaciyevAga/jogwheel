@@ -116,7 +116,7 @@ extension PlayerModel {
     func note(for extra: Extra) -> String? {
         switch extra {
         case .dateAndTime: "The date, time and time zone come from your Mac."
-        case .reset: "Your music folders, playlists, ratings and Spotify login stay, and so does everything in Extras."
+        case .reset: "Your music folders, playlists, ratings and Spotify login stay, and so does what you saved in Extras."
         case .calendars, .day: calendarNote(for: extra)
         case .voiceMemos: memoNote()
         case .quiz where extras.games.quiz.question == nil && !extras.games.quiz.isOver: "The quiz is about your own songs, and needs at least four. Add some in the Music menu."

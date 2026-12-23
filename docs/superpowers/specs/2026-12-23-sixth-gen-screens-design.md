@@ -35,18 +35,24 @@ Jogwheel should look and behave like a real iPod classic (6th generation), not j
 | Unplugging the headphones pauses (p. 6) | Done, for the user's own files only. Bluetooth headphones too |
 | Now Playing: tilted cover, "3 of 12", shuffle and repeat icons, progress, scrubber, shuffle slider (p. 24, 25) | Done. Shuffle, repeat and "3 of 12" are for the user's own files only |
 | Cover Flow (p. 26) | Next |
-| Backlight timer, brightness, sleep timer, hold Play to switch off (p. 6, 8, 9, 42) | Next |
+| Backlight timer, brightness, hold Play to switch off (p. 6, 8, 9) | Next |
+| Sleep timer (p. 42) | Done. It needs Jogwheel open and the Mac awake |
 | Hold the centre button for more: On-The-Go, browse album or artist (p. 26, 28) | Later |
-| Time in the title bar, clock (p. 41) | Later |
+| Time in the title bar, 24-hour clock, clocks for other time zones (p. 41) | Done. The time comes from the Mac, so there is nothing to set |
 | Star ratings, lyrics (p. 26) | Later, if the sources allow it |
 | Volume limit, equalizer (p. 30, 32) | Later, own files only |
 | Search (p. 30) | Later |
 | The main menu's slideshow of random covers | Later. The cover shown is the current song's |
-| Extras: alarms, stopwatch, calendars, notes, screen lock, voice memos (p. 42 to 46) | Later |
-| Games (p. 41) | Later |
+| Extras: alarms (p. 42) | Done. They need Jogwheel open and the Mac awake, and play at the volume that is set |
+| Extras: stopwatch (p. 42, 43) | Done |
+| Extras: calendars (p. 45) | Done, read only. To Do's are left out: they are in Reminders, which needs a permission of its own |
+| Extras: screen lock (p. 43, 44) | Done. Touch ID or the Mac password replaces unlocking through iTunes |
+| Extras: voice memos (p. 46) | Done, with the Mac's microphone |
+| Extras: notes | Later |
+| Games (p. 43) | Done: solitaire, a brick game and a quiz about the user's own songs, all drawn for Jogwheel |
 | Audiobooks, with their own speed (p. 33) | Later |
 | Settings > Music Menu (p. 30) | Later |
 | Sound Check (p. 31) | Later, own files only |
-| Settings > Language, Reset Settings (p. 8, 9) | Later |
+| Settings > Reset Settings (p. 9) | Done. It keeps music folders, playlists, ratings, the Spotify login and whatever was saved in Extras |
 | Names that begin with a number or symbol come after Z (p. 9) | Later. Here they come first |
-| Genius, videos, photos, podcasts, contacts, disk use | Not planned |
+| Genius, videos, photos, podcasts, contacts, disk use, Settings > Language | Not planned |

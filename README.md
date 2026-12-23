@@ -7,6 +7,7 @@ A small music player that floats on your Mac. You run it with a wheel you turn.
 - **Remote:** shows and controls what is playing in Apple Music, Spotify, or other apps such as YouTube Music in a browser.
 - **Player:** plays your own MP3, AAC, ALAC, FLAC, WAV and AIFF files.
 - **All your playlists in one list:** Apple Music, Spotify and your own files, together under Playlists. Spotify needs a one-time setup.
+- **Extras:** clocks, alarms, a stopwatch, your calendars, voice memos and games.
 
 Needs macOS 15 or later. No account, no tracking.
 
@@ -45,6 +46,21 @@ Choose what the main menu shows in **Settings > Main Menu**. The lettering is Ch
 
 **Source** is normally Auto, which follows whichever app is playing. If two apps play at once, macOS decides which one you see.
 
+### Extras
+
+If you changed your main menu before, switch on **Extras** in Settings > Main Menu.
+
+- **Clocks** shows the time in other cities, next to your own. **Settings > Date & Time** has the 24-hour clock and the time in the title bar. The time itself comes from your Mac.
+- **Alarms** ring once or repeat, with a tone or one of your playlists and a label. Any button stops a tone, and Play stops a playlist. **Sleep Timer**, in the same menu, stops the music after 15 minutes to 2 hours.
+- **Alarms and the Sleep Timer only work while Jogwheel is open and your Mac is awake.** Jogwheel doesn't wake your Mac or keep it awake. It tells you about alarms you missed. Alarms play at the volume that is set, so check that it isn't off.
+- **Stopwatch** keeps laps and saves your sessions.
+- **Calendars** shows the calendars of your Mac's Calendar app. You can't change them here.
+- **Screen Lock** locks the wheel and buttons with four digits. If you forget them, press Play on the screen that asks for them, and use Touch ID or your Mac password. It keeps others from playing around with Jogwheel. It doesn't protect your files or your Mac.
+- **Voice Memos** records with your Mac's microphone. You can pause, play, delete, and show a recording in Finder.
+- **Games** has Solitaire, Rebound, a brick game where the wheel moves the paddle, and Song Quiz, which asks about the songs in your own files.
+
+**Settings > Reset Settings** puts every setting back to how it was at first. Your music folders, playlists, ratings, Spotify login and whatever you saved in Extras stay.
+
 ### Apple Music
 
 **Playlists** shows all your songs and your playlists. If the Music app is closed, choose **Open Apple Music** there. The first time, macOS asks whether Jogwheel may control Music.
@@ -60,6 +76,9 @@ The remote works without this. To browse playlists you need Spotify Premium and 
 - Can read only the music folders you choose, and can't change them.
 - Asks for permission to control the Music and Spotify apps, and no other app. If you decline, both still work through the general route, without cover art or volume, and without Apple Music playlists.
 - In Music it can play and read your library, but not change it.
+- Asks for your calendars when you first open Extras > Calendars. macOS calls this full access, because it has no permission for reading alone. Jogwheel only reads them. If you decline, everything else works. To allow it later, go to System Settings > Privacy & Security > Calendars.
+- Asks for the microphone when you first open Extras > Voice Memos, and only listens while you record. To allow it later, go to System Settings > Privacy & Security > Microphone.
+- Your calendars and recordings never leave your Mac. Deleted recordings go to the Trash.
 - Your Spotify login is read-only and stored in your Mac's keychain. Disconnect Spotify in Settings deletes it.
 - Has no third-party code. The Chicago typeface is [ChicagoFLF](https://fontlibrary.org/font/chicagoflf) by Robin Casady, in the public domain.
 
