@@ -6,6 +6,7 @@ nonisolated enum Screen: Hashable, Sendable {
     case spotify, liked, playlist(id: String, name: String, uri: String), source, settings, about, color, mainMenu
     case equalizer, volumeLimit, audiobooks, audiobook(Track), bookSpeed
     case browse(Browse)
+    case media(Media)
 
     var title: String {
         switch self {
@@ -33,23 +34,31 @@ nonisolated enum Screen: Hashable, Sendable {
         case .audiobooks, .bookSpeed: "Audiobooks"
         case .audiobook(let book): book.title
         case .browse(let screen): screen.title
+        case .media(let screen): screen.title
         }
     }
+
+    /// Without a title above it.
+    var isFullScreen: Bool { if case .media(let screen) = self { screen.isFullScreen } else { false } }
 
     /// Rows on one screen. Those with covers are taller.
     var fits: Int {
         switch self {
         case .albums, .artist: 4
         case .browse(let screen): screen.fits
+        case .media(let screen): screen.fits
         default: 8
         }
     }
+    /// More than one only for thumbnails.
+    var columns: Int { if case .media(let screen) = self { screen.columns } else { 1 } }
 }
 
 /// What the main menu can show, in this order. The user picks in Settings > Main Menu.
 nonisolated enum MainItem: String, CaseIterable, Sendable {
-    case music, coverFlow, playlists, artists, albums, songs, genres, composers, compilations, audiobooks, search, appleMusic, spotify, source, settings, shuffleSongs, nowPlaying
-    static let standard: Set = [music, playlists, source, settings, shuffleSongs, nowPlaying]
+    case music, coverFlow, playlists, artists, albums, songs, genres, composers, compilations, audiobooks, search, videos, photos, appleMusic, spotify, source, extras, settings, shuffleSongs, nowPlaying
+    /// As many as fit without scrolling. Source is in Settings.
+    static let standard: Set = [music, playlists, videos, photos, extras, settings, shuffleSongs, nowPlaying]
     /// What the Music menu can show, in the original's order. The user picks in Settings > Music Menu.
     static let ofMusic = [coverFlow, playlists, artists, albums, compilations, songs, genres, composers, audiobooks, search]
     static let standardOfMusic = Set(ofMusic).subtracting([compilations])
@@ -67,6 +76,9 @@ nonisolated enum MainItem: String, CaseIterable, Sendable {
         case .composers: "Composers"
         case .compilations: "Compilations"
         case .search: "Search"
+        case .videos: "Videos"
+        case .photos: "Photos"
+        case .extras: "Extras"
         case .appleMusic: "Apple Music"
         case .spotify: "Spotify"
         case .source: "Source"
@@ -118,8 +130,8 @@ nonisolated struct MenuPath: Equatable, Sendable {
 
     /// The list only scrolls once the selection reaches the first or last row on the screen.
     mutating func select(_ row: Int, of count: Int) {
-        let row = max(0, min(row, count - 1)), top = places.last!.top
-        places[places.count - 1] = Place(row: row, top: max(row - fits + 1, min(top, row)))
+        let row = max(0, min(row, count - 1)), line = row - row % screen.columns, top = places.last!.top
+        places[places.count - 1] = Place(row: row, top: max(line - fits + screen.columns, min(top, line)))
     }
 
     /// Rows that arrive above the selected one push it down, so that the same row stays selected. An untouched list stays at its top.
@@ -130,5 +142,5 @@ nonisolated struct MenuPath: Equatable, Sendable {
     }
 
     /// First row to draw. A list that got shorter leaves no gap below it.
-    func top(of count: Int) -> Int { max(0, min(places.last!.top, count - fits)) }
+    func top(of count: Int) -> Int { max(0, min(places.last!.top, (count + screen.columns - 1) / screen.columns * screen.columns - fits)) }
 }

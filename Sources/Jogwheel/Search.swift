@@ -141,7 +141,8 @@ extension PlayerModel {
 
     /// The Mac's keyboard, in Search only. Return or Down shows the results, and any letter goes on typing.
     func type(_ event: NSEvent) -> Bool {
-        guard path.screen == .browse(.search), popup == nil, !isLocked, event.modifierFlags.isDisjoint(with: [.command, .control]) else { return false }
+        guard path.screen == .browse(.search), popup == nil, !isLocked, !backlight.isOff, event.modifierFlags.isDisjoint(with: [.command, .control]) else { return false }
+        backlight.light()
         switch event.specialKey {
         case .delete?, .backspace?, .deleteForward?:
             guard search.isTyping else { return false }

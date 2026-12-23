@@ -180,6 +180,7 @@ struct WheelView: View {
                 Button("Menu") { model.press(.menu) }
                 Button("Previous") { model.press(.previous) }
                 Button(model.nowPlaying?.isPlaying == true && model.highlighted?.plays == nil ? "Pause" : "Play") { model.press(.playPause) }
+                    .accessibilityAction(named: "Switch Off") { _ = model.hold(.playPause) }
                 Button("Next") { model.press(.next) }
             }
         }
@@ -233,7 +234,7 @@ struct CoverView: View {
 }
 
 struct ScreenView: View {
-    static let size = CGSize(width: 226, height: 170)  // 4:3, like the 320 x 240 original
+    nonisolated static let size = CGSize(width: 226, height: 170)  // 4:3, like the 320 x 240 original
     let model: PlayerModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -243,12 +244,13 @@ struct ScreenView: View {
     var body: some View {
         HStack(spacing: 0) {
             VStack(spacing: 0) {
-                TitleBar(model: model)
+                if !model.path.screen.isFullScreen { TitleBar(model: model) }
                 Group {
                     switch model.path.screen {
                     case .nowPlaying where model.bar == .lyrics: LyricsView(model: model)
                     case .nowPlaying: NowPlayingView(model: model)
                     case .volumeLimit: VolumeLimitView(model: model)
+                    case .media(let screen): MediaView(model: model, screen: screen)
                     case _ where model.path.isCoverFlow && !model.library.albums.isEmpty: CoverFlowView(model: model)
                     default: MenuView(model: model)
                     }
@@ -279,6 +281,7 @@ struct ScreenView: View {
         }
         .overlay(alignment: .bottom) { if model.isTyping { SearchBar(model: model).padding(.bottom, 15) } }
         .overlay { if let popup = model.popup { PopupView(model: model, popup: popup) } }
+        .overlay { ScreenShade(model: model) }
         .overlay(alignment: .bottom) {
             if let message = model.message {
                 model.label(message, 11).foregroundStyle(.white).multilineTextAlignment(.leading)

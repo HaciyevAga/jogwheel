@@ -6,6 +6,7 @@ import Testing
 @testable import Jogwheel
 
 /// Off by default. Set AUDIO_DIR to a folder of tagged songs, SNAPSHOT_DIR to save pictures of the screens (ONLY=sound for those whose name has "sound"),
+/// PHOTOS_DIR to spin through a folder of many photos and measure it,
 /// MUSIC_CHECK=1 to read and quietly play your first Music playlist, WINDOW_CHECK=1 to briefly open the player over your windows,
 /// README_DIR to remake the README's photo and video (see ReadmePictures below).
 nonisolated private func folder(_ name: String) -> URL? { ProcessInfo.processInfo.environment[name].map { URL(fileURLWithPath: $0) } }
@@ -99,6 +100,52 @@ nonisolated private func folder(_ name: String) -> URL? { ProcessInfo.processInf
         music.setActive(false)
     }
 
+    /// Prints how long the player ever stood still, and how much memory it took. Meant for thousands of large photos.
+    @Test(.enabled(if: folder("PHOTOS_DIR") != nil)) func manyPhotosScrollSmoothly() async throws {
+        func memory() -> Double {
+            var info = task_vm_info_data_t(), count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / 4)
+            _ = withUnsafeMutablePointer(to: &info) { $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count) } }
+            return Double(info.phys_footprint) / 1_000_000
+        }
+        let begin = ContinuousClock.now, files = try #require(FileLibrary.scan(folder("PHOTOS_DIR")!, for: FileKind.photos.extensions))
+        print("PHOTOS", files.count, "found in", ContinuousClock.now - begin)
+        let model = PlayerModel(), panel = DevicePanel(model: model)
+        model.media.photos.show(files)
+        panel.orderFrontRegardless()
+        defer { panel.orderOut(nil) }
+        try await Task.sleep(for: .milliseconds(500))
+        let before = memory()
+        var most = before
+        func measure(_ name: String, seconds: Double, _ step: (Double) -> Void) async throws {
+            var gaps: [Double] = [], last = ProcessInfo.processInfo.systemUptime
+            let start = last
+            while last - start < seconds {
+                step(last - start)
+                try await Task.sleep(for: .milliseconds(8))
+                let now = ProcessInfo.processInfo.systemUptime
+                gaps.append((now - last) * 1000); last = now
+            }
+            most = max(most, memory())
+            gaps.sort()
+            print("PHOTOS \(name): at photo \(model.path.selected), usually \(Int(gaps[gaps.count / 2])) ms, 99% under \(Int(gaps[gaps.count * 99 / 100])) ms, longest \(Int(gaps.last!)) ms, memory \(Int(memory() - before)) MB more")
+        }
+        var steps = 0.0
+        /// Turns at a steady rate.
+        func turn(_ time: Double, _ rate: Double, _ sign: Int) { while steps < time * rate { steps += 1; model.spin(sign, at: ProcessInfo.processInfo.systemUptime) } }
+        model.open(.media(.album(nil)))
+        try await measure("resting", seconds: 1) { _ in }
+        steps = 0; try await measure("line by line", seconds: 4) { turn($0, 20, 1) }
+        steps = 0; try await measure("spinning", seconds: 4) { turn($0, 60, 1) }
+        steps = 0; try await measure("spinning back", seconds: 4) { turn($0, 60, -1) }
+        model.press(.select)
+        steps = 0; try await measure("one by one", seconds: 4) { turn($0, 8, 1) }
+        model.move(to: model.count / 2)
+        let photo = try #require(model.photo), turned = ContinuousClock.now
+        try await wait { model.media.large.ready(photo) != nil }
+        print("PHOTOS sharp after", ContinuousClock.now - turned)
+        #expect(most - before < 150)
+    }
+
     /// Needs another app in front, such as the terminal this runs in.
     @Test(.enabled(if: folder("WINDOW_CHECK") != nil)) func opensAboveOtherAppsWithoutKeepOnTop() async throws {
         let panel = DevicePanel(model: PlayerModel())
@@ -180,7 +227,8 @@ nonisolated private func folder(_ name: String) -> URL? { ProcessInfo.processInf
             backdrop.backgroundColor = desktop
             backdrop.level = window.level
             if desktop != nil { backdrop.orderFrontRegardless(); window.orderFrontRegardless() }
-            defer { window.orderOut(nil); backdrop.orderOut(nil) }
+            // Lets go of the screen too, because a video shows in only one window.
+            defer { window.orderOut(nil); window.contentView = nil; backdrop.orderOut(nil) }
             try await Task.sleep(for: .milliseconds(300))  // covers load in the background
             // The real, composited windows. An app may photograph its own windows without permission.
             let content = try await SCShareableContent.currentProcess
@@ -275,6 +323,7 @@ nonisolated private func folder(_ name: String) -> URL? { ProcessInfo.processInf
         model.files.play([song, song], startAt: 0)
         model.files.seek(to: 80)
         try await screen(.nowPlaying, "playing-file")
+        try await mediaPictures(of: model, shot)
         model.open(.nowPlaying)
         model.turn(1)
         try await shot("playing-volume")
@@ -375,6 +424,129 @@ extension ManualChecks {
         _ = model.hold(.menu); model.bookSpeedRow.action()
         try await shot("sound-book-speed", nil)
         _ = model.hold(.menu)
+    }
+}
+
+extension ManualChecks {
+    /// Videos, photos, notes and the settings of the screen, with files made here. A song from a file is loaded.
+    private func mediaPictures(of model: PlayerModel, _ shot: (String, NSColor?) async throws -> Void) async throws {
+        let box = try Box(keeping: "videosFolder", "photosFolder", "notesFolder", "brightness", "backlight", "fitToScreen", "slideTime", "slideMusic", "slideTransition", "slideRepeat", "slideShuffle")
+        defer { _ = model.hold(.menu); model.backlight.brightness = 100 }
+        func home() { if model.path.screen != .main { _ = model.hold(.menu) } }
+        func open(_ screens: Media...) { home(); for screen in screens { model.open(.media(screen)) } }
+        func choose(_ title: String) throws { model.move(to: try #require(model.rows.firstIndex { $0.title == title }, "\(title)")); model.press(.select) }
+
+        for (name, screen) in [("videos", Media.videos([])), ("photos", .photos)] {
+            open(screen)
+            try await shot("media-\(name)-none", nil)
+        }
+        for name in ["Festival/Friday Night.mp4", "Festival/Saturday.mp4", "Dog on the Beach.mp4", "Ferry to the Islands.mp4"] {
+            try await box.film("Films/\(name)", seconds: name.contains("Dog") ? 90 : 1, color: NSColor(red: 0.1, green: 0.45, blue: 0.6, alpha: 1), width: 640, height: 360, rate: 10)
+        }
+        let skies: [[Color]] = [[.orange, .pink, .indigo], [.cyan, .blue], [.black, .indigo, .green], [.white, .gray], [.purple, .orange], [.mint, .teal], [.yellow, .orange]]
+        for i in 0..<64 {
+            let folder = ["Harbour", "Harbour", "Lofoten 2024", "Snow", ""][i % 5], wide = i % 7 != 3
+            let picture = ImageRenderer(content: ZStack {
+                LinearGradient(colors: skies[i % skies.count], startPoint: .top, endPoint: .bottom)
+                Circle().fill([Color.yellow, .white, .red, .mint][i % 4]).frame(width: 60).offset(x: Double(i * 37 % 160) - 80, y: Double(i * 23 % 60) - 40)
+                Rectangle().fill([Color.indigo, .teal, .black, .brown][i % 4]).frame(height: 70).offset(y: wide ? 80 : 120)
+            }.frame(width: wide ? 330 : 220, height: wide ? 220 : 330))
+            picture.scale = 3
+            try box.file("Pictures/\(folder)/IMG_\(1000 + i).jpg", NSBitmapImageRep(cgImage: picture.cgImage!).representation(using: .jpeg, properties: [:])!)
+        }
+        try await box.film("Pictures/Snow/IMG_0999.mp4", seconds: 1)
+        model.media.videos.pick(box.url.appending(path: "Films"))
+        model.media.photos.pick(box.url.appending(path: "Pictures"))
+        try await wait { !model.media.videos.isScanning && !model.media.photos.isScanning }
+
+        open(.videos([]))
+        try await shot("media-videos", nil)
+        try choose("Festival")
+        try await shot("media-videos-folder", nil)
+        open(.videos([]), .videoSettings)
+        try await shot("media-video-settings", nil)
+        open(.videos([])); try choose("Dog on the Beach")
+        try await Task.sleep(for: .milliseconds(500))
+        try await shot("media-video", nil)
+        model.media.video.fitsToScreen = true
+        model.files.volumeLimit = 80; model.turn(1)
+        try await shot("media-video-fills-with-volume", nil)
+        model.files.volumeLimit = 100
+        model.press(.select); model.turn(6)
+        try await shot("media-video-position", nil)
+        model.press(.select); model.turn(-8)
+        try await shot("media-video-brightness", nil)
+        model.backlight.brightness = 100
+        model.press(.select); model.press(.playPause)
+        try await shot("media-video-paused", nil)
+
+        open(.photos)
+        try await shot("media-photos", nil)
+        open(.photos, .photoSettings)
+        try await shot("media-photo-settings", nil)
+        open(.photos, .photoSettings, .slideTime)
+        try await shot("media-slide-time", nil)
+        open(.photos, .photoSettings, .slideMusic)
+        try await shot("media-slide-music", nil)
+        open(.photos, .photoSettings, .transitions)
+        try await shot("media-slide-transitions", nil)
+        open(.photos, .album(nil)); model.move(to: 7)
+        try await shot("media-thumbnails", nil)
+        model.move(to: 64)
+        try await shot("media-thumbnails-end", nil)
+        open(.photos, .album("Snow"))
+        try await shot("media-thumbnails-album-with-video", nil)
+        model.press(.select)
+        try await shot("media-photo-video", nil)
+        model.turn(2)
+        try await shot("media-photo", nil)
+        let upright = try #require(model.album?.photos.firstIndex { $0.name == "IMG_1003" })
+        model.move(to: upright)
+        try await shot("media-photo-upright", nil)
+        model.press(.select); model.turn(1)
+        try await shot("media-slideshow-volume", nil)
+        model.press(.playPause); model.press(.select)
+        try await shot("media-slideshow-paused-brightness", nil)
+
+        open(.extras)
+        try await shot("media-extras", nil)
+        open(.extras, .notes([]))
+        try await shot("media-notes-none", nil)
+        let list = "Packing for the islands\n\n- Wool socks, two pairs\n- The blue raincoat, and the small umbrella that still works\n- Tickets for the ferry at 7:40\n\n"
+        try box.file("Notes/Packing.txt", Data(String(repeating: list, count: 4).utf8))
+        try box.file("Notes/Gəmilər.txt", Data("Ağ gəmi sabah səhər limandan çıxır.\n\nBiletlər çantadadır.".utf8))
+        try box.file("Notes/Recipes/Soup.txt")
+        model.media.notes.pick(box.url.appending(path: "Notes"))
+        try await wait { !model.media.notes.isScanning }
+        try await shot("media-notes", nil)
+        for name in ["Packing", "Gəmilər"] {
+            open(.extras, .notes([])); try choose(name)
+            try await wait { !model.media.note.lines.isEmpty }
+            if name == "Packing" { model.turn(3) }
+            try await shot("media-note-\(name)", nil)
+        }
+        open(.extras, .notes(["Recipes"])); try choose("Soup")
+        try await shot("media-note-empty", nil)
+
+        home()
+        try await shot("media-main", nil)
+        model.open(.settings); model.move(to: model.rows.firstIndex { $0.title == "Brightness" }!)
+        try await shot("media-settings", nil)
+        open(.brightness)
+        try await shot("media-brightness", nil)
+        model.turn(-20)
+        try await shot("media-brightness-lowest", nil)
+        model.backlight.brightness = 100
+        open(.backlight); model.move(to: 6)
+        try await shot("media-backlight", nil)
+        home()
+        model.switchOff()
+        try await shot("media-off", nil)
+        model.isLocked = true; model.press(.select)
+        try await shot("media-off-on-hold", nil)
+        model.isLocked = false; model.press(.select)
+        // The message would lie over the pictures that follow.
+        while model.message != nil { try await Task.sleep(for: .milliseconds(100)) }
     }
 }
 

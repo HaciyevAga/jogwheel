@@ -39,6 +39,7 @@ extension PlayerModel {
     }
 
     func choose(_ row: Int, in popup: Popup) {
+        backlight.light()
         self.popup = nil  // first, because the choice may open another
         popup.rows[row].action()
     }

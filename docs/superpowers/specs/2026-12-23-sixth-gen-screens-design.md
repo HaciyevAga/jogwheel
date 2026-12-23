@@ -8,7 +8,7 @@ Jogwheel should look and behave like a real iPod classic (6th generation), not j
 
 ## Decisions
 
-- **Services are in Settings.** Apple Music and Spotify left the main menu, Source stayed. Settings > Main Menu can bring them back, as the guide describes for other items.
+- **Services are in Settings.** Apple Music, Spotify and Source left the main menu. Settings > Main Menu can bring them back, as the guide describes for other items. Source stayed at first, but with Videos, Photos and Extras the menu would have had nine rows, and eight fit.
 - **Playlists is in the main menu from the start**, unlike on the original, and in Music too. People who had just connected Spotify didn't know where to find their playlists.
 - **All playlists are in one list**, Playlists, because many people use two or three sources at once. Each playlist is tagged with its service. A service that is closed or not connected has one row in its place, which opens or connects it. Artists, Albums and Songs still list only the user's own files.
 - **Chicago is the default typeface**, because the user picked it. The real 6th generation uses Helvetica, so Settings > Font offers both. Chicago is always 12 points, where its strokes are whole points. Titles with letters it lacks, such as Turkish ş or Cyrillic, appear in Helvetica.
@@ -21,6 +21,10 @@ Jogwheel should look and behave like a real iPod classic (6th generation), not j
 - **Sound Check measures instead of reading tags**, because most files have none. It uses the broadcast standard for loudness (ITU-R BS.1770). A limiter keeps songs that get louder from distorting.
 - **Ratings belong to a file's name and the two folders around it**, because Jogwheel can't write into the files. They survive moving the whole music folder.
 - **Audiobooks are the .m4b files.** Nothing else reliably tells a book from an album. Slower is 0.75 and Faster is 1.25 times the normal speed; the guide gives no numbers.
+
+- **Videos, photos and notes come from folders**, one for each, because nothing is synced. They are read only when their menu opens. A folder on an unplugged drive is remembered and opens again when the drive is back.
+- **The backlight is always on unless the user picks a time.** The original goes dark after some seconds to save its battery, but people keep Jogwheel in view.
+- **Slides can't move when Reduce Motion is on in macOS.** They fade instead, and the Transitions menu says so.
 
 ## The guide, item by item
 
@@ -40,19 +44,23 @@ Jogwheel should look and behave like a real iPod classic (6th generation), not j
 | Unplugging the headphones pauses (p. 6) | Done, for the user's own files only. Bluetooth headphones too |
 | Now Playing: tilted cover, "3 of 12", shuffle and repeat icons, progress, scrubber, shuffle slider (p. 24, 25) | Done. Shuffle, repeat and "3 of 12" are for the user's own files only |
 | Cover Flow (p. 26) | Done. With Reduce Motion on, covers change place without gliding |
-| Backlight timer, brightness, sleep timer, hold Play to switch off (p. 6, 8, 9, 42) | Next |
+| Backlight timer, brightness, hold Play to switch off (p. 6, 8, 9) | Done. The backlight is normally always on |
+| Sleep timer (p. 42) | Next |
+| Videos: browse, play, Fit to Screen, volume, position and brightness (p. 9, 34, 35) | Done, from a folder. Not the TV settings, movie rentals and video playlists |
+| Photos: albums, thumbnails, full screen, slideshow with music, time per slide, repeat, shuffle and transitions (p. 38, 39) | Done, from a folder. Not the TV settings |
+| Notes (p. 46) | Done. Links between notes are shown as text |
 | Hold the centre button for more: On-The-Go, browse album or artist (p. 26, 28) | Done, for the user's own files only. Saved playlists can also be deleted, because there is no iTunes to do it in |
 | Genres, Composers, Compilations | Done. An album with songs by more than one artist counts as a compilation |
 | Time in the title bar, clock (p. 41) | Later |
 | Star ratings, lyrics (p. 26) | Done, for the user's own files only. Lyrics in WAV files aren't read |
-| Volume limit, equalizer (p. 30, 32) | Done, for the user's own files only. The limit has no combination to lock it |
+| Volume limit, equalizer (p. 30, 32) | Done, for the user's own files only. The limit, which has no combination to lock it, holds for videos too |
 | Search (p. 30) | Done, for the user's own files. The Mac's keyboard types too |
 | The main menu's slideshow of random covers | Done. Without covers in the library, it is the current song's |
-| Extras: alarms, stopwatch, calendars, notes, screen lock, voice memos (p. 42 to 46) | Later |
+| Extras: alarms, stopwatch, calendars, screen lock, voice memos (p. 42 to 46) | Later |
 | Games (p. 41) | Later |
 | Audiobooks, with their own speed (p. 33) | Done, for .m4b files, with their chapters |
 | Settings > Music Menu (p. 30) | Done, with Reset Menu |
 | Sound Check (p. 31) | Done, for the user's own files only |
 | Settings > Language, Reset Settings (p. 8, 9) | Later |
 | Names that begin with a number or symbol come after Z (p. 9) | Done |
-| Genius, videos, photos, podcasts, contacts, disk use | Not planned |
+| Genius, podcasts, contacts, disk use, everything about TVs and syncing | Not planned |

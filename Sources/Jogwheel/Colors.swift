@@ -71,6 +71,7 @@ enum ScreenColor {
     static let panel = [Color(hex: 0x4A5056), Color(hex: 0x14171A)]  // dark glass in front of the screen
     static let noCover = [Color(white: 0.96), Color(white: 0.80)]
     static let noCoverNote = Color(white: 0.62)
+    static let noPhoto = Color(white: 0.88)
     static let frame = Color(white: 0.055)
 }
 

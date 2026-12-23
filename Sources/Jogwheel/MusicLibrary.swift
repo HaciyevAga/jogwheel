@@ -134,50 +134,29 @@ nonisolated enum AudioTags {
     private(set) var artists: [String] = []
     private(set) var albums: [Album] = []
     private(set) var lists = LibraryLists()
-    private(set) var folders: [URL] = []
+    private let picked = PickedFolders(key: "folders")
+    var folders: [URL] { picked.open }
     private(set) var isScanning = false
     @ObservationIgnored private var scanAgain = false
 
     @ObservationIgnored private let cache: URL
     init(cache: URL = .applicationSupportDirectory.appending(path: "Jogwheel/library.json")) { self.cache = cache }
 
-    /// What lets the app open each folder again after a restart. An entry stays when its folder won't open: the drive may only be unplugged.
-    private var saved: [Data] {
-        get { UserDefaults.standard.array(forKey: "folders") as? [Data] ?? [] }
-        set { UserDefaults.standard.set(newValue, forKey: "folders") }
-    }
-    private static func bookmark(_ folder: URL) -> Data? { try? folder.bookmarkData(options: [.withSecurityScope, .securityScopeAllowOnlyReadAccess]) }
-
     /// Reopens the folders the user allowed earlier. Returns how many couldn't be opened.
     func restore() -> Int {
-        let before = saved
-        let now = before.map { data in
-            var stale = false
-            guard let url = try? URL(resolvingBookmarkData: data, options: .withSecurityScope, bookmarkDataIsStale: &stale), url.startAccessingSecurityScopedResource() else { return data }
-            folders.append(url)
-            return stale ? Self.bookmark(url) ?? data : data
-        }
-        if now != before { saved = now }
+        picked.restore()
         if !folders.isEmpty, let data = try? Data(contentsOf: cache), let tracks = try? JSONDecoder().decode([Track].self, from: data) { show(tracks) }
         rescan()
-        return before.count - folders.count
+        return picked.missing
     }
 
     func add(_ urls: [URL]) {
-        let new = urls.filter { !folders.contains($0) }
-        folders += new
-        // One that was missing and is picked again replaces its old entry.
-        saved = saved.filter { data in
-            let path = URL.resourceValues(forKeys: [.pathKey], fromBookmarkData: data)?.path
-            return !new.contains { $0.path == path }
-        } + new.compactMap(Self.bookmark)
+        picked.add(urls)
         rescan()
     }
 
     func removeAll() {
-        folders.forEach { $0.stopAccessingSecurityScopedResource() }
-        folders = []
-        UserDefaults.standard.removeObject(forKey: "folders")
+        picked.removeAll()
         try? FileManager.default.removeItem(at: cache)
         show([])
     }
