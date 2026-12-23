@@ -248,10 +248,10 @@ import Testing
         let load = await spotify.start { await model.account.loadPlaylists() }
         #expect(model.note == "Loading…")
         spotify.reply(to: "me/playlists", 200, FakeSpotify.playlists); await load.value
-        #expect(model.rows.map(\.title) == ["My Files", "Road Trip", "Focus", "Liked Songs", "Party"] && model.note == nil)
-        #expect(model.rows.map(\.detail) == ["", "Apple", "Apple", "Spotify", "Spotify"])
+        #expect(model.rows.map(\.title) == ["My Files", "On-The-Go", "Road Trip", "Focus", "Liked Songs", "Party"] && model.note == nil)
+        #expect(model.rows.map(\.detail) == ["", "", "Apple", "Apple", "Spotify", "Spotify"])
         // Choosing one opens it, whatever service it is from.
-        let songs = await spotify.start { model.rows[4].action() }
+        let songs = await spotify.start { model.rows[5].action() }
         #expect(model.path.screen.title == "Party")
         spotify.reply(to: "playlists/party", 200, FakeSpotify.song); await songs.value
         model.press(.menu)
@@ -315,8 +315,8 @@ import Testing
         let load = await spotify.start { await model.account.loadPlaylists() }
         spotify.reply(to: "me/playlists", 200, FakeSpotify.playlists); await load.value
         let party = Playable.spotify("spotify:playlist:4uLU6hMCjMI75M1A2tKUQC")
-        #expect(model.rows.map(\.title) == ["My Files", "Road Trip", "Liked Songs", "Party"])
-        #expect(model.rows.map(\.plays) == [.files(model.library.songs), .appleMusic("road"), nil, party])
+        #expect(model.rows.map(\.title) == ["My Files", "On-The-Go", "Road Trip", "Liked Songs", "Party"])
+        #expect(model.rows.map(\.plays) == [.files(model.library.songs), nil, .appleMusic("road"), nil, party])
         model.open(.appleMusic); #expect(model.rows.map(\.plays) == [.appleMusic("road")])
         model.open(.spotify); #expect(model.rows.map(\.plays) == [nil, party])
     }
@@ -784,7 +784,8 @@ final class FakeSpotify {
     private var waiting: [(url: String, done: CheckedContinuation<(Int, String), Never>)] = []
 
     func model(music: AppleMusicApp = AppleMusicApp(bundleID: "io.github.haciyevaga.not-an-app")) -> PlayerModel {
-        PlayerModel(music: music, account: SpotifyLibrary(access: ("token", .distantFuture)) { [self] in await answer($0) })
+        PlayerModel(music: music, account: SpotifyLibrary(access: ("token", .distantFuture)) { [self] in await answer($0) },
+                    onTheGo: OnTheGo(file: FileManager.default.temporaryDirectory.appending(path: "jogwheel-\(UUID()).json")))
     }
     private func answer(_ request: URLRequest) async -> (Data, HTTPURLResponse) {
         let url = request.url!

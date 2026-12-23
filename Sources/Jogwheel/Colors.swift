@@ -66,6 +66,7 @@ enum ScreenColor {
     static let batteryEdge = Color(hex: 0x4A4B49)
     static let batterySign = Color(hex: 0x24331B)
     static let hold = Color(hex: 0xF07C1D)
+    static let panel = [Color(hex: 0x4A5056), Color(hex: 0x14171A)]  // dark glass in front of the screen
     static let noCover = [Color(white: 0.96), Color(white: 0.80)]
     static let noCoverNote = Color(white: 0.62)
     static let frame = Color(white: 0.055)

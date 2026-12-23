@@ -16,8 +16,10 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
     let power = BatteryMonitor()
     let headphones = Headphones()
     let account: SpotifyLibrary
+    let onTheGo: OnTheGo
 
-    private(set) var path = MenuPath()
+    var path = MenuPath()
+    var popup: Popup?
     private(set) var goingBack = false
     private(set) var active = SourceKind.system
     private(set) var artwork: NSImage?
@@ -67,9 +69,11 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
     @ObservationIgnored private var barTimer: Task<Void, Never>?
     @ObservationIgnored private var letterTimer: Task<Void, Never>?
 
-    init(music: AppleMusicApp = AppleMusicApp(), account: SpotifyLibrary = SpotifyLibrary()) {
+    init(music: AppleMusicApp = AppleMusicApp(), account: SpotifyLibrary = SpotifyLibrary(), onTheGo: OnTheGo = OnTheGo()) {
         self.music = music
         self.account = account
+        self.onTheGo = onTheGo
+        onTheGo.onProblem = { [weak self] in self?.show($0) }
         files.onChange = { [weak self] in self?.update() }
         files.albums = { [library] in library.albums }
         spotify.onChange = { [weak self] in self?.update() }
@@ -199,6 +203,7 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
 
     func press(_ button: WheelButton) {
         guard !isLocked else { return show("Hold is on. Click the switch on the top edge to turn it off.") }
+        if popupTakes(button) { return }
         switch button {
         case .menu:
             if bar == .position || bar == .shuffle { show(.progress) } else { goingBack = true; show(.progress); path.back() }
@@ -208,15 +213,20 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
                 let bars: [Bar] = [.progress] + (volume == nil ? [] : [.position]) + (active == .files ? [.shuffle] : [])
                 show(bars[((bars.firstIndex(of: bar) ?? 0) + 1) % bars.count])
             } else { highlighted?.action() }
-        case .playPause: if let list = highlighted?.plays { play(list) } else { source.playPause() }
+        case .playPause: if let list = highlighted?.plays { play(list) } else { playPause() }
         case .next: source.next()
         case .previous: source.previous()
         }
     }
 
-    /// A button that is kept down. Menu goes to the main menu; Next and Previous move through the song. Says whether it did anything.
+    func playPause() { source.playPause() }
+
+    /// A button that is kept down. Menu goes to the main menu, Next and Previous move through the song, the centre button offers more commands. Says whether it did anything.
     func hold(_ button: WheelButton) -> Bool {
         guard !isLocked else { return false }
+        if button == .select { return openCommands() }
+        guard popup == nil || button == .menu else { return false }
+        popup = nil
         switch button {
         case .menu where path.screen != .main:
             goingBack = true
@@ -230,7 +240,7 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
 
     /// The wheel. Spinning fast speeds through long lists; the arrow keys use `turn`, so they always move one row.
     func spin(_ steps: Int, at time: Double = ProcessInfo.processInfo.systemUptime) {
-        guard path.screen != .nowPlaying else { return turn(steps) }
+        guard path.screen != .nowPlaying, popup == nil else { return turn(steps) }
         let wanted = speed.rows(for: steps, at: time, of: rows.count)
         turn(wanted)
         guard abs(wanted) > abs(steps), let first = selectedName?.first else { return }
@@ -267,7 +277,9 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
     func turn(_ steps: Int) {
         guard !isLocked else { return }
         // At the end of a list or a bar nothing moves, so nothing clicks.
-        if path.screen != .nowPlaying {
+        if let moved = popupTurns(steps) {
+            guard moved else { return }
+        } else if path.screen != .nowPlaying {
             let before = path.selected
             move(to: before + steps)
             if path.selected == before { return }
@@ -317,6 +329,7 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
     }
 
     func open(_ screen: Screen) {
+        popup = nil
         guard path.screen != screen else { return }
         goingBack = false
         show(.progress)
@@ -343,8 +356,8 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
             return MainItem.ofMusic.filter(musicMenu.contains).map(row) + [addFolder]
         case .playlists:
             // Spotify comes last, because its list grows at the end while you scroll.
-            return (library.songs.isEmpty ? [] : [link("My Files", .songs, plays: .files(library.songs))]) + appleMusicPart + spotifyPart
-        case .artists: return library.artists.map { link($0, .artist($0)) }
+            return ownPlaylists + appleMusicPart + spotifyPart
+        case .artists: return library.artists.map { link($0, .artist($0), all: Part(artist: $0)) }
         case .artist(let name): return [allSongs(Part(artist: name))] + library.albums(by: name).map { albumRow($0, .album($0.name, by: name), counts: true) }
         case .albums: return library.albums.map { albumRow($0, .album($0.name, by: nil)) }
         case .album(let album, let artist): return songRows(library.songs(on: album, by: artist), showArtist: false)
@@ -438,7 +451,7 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
             message = nil
         }
         await music.loadPlaylists()
-        path.insert(appleMusicPart.count - before, at: (library.songs.isEmpty ? 0 : 1) + before, in: .playlists)
+        path.insert(appleMusicPart.count - before, at: ownPlaylists.count + before, in: .playlists)
     }
 
     private func row(_ item: MainItem) -> Row {

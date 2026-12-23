@@ -125,3 +125,117 @@ extension MusicFolderTests {
         #expect(music(model) == usual && UserDefaults.standard.object(forKey: "musicMenu") == nil)
     }
 }
+
+/// Keeping the centre button pressed, and the playlist it fills.
+@Suite struct OnTheGoTests {
+    let file = FileManager.default.temporaryDirectory.appending(path: "jogwheel-\(UUID())/playlists.json")
+    let songs = [track("Compass", 1), track("Undertow", 2), track("Knots", by: "Pilots", on: "North")]
+    func model() -> PlayerModel {
+        let model = PlayerModel(music: AppleMusicApp(bundleID: "io.github.haciyevaga.not-an-app"), onTheGo: OnTheGo(file: file))
+        model.library.show(songs)
+        return model
+    }
+    func titles(_ model: PlayerModel) -> [String]? { model.popup?.rows.map(\.title) }
+    func choose(_ title: String, in model: PlayerModel) throws {
+        #expect(model.hold(.select))
+        model.turn(try #require(titles(model)?.firstIndex(of: title)))
+        model.press(.select)
+    }
+
+    @Test func songsAndAlbumsCanBeAdded() throws {
+        let model = model()
+        defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
+        model.open(.songs); model.move(to: 2)
+        #expect(model.hold(.select) && titles(model) == ["Add to On-The-Go", "Browse Album", "Browse Artist", "Cancel"])
+        #expect(!model.hold(.select))  // the button is still down, but the menu is open already
+        model.turn(1); #expect(model.popup?.selected == 1 && model.path.selected == 2)  // the wheel moves in the menu, not behind it
+        model.press(.menu); #expect(model.popup == nil && model.path.screen == .songs)
+        try choose("Add to On-The-Go", in: model)
+        model.open(.albums); try choose("Add to On-The-Go", in: model)
+        model.open(.artists); try choose("Add to On-The-Go", in: model)
+        #expect(model.popup == nil && model.onTheGo.songs == [songs[1], songs[0], songs[1], songs[0], songs[1]].map(\.path))
+        // Remembered, and shown with the user's other playlists.
+        let next = self.model()
+        next.open(.playlists)
+        #expect(next.rows.prefix(2).map(\.title) == ["My Files", "On-The-Go"])
+        next.move(to: 1); next.press(.select)
+        #expect(next.rows.map(\.title) == ["Undertow", "Compass", "Undertow", "Compass", "Undertow", "Save Playlist", "Clear Playlist"])
+        #expect(next.rows[0].detail == "Mara")
+    }
+    @Test func oneSongCanBeRemovedAndTheOthersStay() throws {
+        let model = model()
+        defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
+        let gone = track("On a drive that is unplugged")
+        model.onTheGo.add([songs[0], gone, songs[1], songs[0]])
+        model.open(.browse(.onTheGo)); model.move(to: 2)  // the second Compass; the missing song has no row
+        try choose("Remove from On-The-Go", in: model)
+        #expect(model.onTheGo.songs == [songs[0], gone, songs[1]].map(\.path))
+        model.library.show([])
+        #expect(model.rows.isEmpty && model.note?.contains("right now") == true)
+    }
+    @Test func savingNamesItAndStartsOver() throws {
+        let model = model()
+        defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
+        model.open(.playlists)
+        for _ in 1...2 {
+            model.onTheGo.add([songs[2]])
+            model.open(.browse(.onTheGo))
+            model.rows.first { $0.title == "Save Playlist" }!.action()
+            #expect(model.path.screen == .playlists && model.onTheGo.songs.isEmpty)
+        }
+        #expect(model.rows.map(\.title).starts(with: ["My Files", "On-The-Go", "New Playlist 1", "New Playlist 2"]))
+        model.move(to: 2)
+        #expect(model.highlighted?.plays == .files([songs[2]]))
+        // Saved playlists can't lose single songs, as on the iPod, but they can be deleted.
+        model.press(.select); #expect(model.hold(.select) && titles(model)?.contains("Remove from On-The-Go") == false)
+        model.press(.menu); model.press(.menu)
+        try choose("Delete Playlist", in: model)
+        #expect(model.popup?.title == "Delete New Playlist 1?")
+        model.press(.select)
+        #expect(model.onTheGo.saved.map(\.name) == ["New Playlist 2"] && model.path.screen == .playlists)
+        model.onTheGo.add(songs); #expect(model.onTheGo.save() == "New Playlist 1")
+    }
+    @Test func clearingAsksFirst() {
+        let model = model()
+        defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
+        model.onTheGo.add(songs)
+        model.open(.browse(.onTheGo)); model.move(to: 99)
+        model.press(.select); model.turn(1); model.press(.select)  // Cancel
+        #expect(model.onTheGo.songs.count == 3)
+        model.press(.select); model.press(.select)
+        #expect(model.onTheGo.songs.isEmpty && model.rows.isEmpty && model.note?.contains("Add to On-The-Go") == true)
+    }
+    @Test func browsingLeadsToTheAlbumOrArtist() throws {
+        let model = model()
+        model.open(.songs); model.move(to: 1)
+        try choose("Browse Album", in: model)
+        #expect(model.path.screen == .album("North", by: nil))
+        #expect(model.hold(.select) && titles(model)?.contains("Browse Album") == false)  // already there
+        model.press(.menu)
+        try choose("Browse Artist", in: model)
+        #expect(model.path.screen.title == "Pilots" && model.rows.map(\.title) == ["Knots"])
+    }
+    @Test func nothingToOfferMeansNoMenu() {
+        let model = model()
+        #expect(!model.hold(.select))
+        model.system.accept(SystemReport(app: "browser", playing: true, title: "T", artist: "", album: "", duration: 200, elapsed: 50, age: 0))
+        model.open(.nowPlaying); #expect(!model.hold(.select) && model.popup == nil)
+        model.open(.songs); model.isLocked = true; #expect(!model.hold(.select))
+    }
+    @Test func holdingMenuClosesTheMenuToo() {
+        let model = model()
+        model.open(.songs)
+        #expect(model.hold(.select) && !model.hold(.next) && model.popup != nil)
+        #expect(model.hold(.menu) && model.popup == nil && model.path.screen == .main)
+    }
+    @Test func anUnreadableFileIsKept() throws {
+        let folder = file.deletingLastPathComponent()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data("not a playlist".utf8).write(to: file)
+        let playlists = OnTheGo(file: file)
+        playlists.add(songs)
+        #expect(try String(contentsOf: file.appendingPathExtension("unreadable"), encoding: .utf8) == "not a playlist")
+        #expect(OnTheGo(file: file).songs.count == 3)
+    }
+}

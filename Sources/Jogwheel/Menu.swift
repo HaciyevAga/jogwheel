@@ -83,6 +83,8 @@ struct Row {
     /// A symbol in place of the cover.
     var icon: String?
     var isTall: Bool { cover != nil || icon != nil }
+    /// What keeping the centre button pressed offers.
+    var more: (() -> [Row])?
     var action: () -> Void
 }
 

@@ -27,12 +27,14 @@ nonisolated struct LibraryLists: Sendable {
     private(set) var composers: [String] = []
     /// Albums by various artists. Songs without an album don't make one together.
     private(set) var compilations: [Album] = []
+    private(set) var byPath: [String: Track] = [:]
 
     init() {}
     init(_ songs: [Track], _ albums: [Album]) {
         func names(_ tag: (Track) -> String?) -> [String] { byName(Set(songs.compactMap(tag)).subtracting([""]), \.self) }
         genres = names(\.genre)
         composers = names(\.composer)
+        byPath = Dictionary(songs.map { ($0.path, $0) }) { first, _ in first }
         compilations = albums.filter { $0.artist == Album.various && $0.name != Album.unknown }
     }
 }
@@ -40,6 +42,7 @@ nonisolated struct LibraryLists: Sendable {
 extension MusicLibrary {
     /// Sorted by title, like the list of all songs.
     func songs(in part: Part) -> [Track] { songs.filter(part.has) }
+    func songs(at paths: [String]) -> [Track] { paths.compactMap { lists.byPath[$0] } }
     func albums(in part: Part) -> [Album] { Album.all(in: songs(in: part)) }
     func artists(in part: Part) -> [String] { byName(Set(songs(in: part).map(\.artist)), \.self) }
 }

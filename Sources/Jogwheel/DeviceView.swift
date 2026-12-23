@@ -10,7 +10,7 @@ import SwiftUI
 
 extension PlayerModel {
     /// Text on the screen, in the typeface the user picked. `size` and `weight` count for Helvetica only.
-    fileprivate func label(_ text: String, _ size: CGFloat = 12, _ weight: Font.Weight = .bold) -> Text { Text(text).font(typeface.font(size, weight, for: text)) }
+    func label(_ text: String, _ size: CGFloat = 12, _ weight: Font.Weight = .bold) -> Text { Text(text).font(typeface.font(size, weight, for: text)) }
 }
 
 private func vertical(_ colors: [Color]) -> LinearGradient { LinearGradient(colors: colors, startPoint: .top, endPoint: .bottom) }
@@ -174,7 +174,8 @@ struct WheelView: View {
         .accessibilityRepresentation {
             VStack {
                 Button("Select") { model.press(.select) }
-                    .accessibilityValue(model.highlighted?.title ?? "")
+                    .accessibilityValue(model.popup.map { $0.rows[$0.selected].title } ?? model.highlighted?.title ?? "")
+                    .accessibilityAction(named: "More") { _ = model.hold(.select) }
                     .accessibilityAdjustableAction { model.turn($0 == .increment ? 1 : -1) }
                 Button("Menu") { model.press(.menu) }
                 Button("Previous") { model.press(.previous) }
@@ -305,6 +306,7 @@ struct ScreenView: View {
                     .accessibilityHidden(true)
             }
         }
+        .overlay { if let popup = model.popup { PopupView(model: model, popup: popup) } }
         .overlay(alignment: .bottom) {
             if let message = model.message {
                 model.label(message, 11).foregroundStyle(.white).multilineTextAlignment(.leading)
@@ -356,6 +358,15 @@ private struct RowCover: View {
     }
 }
 
+/// Behind the selected row.
+struct RowHighlight: View {
+    var body: some View {
+        vertical(ScreenColor.highlight)
+            .overlay(alignment: .top) { ScreenColor.highlightLines[0].frame(height: 0.5) }
+            .overlay(alignment: .bottom) { ScreenColor.highlightLines[1].frame(height: 0.5) }
+    }
+}
+
 /// A pale symbol where other rows have a cover, as in the iPod's search results.
 private struct RowIcon: View {
     let name: String
@@ -402,9 +413,7 @@ struct MenuView: View {
                 .foregroundStyle(on ? .white : .black)
                 .background {
                     if on {
-                        vertical(ScreenColor.highlight)
-                            .overlay(alignment: .top) { ScreenColor.highlightLines[0].frame(height: 0.5) }
-                            .overlay(alignment: .bottom) { ScreenColor.highlightLines[1].frame(height: 0.5) }
+                        RowHighlight()
                     } else if row.isTall {
                         Color.clear.overlay(alignment: .bottom) { ScreenColor.rowLine.frame(height: 0.5) }
                     }
