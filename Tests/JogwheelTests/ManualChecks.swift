@@ -5,8 +5,8 @@ import SwiftUI
 import Testing
 @testable import Jogwheel
 
-/// Off by default. Set AUDIO_DIR to a folder of tagged songs, SNAPSHOT_DIR to save pictures of the screens (ONLY=sound for those whose name has "sound"),
-/// PHOTOS_DIR to spin through a folder of many photos and measure it,
+/// Off by default. Set AUDIO_DIR to a folder of tagged songs, SNAPSHOT_DIR to save pictures of the screens (ONLY=sound for those whose name has "sound";
+/// those of the Extras menu are in ExtrasPictures.swift), PHOTOS_DIR to spin through a folder of many photos and measure it,
 /// MUSIC_CHECK=1 to read and quietly play your first Music playlist, WINDOW_CHECK=1 to briefly open the player over your windows,
 /// README_DIR to remake the README's photo and video (see ReadmePictures below).
 nonisolated private func folder(_ name: String) -> URL? { ProcessInfo.processInfo.environment[name].map { URL(fileURLWithPath: $0) } }
@@ -159,7 +159,7 @@ nonisolated private func folder(_ name: String) -> URL? { ProcessInfo.processInf
     }
 
     /// A silent song with a cover next to it, both made here, so no one else's files are needed.
-    fileprivate func silentSong(in folder: URL) throws -> Track {
+    func silentSong(in folder: URL) throws -> Track {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let format = AVAudioFormat(standardFormatWithSampleRate: 8000, channels: 1)!
         let song = folder.appending(path: "song.wav"), seconds = 213
@@ -508,9 +508,7 @@ extension ManualChecks {
         model.press(.playPause); model.press(.select)
         try await shot("media-slideshow-paused-brightness", nil)
 
-        open(.extras)
-        try await shot("media-extras", nil)
-        open(.extras, .notes([]))
+        open(.notes([]))
         try await shot("media-notes-none", nil)
         let list = "Packing for the islands\n\n- Wool socks, two pairs\n- The blue raincoat, and the small umbrella that still works\n- Tickets for the ferry at 7:40\n\n"
         try box.file("Notes/Packing.txt", Data(String(repeating: list, count: 4).utf8))
@@ -520,12 +518,12 @@ extension ManualChecks {
         try await wait { !model.media.notes.isScanning }
         try await shot("media-notes", nil)
         for name in ["Packing", "Gəmilər"] {
-            open(.extras, .notes([])); try choose(name)
+            open(.notes([])); try choose(name)
             try await wait { !model.media.note.lines.isEmpty }
             if name == "Packing" { model.turn(3) }
             try await shot("media-note-\(name)", nil)
         }
-        open(.extras, .notes(["Recipes"])); try choose("Soup")
+        open(.notes(["Recipes"])); try choose("Soup")
         try await shot("media-note-empty", nil)
 
         home()
@@ -642,7 +640,7 @@ extension ManualChecks {
         playing.files.seek(to: 74); playing.open(.nowPlaying)
         let window = open(HStack(spacing: 26) { DeviceView(model: menu); DeviceView(model: list); DeviceView(model: playing) })
         defer { window.orderOut(nil) }
-        try await Task.sleep(for: .seconds(1))  // covers load in the background
+        try await Task.sleep(for: .seconds(2.5))  // covers load in the background, and the one beside the menu fades in
         let (filter, settings) = try await camera(window)
         let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: settings)
         try NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])!.write(to: folder("README_DIR")!.appending(path: "photo.png"))

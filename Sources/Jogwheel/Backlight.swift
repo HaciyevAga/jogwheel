@@ -64,9 +64,12 @@ import SwiftUI
 
 extension PlayerModel {
     func switchOff() {
-        pauseShow()
-        _ = pauseMusic()
-        media.video.pause()
+        pausePlaying()
+        // Nothing should listen from behind a black screen.
+        if extras.memos.state != .idle {
+            extras.memos.save()
+            if path.screen == .extra(.recording) { back(to: .extra(.voiceMemos)) }
+        }
         backlight.switchOff()
         AccessibilityNotification.Announcement("Switched off. Press any button to go on.").post()
     }

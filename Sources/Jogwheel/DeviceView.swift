@@ -239,23 +239,26 @@ struct ScreenView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// The top menus give half the screen to the current cover.
-    private var isSplit: Bool { model.path.screen == .main || model.path.screen == .music }
+    private var isSplit: Bool { (model.path.screen == .main || model.path.screen == .music) && !model.extras.isCovering }
 
     var body: some View {
         HStack(spacing: 0) {
             VStack(spacing: 0) {
-                if !model.path.screen.isFullScreen { TitleBar(model: model) }
+                // An alarm or the lock needs its title, also over a video.
+                if !model.path.screen.isFullScreen || model.extras.isCovering { TitleBar(model: model, isSplit: isSplit) }
                 Group {
                     switch model.path.screen {
                     case .nowPlaying where model.bar == .lyrics: LyricsView(model: model)
                     case .nowPlaying: NowPlayingView(model: model)
                     case .volumeLimit: VolumeLimitView(model: model)
                     case .media(let screen): MediaView(model: model, screen: screen)
+                    case .extra(let extra): ExtraView(model: model, extra: extra)
                     case _ where model.path.isCoverFlow && !model.library.albums.isEmpty: CoverFlowView(model: model)
                     default: MenuView(model: model)
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                .overlay { ExtraCover(model: model) }
                 .id(model.path.pages)
                 .transition(reduceMotion ? .identity : .push(from: model.goingBack ? .leading : .trailing))
                 .clipped()
@@ -296,12 +299,12 @@ struct ScreenView: View {
 /// The menu's title, then Hold, play and battery. Like the original's, but two points taller so the letters fit.
 struct TitleBar: View {
     static let height = 16.0
-    let model: PlayerModel
+    let model: PlayerModel, isSplit: Bool
 
     var body: some View {
         // Tight, so that half a screen fits "Jogwheel" and all three icons.
         HStack(spacing: 1.5) {
-            model.label(model.title, 11).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+            TitleText(model: model, title: model.title, isSplit: isSplit)
             if model.isLocked { Image(systemName: "lock.fill").font(.system(size: 8.5)).frame(width: 7).foregroundStyle(ScreenColor.icon).accessibilityLabel("Hold is on") }
             if let now = model.nowPlaying {
                 Image(systemName: now.isPlaying ? "play.fill" : "pause.fill").font(.system(size: 9)).frame(width: 7.5)

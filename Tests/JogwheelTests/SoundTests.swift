@@ -458,7 +458,7 @@ func privately(_ keys: String..., change: () -> Void) {
         model.turn(-99); #expect(model.lyrics.top == 0)
         // The next song has none.
         model.files.next()
-        try await Task.sleep(for: .milliseconds(100))
+        try await wait { model.bar == .progress }  // a slow Mac takes a moment to look
         #expect(model.bar == .progress && model.lyrics.text == nil)
     }
 }

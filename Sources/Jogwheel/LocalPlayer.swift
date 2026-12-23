@@ -50,7 +50,8 @@ nonisolated struct PlayQueue: Sendable {
         case .albums:
             // Only what the list has of this album: it may be one artist's part.
             tracks = Album(name: now.album, songs: original.filter { $0.album == now.album }).songs
-                + albums.filter { $0.name != now.album }.shuffled().flatMap(\.songs)
+                // A voice memo isn't in the library, and doesn't lead on into it.
+                + (albums.contains { $0.songs.contains(now) } ? albums.filter { $0.name != now.album }.shuffled().flatMap(\.songs) : [])
         }
         index = tracks.firstIndex(of: now)!
     }

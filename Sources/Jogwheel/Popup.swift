@@ -9,7 +9,7 @@ struct Popup {
 
 extension PlayerModel {
     /// What VoiceOver says the wheel is on.
-    var highlightedName: String { popup.map { $0.rows[$0.selected].title } ?? (isTyping ? pickedLetter : highlighted?.title ?? "") }
+    var highlightedName: String { extras.coverTitle ?? popup.map { $0.rows[$0.selected].title } ?? (isTyping ? pickedLetter : highlighted?.title ?? "") }
 
     /// A click on a row of the list.
     func click(_ row: Int) {

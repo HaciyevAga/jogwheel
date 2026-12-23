@@ -4,6 +4,7 @@ nonisolated enum Screen: Hashable, Sendable {
     case main, nowPlaying, music, playlists, artists, artist(String), albums, album(String, by: String?), songs
     case appleMusic, applePlaylist(id: String, name: String)
     case spotify, liked, playlist(id: String, name: String, uri: String), source, settings, about, color, mainMenu
+    case extra(Extra)
     case equalizer, volumeLimit, audiobooks, audiobook(Track), bookSpeed
     case browse(Browse)
     case media(Media)
@@ -29,6 +30,7 @@ nonisolated enum Screen: Hashable, Sendable {
         case .about: "About"
         case .color: "Color"
         case .mainMenu: "Main Menu"
+        case .extra(let extra): extra.title
         case .equalizer: "EQ"
         case .volumeLimit: "Volume Limit"
         case .audiobooks, .bookSpeed: "Audiobooks"
@@ -45,6 +47,7 @@ nonisolated enum Screen: Hashable, Sendable {
     var fits: Int {
         switch self {
         case .albums, .artist: 4
+        case .extra(let extra): extra.fits
         case .browse(let screen): screen.fits
         case .media(let screen): screen.fits
         default: 8
@@ -56,7 +59,8 @@ nonisolated enum Screen: Hashable, Sendable {
 
 /// What the main menu can show, in this order. The user picks in Settings > Main Menu.
 nonisolated enum MainItem: String, CaseIterable, Sendable {
-    case music, coverFlow, playlists, artists, albums, songs, genres, composers, compilations, audiobooks, search, videos, photos, appleMusic, spotify, source, extras, settings, shuffleSongs, nowPlaying
+    case music, coverFlow, playlists, artists, albums, songs, genres, composers, compilations, audiobooks, search, videos, photos, appleMusic, spotify, source
+    case extras, clocks, calendars, alarms, games, notes, screenLock, stopwatch, voiceMemos, settings, shuffleSongs, nowPlaying
     /// As many as fit without scrolling. Source is in Settings.
     static let standard: Set = [music, playlists, videos, photos, extras, settings, shuffleSongs, nowPlaying]
     /// What the Music menu can show, in the original's order. The user picks in Settings > Music Menu.
@@ -78,10 +82,18 @@ nonisolated enum MainItem: String, CaseIterable, Sendable {
         case .search: "Search"
         case .videos: "Videos"
         case .photos: "Photos"
-        case .extras: "Extras"
         case .appleMusic: "Apple Music"
         case .spotify: "Spotify"
         case .source: "Source"
+        case .extras: "Extras"
+        case .clocks: "Clocks"
+        case .calendars: "Calendars"
+        case .alarms: "Alarms"
+        case .games: "Games"
+        case .notes: "Notes"
+        case .screenLock: "Screen Lock"
+        case .stopwatch: "Stopwatch"
+        case .voiceMemos: "Voice Memos"
         case .settings: "Settings"
         case .shuffleSongs: "Shuffle Songs"
         case .nowPlaying: "Now Playing"

@@ -1,6 +1,6 @@
 # Sixth-generation screens
 
-Date: 2026-12-23. Status: second round built.
+Date: 2026-12-23. Status: third round built.
 
 ## Why
 
@@ -45,22 +45,26 @@ Jogwheel should look and behave like a real iPod classic (6th generation), not j
 | Now Playing: tilted cover, "3 of 12", shuffle and repeat icons, progress, scrubber, shuffle slider (p. 24, 25) | Done. Shuffle, repeat and "3 of 12" are for the user's own files only |
 | Cover Flow (p. 26) | Done. With Reduce Motion on, covers change place without gliding |
 | Backlight timer, brightness, hold Play to switch off (p. 6, 8, 9) | Done. The backlight is normally always on |
-| Sleep timer (p. 42) | Next |
+| Sleep timer (p. 42) | Done. It switches the player off, like holding Play. It needs Jogwheel open and the Mac awake |
 | Videos: browse, play, Fit to Screen, volume, position and brightness (p. 9, 34, 35) | Done, from a folder. Not the TV settings, movie rentals and video playlists |
 | Photos: albums, thumbnails, full screen, slideshow with music, time per slide, repeat, shuffle and transitions (p. 38, 39) | Done, from a folder. Not the TV settings |
 | Notes (p. 46) | Done. Links between notes are shown as text |
 | Hold the centre button for more: On-The-Go, browse album or artist (p. 26, 28) | Done, for the user's own files only. Saved playlists can also be deleted, because there is no iTunes to do it in |
 | Genres, Composers, Compilations | Done. An album with songs by more than one artist counts as a compilation |
-| Time in the title bar, clock (p. 41) | Later |
+| Time in the title bar, 24-hour clock, clocks for other time zones (p. 41) | Done. The time comes from the Mac, so there is nothing to set |
 | Star ratings, lyrics (p. 26) | Done, for the user's own files only. Lyrics in WAV files aren't read |
 | Volume limit, equalizer (p. 30, 32) | Done, for the user's own files only. The limit, which has no combination to lock it, holds for videos too |
 | Search (p. 30) | Done, for the user's own files. The Mac's keyboard types too |
 | The main menu's slideshow of random covers | Done. Without covers in the library, it is the current song's |
-| Extras: alarms, stopwatch, calendars, screen lock, voice memos (p. 42 to 46) | Later |
-| Games (p. 41) | Later |
+| Extras: alarms (p. 42) | Done. They need Jogwheel open and the Mac awake. A tone is as loud as the Mac's volume; a playlist follows Jogwheel's too |
+| Extras: stopwatch (p. 42, 43) | Done |
+| Extras: calendars (p. 45) | Done, read only. To Do's are left out: they are in Reminders, which needs a permission of its own |
+| Extras: screen lock (p. 43, 44) | Done. Touch ID or the Mac password replaces unlocking through iTunes |
+| Extras: voice memos (p. 46) | Done, with the Mac's microphone |
+| Games (p. 43) | Done: solitaire, a brick game and a quiz about the user's own songs, all drawn for Jogwheel |
 | Audiobooks, with their own speed (p. 33) | Done, for .m4b files, with their chapters |
 | Settings > Music Menu (p. 30) | Done, with Reset Menu |
 | Sound Check (p. 31) | Done, for the user's own files only |
-| Settings > Language, Reset Settings (p. 8, 9) | Later |
+| Settings > Reset Settings (p. 9) | Done. It keeps folders, playlists, ratings, places in audiobooks, the Spotify login and whatever was saved in Extras |
 | Names that begin with a number or symbol come after Z (p. 9) | Done |
-| Genius, podcasts, contacts, disk use, everything about TVs and syncing | Not planned |
+| Genius, podcasts, contacts, disk use, Settings > Language, everything about TVs and syncing | Not planned |

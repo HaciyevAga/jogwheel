@@ -62,7 +62,7 @@ nonisolated struct SearchIndex: Sendable {
 }
 
 extension PlayerModel {
-    var isTyping: Bool { path.screen == .browse(.search) && search.isTyping }
+    var isTyping: Bool { path.screen == .browse(.search) && search.isTyping && !extras.isCovering }
 
     func openSearch() { search.begin(); open(.browse(.search)) }
 
@@ -141,7 +141,7 @@ extension PlayerModel {
 
     /// The Mac's keyboard, in Search only. Return or Down shows the results, and any letter goes on typing.
     func type(_ event: NSEvent) -> Bool {
-        guard path.screen == .browse(.search), popup == nil, !isLocked, !backlight.isOff, event.modifierFlags.isDisjoint(with: [.command, .control]) else { return false }
+        guard path.screen == .browse(.search), popup == nil, !isLocked, !extras.isCovering, !backlight.isOff, event.modifierFlags.isDisjoint(with: [.command, .control]) else { return false }
         backlight.light()
         switch event.specialKey {
         case .delete?, .backspace?, .deleteForward?:

@@ -18,6 +18,7 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle, ratin
     let slideshow = Slideshow()
     let power = BatteryMonitor()
     let headphones = Headphones()
+    let extras = Extras()
     let backlight = Backlight()
     let media = MediaCenter()
     let account: SpotifyLibrary
@@ -74,6 +75,8 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle, ratin
     @ObservationIgnored var chooseFolder: () -> Void = {}
     @ObservationIgnored var chooseMediaFolder: (FileLibrary) -> Void = { _ in }
     @ObservationIgnored var showConnect: () -> Void = {}
+    /// Brings the player to the front when an alarm goes off.
+    @ObservationIgnored var onAlarm: () -> Void = {}
     @ObservationIgnored private var artworkRef: ArtworkRef?
     @ObservationIgnored private var speed = WheelSpeed()
     @ObservationIgnored private var scrubCommit: Task<Void, Never>?
@@ -94,6 +97,7 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle, ratin
         files.onProblem = { [weak self] in self?.show($0) }
         headphones.onGone = { [files, media] in files.pause(); media.video.pause() }
         connectMedia()
+        connectAlarms()
     }
 
     func start() {
@@ -103,9 +107,10 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle, ratin
         system.start()
         backlight.light()
         update()
+        extras.alarms.start()
     }
 
-    func stop() { files.savePlace(); power.stop(); system.stop(); music.setActive(false); spotify.setActive(false) }
+    func stop() { extras.alarms.stop(); extras.stopwatch.stop(); extras.memos.save(); files.savePlace(); power.stop(); system.stop(); music.setActive(false); spotify.setActive(false) }
 
     // MARK: Sources
 
@@ -198,6 +203,12 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle, ratin
         source.pause()
         return true
     }
+    /// Whatever makes a sound or moves: an alarm, a recording or a quiz needs the player to itself.
+    func pausePlaying() {
+        pauseShow()
+        _ = pauseMusic()
+        media.video.pause()
+    }
     func resumeMusic() { if nowPlaying?.isPlaying == false { source.playPause() } }
 
     private func play(in kind: SourceKind, _ app: ScriptedApp, _ name: String, _ start: @escaping () async -> Bool) {
@@ -228,10 +239,11 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle, ratin
     // MARK: Wheel
 
     func press(_ button: WheelButton) {
+        if stopsAlarm(button) { return }
         guard !isLocked else { return show("Hold is on. Click the switch on the top edge to turn it off.") }
         if backlight.wakes() { return }
         backlight.light()
-        if popupTakes(button) || searchTakes(button) || coverFlowTakes(button) || mediaTakes(button) { return }
+        if lockTakes(button) || popupTakes(button) || searchTakes(button) || coverFlowTakes(button) || mediaTakes(button) || extraTakes(button) { return }
         switch button {
         case .menu:
             if bar != .progress, bar != .volume { show(.progress) } else { back() }
@@ -253,7 +265,7 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle, ratin
 
     /// A button that is kept down. Menu goes to the main menu, Next and Previous move through the song, the centre button offers more commands, Play switches off. Says whether it did anything.
     func hold(_ button: WheelButton) -> Bool {
-        guard !isLocked, !backlight.isOff else { return false }
+        guard !isLocked, !extras.isCovering, !backlight.isOff else { return false }
         backlight.light()
         if button == .playPause { switchOff(); return true }
         if button == .select { return !isTyping && openCommands() }
@@ -262,6 +274,7 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle, ratin
         popup = nil
         if coverFlowTakes(button) { return true }
         if let didSomething = mediaHolds(button) { return didSomething }
+        if button != .menu, case .extra(let extra) = path.screen, extra.usesSides { return false }
         switch button {
         case .menu where path.screen != .main:
             goingBack = true
@@ -275,7 +288,7 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle, ratin
 
     /// The wheel. Spinning fast speeds through long lists; the arrow keys use `turn`, so they always move one row.
     func spin(_ steps: Int, at time: Double = ProcessInfo.processInfo.systemUptime) {
-        guard path.screen != .nowPlaying, popup == nil, !isTyping else { return turn(steps) }
+        guard path.screen != .nowPlaying, popup == nil, !isTyping, !extras.isCovering else { return turn(steps) }
         let wanted = speed.rows(for: steps, at: time, of: count)
         turn(wanted)
         guard abs(wanted) > abs(steps), let first = selectedName?.first else { return }
@@ -288,6 +301,7 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle, ratin
     var count: Int { mediaCount ?? rows.count }
 
     var highlighted: Row? {
+        guard !extras.isCovering else { return nil }
         let rows = rows
         return rows.indices.contains(path.selected) ? rows[path.selected] : nil
     }
@@ -316,7 +330,7 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle, ratin
         guard !isLocked, !backlight.isOff else { return }
         backlight.light()
         // At the end of a list or a bar nothing moves, so nothing clicks.
-        if let moved = popupTurns(steps) ?? searchTurns(steps) ?? mediaTurns(steps) {
+        if let moved = coverTurns(steps) ?? popupTurns(steps) ?? searchTurns(steps) ?? mediaTurns(steps) ?? extraTurns(steps) {
             guard moved else { return }
         } else if path.screen == .volumeLimit {
             guard turnVolumeLimit(steps) else { return }
@@ -385,6 +399,13 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle, ratin
         path.open(screen)
     }
 
+    /// Back to a screen the user came through.
+    func back(to screen: Screen) {
+        goingBack = true
+        show(.progress)
+        while path.screen != screen, path.screen != .main { path.back() }
+    }
+
     func show(_ text: String) {
         message = text
         AccessibilityNotification.Announcement(text).post()
@@ -427,6 +448,7 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle, ratin
         case .playlist(_, _, let uri):
             return [Row(title: "Play All") { [self] in playSpotify(uri) }]
                 + account.songs.map { s in Row(title: s.name, detail: s.artist) { [self] in playSpotify(s.uri, in: uri) } }
+        case .extra(let extra): return rows(for: extra)
         case .source:
             return SourceChoice.allCases.map { c in Row(title: c.title, detail: c == choice ? "✓" : "") { [self] in choice = c } }
         case .color:
@@ -439,6 +461,7 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle, ratin
                         link("Backlight", .media(.backlight), detail: Backlight.title(backlight.time)), link("Brightness", .media(.brightness)), bookSpeedRow, equalizerRow,
                         Row(title: "Sound Check", detail: files.soundCheck ? "On" : "Off") { [self] in files.soundCheck.toggle() },
                         Row(title: "Clicker", detail: clicks ? "On" : "Off") { [self] in clicks.toggle() },
+                        link("Date & Time", .extra(.dateAndTime)),
                         Row(title: "Font", detail: typeface.title) { [self] in typeface = typeface.other },
                         Row(title: "Keep on Top", detail: keepOnTop ? "On" : "Off") { [self] in keepOnTop.toggle() },
                         addFolder]
@@ -449,6 +472,7 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle, ratin
             if account.state == .connected {
                 rows.append(Row(title: "Disconnect Spotify") { [self] in account.disconnect(); show("Spotify login deleted from this Mac.") })
             }
+            rows.append(link("Reset Settings", .extra(.reset)))
             return rows.map { row in
                 // The list can get shorter under the selection.
                 Row(title: row.title, detail: row.detail, opens: row.opens) { [self] in row.action(); path.move(by: 0, of: self.rows.count) }
@@ -497,15 +521,15 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle, ratin
     }
 
     /// Each service's part of the list of all playlists, or the one row that gets it there. A failed service links to its own screen, which says why.
-    private var appleMusicPart: [Row] {
+    var appleMusicPart: [Row] {
         appleMusicFailed ? [row(.appleMusic)] : music.isRunning ? applePlaylists(tag: account.state == .connected ? "Apple" : "") : [openAppleMusic]
     }
-    private var spotifyPart: [Row] {
+    var spotifyPart: [Row] {
         guard account.state == .connected else { return [Row(title: "Connect Spotify…") { [self] in showConnect() }] }
         return spotifyPlaylists(tag: music.isRunning && !music.playlists.isEmpty ? "Spotify" : "") + (account.playlistsLoad.problem == nil ? [] : [row(.spotify)])
     }
 
-    private func loadAppleMusic(opening: Bool = false) async {
+    func loadAppleMusic(opening: Bool = false) async {
         let before = appleMusicPart.count
         if opening {
             guard await music.launch() else { return show("The Music app couldn't be opened.") }
@@ -515,7 +539,7 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle, ratin
         path.insert(appleMusicPart.count - before, at: ownPlaylists.count + before, in: .playlists)
     }
 
-    private func row(_ item: MainItem) -> Row {
+    func row(_ item: MainItem) -> Row {
         let action: () -> Void = switch item {
         case .music: { [self] in open(.music) }
         case .playlists: { [self] in open(.playlists); loadPlaylists() }
@@ -530,10 +554,10 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle, ratin
         case .search: { [self] in openSearch() }
         case .videos: { [self] in open(.media(.videos([]))); media.videos.refresh() }
         case .photos: { [self] in open(.media(.photos)); media.photos.refresh() }
-        case .extras: { [self] in open(.media(.extras)) }
         case .appleMusic: { [self] in open(.appleMusic); Task { await loadAppleMusic() } }
         case .spotify: { [self] in open(.spotify); Task { await account.loadPlaylists() } }
         case .source: { [self] in open(.source) }
+        case .extras, .clocks, .calendars, .alarms, .games, .notes, .screenLock, .stopwatch, .voiceMemos: { [self] in openExtra(item) }
         case .settings: { [self] in open(.settings) }
         // With nothing to shuffle, Music says how to add songs.
         case .shuffleSongs: { [self] in if library.songs.isEmpty { open(.music) } else { playFiles(library.songs, shuffled: .songs) } }
@@ -559,6 +583,7 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle, ratin
         case .spotify: account.playlistsLoad.problem ?? (account.playlistsLoad.isLoading ? "Loading…" : nil)
         case .liked, .playlist:
             account.songsLoad.problem ?? (account.songsLoad.isLoading ? "Loading…" : account.songs.isEmpty ? "Spotify only lists songs from playlists you made." : nil)
+        case .extra(let extra): note(for: extra)
         case .media(let screen): note(for: screen)
         case .source where choice == .auto: "Follows whichever app is playing."
         case .browse(let screen): note(for: screen)

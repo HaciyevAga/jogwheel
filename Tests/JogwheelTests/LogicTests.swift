@@ -141,8 +141,8 @@ import Testing
         func choose(_ title: String) { model.rows.first { $0.title == title }!.action() }
         model.open(.mainMenu)
         #expect(!model.rows.contains { $0.title == "Settings" })
-        choose("Spotify"); choose("Source"); choose("Extras")
-        #expect(PlayerModel().rows.map(\.title) == ["Music", "Playlists", "Videos", "Photos", "Spotify", "Source", "Settings", "Shuffle Songs", "Now Playing"])  // remembered
+        choose("Spotify"); choose("Source"); choose("Extras"); choose("Notes")
+        #expect(PlayerModel().rows.map(\.title) == ["Music", "Playlists", "Videos", "Photos", "Spotify", "Source", "Notes", "Settings", "Shuffle Songs", "Now Playing"])  // remembered
     }
     @Test func theServicesAreInSettings() {
         let model = PlayerModel(music: AppleMusicApp(bundleID: "io.github.haciyevaga.not-an-app"))

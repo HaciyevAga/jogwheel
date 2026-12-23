@@ -7,7 +7,7 @@ nonisolated enum Media: Hashable, Sendable {
     case video, videoSettings
     /// An album's name, or nil for all photos.
     case photos, album(String?), photo(String?), photoSettings, slideTime, slideMusic, transitions
-    case extras, notes([String]), note(FoundFile)
+    case notes([String]), note(FoundFile)
     case brightness, backlight
 
     var title: String {
@@ -20,7 +20,6 @@ nonisolated enum Media: Hashable, Sendable {
         case .slideMusic: "Music"
         case .transitions: "Transitions"
         case .album(let name), .photo(let name): name ?? "All Photos"
-        case .extras: "Extras"
         case .notes(let folder): folder.last ?? "Notes"
         case .note(let file): file.name
         case .brightness: "Brightness"
@@ -83,7 +82,7 @@ extension PlayerModel {
         media.video.onProblem = { [weak self] in self?.leave(.video); self?.show("This video won't play.") }
         media.show.onMove = { [weak self] in self?.move(to: $0) }
         media.show.onEnd = { [weak self] in self?.leavePhoto() }
-        backlight.isNeeded = { [media] in media.video.isPlaying || media.show.isPlaying }
+        backlight.isNeeded = { [media, extras] in media.video.isPlaying || media.show.isPlaying || extras.needsLight }
     }
 
     // MARK: Menus
@@ -113,7 +112,6 @@ extension PlayerModel {
         case .slideTime: return PhotoShow.times.map { time in Row(title: "\(time) Seconds", detail: time == media.show.time ? "✓" : "") { [media] in media.show.time = time } }
         case .slideMusic: return slideMusicRows
         case .transitions: return SlideTransition.allCases.map { kind in Row(title: kind.title, detail: kind == media.show.transition ? "✓" : "") { [media] in media.show.transition = kind } }
-        case .extras: return [Row(title: "Notes", opens: true) { [self] in open(.media(.notes([]))); media.notes.refresh() }]
         case .notes(let folder):
             let (folders, files) = media.notes.contents(of: folder)
             return folders.map { name in Row(title: name, opens: true) { [self] in open(.media(.notes(folder + [name]))) } }
