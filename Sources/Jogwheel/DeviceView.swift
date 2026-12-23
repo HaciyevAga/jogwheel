@@ -245,9 +245,13 @@ struct ScreenView: View {
             VStack(spacing: 0) {
                 TitleBar(model: model)
                 Group {
-                    if model.path.screen == .nowPlaying { NowPlayingView(model: model) }
-                    else if model.path.isCoverFlow, !model.library.albums.isEmpty { CoverFlowView(model: model) }
-                    else { MenuView(model: model) }
+                    switch model.path.screen {
+                    case .nowPlaying where model.bar == .lyrics: LyricsView(model: model)
+                    case .nowPlaying: NowPlayingView(model: model)
+                    case .volumeLimit: VolumeLimitView(model: model)
+                    case _ where model.path.isCoverFlow && !model.library.albums.isEmpty: CoverFlowView(model: model)
+                    default: MenuView(model: model)
+                    }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                 .id(model.path.pages)
@@ -426,6 +430,7 @@ struct NowPlayingView: View {
                         Group {
                             model.label(now.artist, 10.5)
                             model.label(now.album, 10.5)
+                            if model.active == .files, model.files.rating > 0 { RatingStars(rating: model.files.rating) }
                             if !now.sequence.isEmpty { model.label(now.sequence, 10.5) }
                         }
                         .lineLimit(1).foregroundStyle(ScreenColor.quietText)
@@ -436,15 +441,16 @@ struct NowPlayingView: View {
                 Spacer(minLength: 0)
                 Group {
                     switch model.bar {
-                    case .volume: volumeBar(model.volume ?? 0)
+                    case .volume: volumeBar(model.volume ?? 0, limit: model.active == .files ? model.files.volumeLimit : 100)
                     case .shuffle: shuffleSlider
-                    case .progress, .position: progress(now)
+                    case .rating: RatingBar(rating: model.files.rating)
+                    case .progress, .position, .lyrics: progress(now)
                     }
                 }
                 .frame(height: 24)
             }
             .padding(.horizontal, 7).padding(.bottom, 8)
-            .overlay(alignment: .topTrailing) { if model.active == .files { modes } }
+            .overlay(alignment: .topTrailing) { if model.active == .files, model.files.song?.isBook != true { modes } }
         } else {
             VStack(alignment: .leading, spacing: 5) {
                 model.label("Nothing playing")
@@ -496,7 +502,7 @@ struct NowPlayingView: View {
     }
 
     /// Glass over blue, with a faint reflection below.
-    private func bar(_ share: Double, marker: Bool = false) -> some View {
+    private func bar(_ share: Double, marker: Bool = false, limit: Double = 1) -> some View {
         GeometryReader { g in
             let filled = g.size.width * max(0, min(1, share))
             ZStack(alignment: .topLeading) {
@@ -508,20 +514,22 @@ struct NowPlayingView: View {
                     Rectangle().fill(.white).stroke(ScreenColor.highlight[2], lineWidth: 1.5).frame(width: 8, height: 8)
                         .rotationEffect(.degrees(45)).offset(x: filled - 4, y: 0.5)
                 }
+                if limit < 1 { Image(systemName: "arrowtriangle.down.fill").font(.system(size: 8)).frame(width: 10).offset(x: g.size.width * limit - 5, y: -10) }
             }
         }
         .frame(height: 9)
     }
 
-    private func volumeBar(_ volume: Int) -> some View {
+    /// The triangle marks the volume limit.
+    func volumeBar(_ volume: Int, limit: Int) -> some View {
         HStack(spacing: 6) {
             Image(systemName: "speaker.fill").frame(width: 28, alignment: .trailing)
-            bar(Double(volume) / 100)
+            bar(Double(volume) / 100, limit: Double(limit) / 100)
             Image(systemName: "speaker.wave.3.fill").frame(width: 32, alignment: .leading)
         }
         .font(.system(size: 10)).foregroundStyle(ScreenColor.quietText)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Volume").accessibilityValue("\(volume) percent")
+        .accessibilityLabel("Volume").accessibilityValue(limit < 100 ? "\(volume) percent, limited to \(limit)" : "\(volume) percent")
     }
 
     private var shuffleSlider: some View {

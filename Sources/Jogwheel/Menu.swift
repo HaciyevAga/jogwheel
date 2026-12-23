@@ -4,6 +4,7 @@ nonisolated enum Screen: Hashable, Sendable {
     case main, nowPlaying, music, playlists, artists, artist(String), albums, album(String, by: String?), songs
     case appleMusic, applePlaylist(id: String, name: String)
     case spotify, liked, playlist(id: String, name: String, uri: String), source, settings, about, color, mainMenu
+    case equalizer, volumeLimit, audiobooks, audiobook(Track), bookSpeed
     case browse(Browse)
 
     var title: String {
@@ -27,6 +28,10 @@ nonisolated enum Screen: Hashable, Sendable {
         case .about: "About"
         case .color: "Color"
         case .mainMenu: "Main Menu"
+        case .equalizer: "EQ"
+        case .volumeLimit: "Volume Limit"
+        case .audiobooks, .bookSpeed: "Audiobooks"
+        case .audiobook(let book): book.title
         case .browse(let screen): screen.title
         }
     }
@@ -43,10 +48,10 @@ nonisolated enum Screen: Hashable, Sendable {
 
 /// What the main menu can show, in this order. The user picks in Settings > Main Menu.
 nonisolated enum MainItem: String, CaseIterable, Sendable {
-    case music, coverFlow, playlists, artists, albums, songs, genres, composers, compilations, search, appleMusic, spotify, source, settings, shuffleSongs, nowPlaying
+    case music, coverFlow, playlists, artists, albums, songs, genres, composers, compilations, audiobooks, search, appleMusic, spotify, source, settings, shuffleSongs, nowPlaying
     static let standard: Set = [music, playlists, source, settings, shuffleSongs, nowPlaying]
     /// What the Music menu can show, in the original's order. The user picks in Settings > Music Menu.
-    static let ofMusic = [coverFlow, playlists, artists, albums, compilations, songs, genres, composers, search]
+    static let ofMusic = [coverFlow, playlists, artists, albums, compilations, songs, genres, composers, audiobooks, search]
     static let standardOfMusic = Set(ofMusic).subtracting([compilations])
 
     var title: String {
@@ -57,6 +62,7 @@ nonisolated enum MainItem: String, CaseIterable, Sendable {
         case .artists: "Artists"
         case .albums: "Albums"
         case .songs: "Songs"
+        case .audiobooks: "Audiobooks"
         case .genres: "Genres"
         case .composers: "Composers"
         case .compilations: "Compilations"

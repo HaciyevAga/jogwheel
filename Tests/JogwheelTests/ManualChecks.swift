@@ -5,7 +5,7 @@ import SwiftUI
 import Testing
 @testable import Jogwheel
 
-/// Off by default. Set AUDIO_DIR to a folder of tagged songs, SNAPSHOT_DIR to save pictures of the screens,
+/// Off by default. Set AUDIO_DIR to a folder of tagged songs, SNAPSHOT_DIR to save pictures of the screens (ONLY=sound for those whose name has "sound"),
 /// MUSIC_CHECK=1 to read and quietly play your first Music playlist, WINDOW_CHECK=1 to briefly open the player over your windows,
 /// README_DIR to remake the README's photo and video (see ReadmePictures below).
 nonisolated private func folder(_ name: String) -> URL? { ProcessInfo.processInfo.environment[name].map { URL(fileURLWithPath: $0) } }
@@ -15,12 +15,39 @@ nonisolated private func folder(_ name: String) -> URL? { ProcessInfo.processInf
         let tracks = AudioTags.scan([folder("AUDIO_DIR")!], known: [:])
         #expect(!tracks.isEmpty)
         for t in tracks.sorted(by: { $0.path < $1.path }) {
-            let player = LocalPlayer()
+            let player = LocalPlayer(), volume = player.volume!
             player.setVolume(0)
+            defer { player.setVolume(volume) }
             player.play([t], startAt: 0, shuffled: .off)
-            print("AUDIO", (t.path as NSString).lastPathComponent, "|", t.title, "|", t.artist, "|", t.album, "|", t.number, "|", clock(t.duration), "| art", await AudioTags.artwork(path: t.path)?.count ?? 0, "| plays", player.nowPlaying?.isPlaying ?? false)
+            try await Task.sleep(for: .milliseconds(400))
+            #expect(player.sound.currentTime > 0.2, "\(t.path) doesn't play")
+            print("AUDIO", (t.path as NSString).lastPathComponent, "|", t.title, "|", t.artist, "|", t.album, "|", t.number, "|", clock(t.duration), "| art", await AudioTags.artwork(path: t.path)?.count ?? 0, "| lyrics", await AudioTags.lyrics(path: t.path)?.replacing("\n", with: " / ") ?? "none", "| plays", player.nowPlaying?.isPlaying ?? false)
             player.stop()
         }
+    }
+
+    /// Sends what the keys on a keyboard send. macOS passes it to whatever it thinks is playing, so this first makes sure that it is this player.
+    @Test(.enabled(if: folder("AUDIO_DIR") != nil)) func mediaKeysWork() async throws {
+        let studio = try Studio(), player = LocalPlayer(), keys = SystemNowPlaying(), volume = player.volume!
+        defer { player.stop(); player.setVolume(volume) }
+        player.setVolume(0)
+        let names = ["Media Keys \(UUID())", "Next"]
+        player.play(try names.map { try studio.tone("\($0).wav", seconds: 30) }, startAt: 0, shuffled: .off)
+        try await Task.sleep(for: .seconds(1))
+        let reader = Process(), pipe = Pipe()
+        reader.executableURL = URL(filePath: "/usr/bin/osascript")
+        reader.arguments = ["-l", "JavaScript", URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../Resources/nowplaying.js").standardized.path]
+        reader.standardOutput = pipe
+        try reader.run()
+        let line = String(decoding: pipe.fileHandleForReading.availableData, as: UTF8.self)
+        reader.terminate()
+        try #require(line.contains(names[0]), "macOS says something else is playing")
+        func wait() async throws { try await Task.sleep(for: .milliseconds(500)) }
+        keys.pause(); try await wait(); #expect(player.nowPlaying?.isPlaying == false)
+        keys.playPause(); try await wait(); #expect(player.nowPlaying?.isPlaying == true)
+        keys.seek(to: 20); try await wait(); #expect(player.sound.currentTime > 19)
+        keys.next(); try await wait(); #expect(player.nowPlaying?.title == "Next")
+        keys.previous(); try await wait(); #expect(player.nowPlaying?.title == names[0])
     }
 
     @Test(.enabled(if: folder("MUSIC_CHECK") != nil)) func musicAppReadsAndPlays() async throws {
@@ -142,6 +169,7 @@ nonisolated private func folder(_ name: String) -> URL? { ProcessInfo.processInf
         /// With a desktop color, the player is pictured in front of a plain window of that color.
         func shot(_ name: String, on desktop: NSColor? = nil) async throws {
             count += 1
+            if let only = ProcessInfo.processInfo.environment["ONLY"], !name.contains(only) { return }
             let window = DevicePanel(model: model)
             // On the sharpest screen, for the best picture.
             if let screen = NSScreen.screens.max(by: { $0.backingScaleFactor < $1.backingScaleFactor }) { window.setFrameOrigin(NSPoint(x: screen.frame.midX, y: screen.frame.midY - 230)) }
@@ -257,6 +285,7 @@ nonisolated private func folder(_ name: String) -> URL? { ProcessInfo.processInf
         model.turn(1)
         try await shot("playing-shuffle-albums")
         model.press(.menu); model.press(.menu)
+        try await soundPictures(of: model, shot)
         model.isLocked = true
         try await shot("main-with-cover-on-hold")
         model.isLocked = false
@@ -275,6 +304,77 @@ nonisolated private func folder(_ name: String) -> URL? { ProcessInfo.processInf
         try await shot("message")
         model.open(.albums); #expect(model.hold(.select)); model.press(.select)
         try await shot("message-added")
+    }
+}
+
+extension ManualChecks {
+    /// The equalizer, the volume limit and so on. A song from a file is loaded.
+    private func soundPictures(of model: PlayerModel, _ shot: (String, NSColor?) async throws -> Void) async throws {
+        let keys = ["equalizer", "volumeLimit", "ratings", "soundCheck", "bookPlaces", "bookSpeed"], before = keys.map { UserDefaults.standard.object(forKey: $0) }
+        defer { for (key, value) in zip(keys, before) { UserDefaults.standard.set(value, forKey: key) } }
+        model.files.equalizer = .rock
+        model.files.volumeLimit = 100
+        model.open(.settings); model.move(to: model.rows.firstIndex { $0.title == "Volume Limit" }!)
+        try await shot("sound-settings", nil)
+        model.rows.first { $0.title == "EQ" }!.action()
+        try await shot("sound-equalizer", nil)
+        model.press(.menu); model.move(to: model.rows.firstIndex { $0.title == "Clicker" }!)
+        try await shot("sound-settings-more", nil)
+        model.open(.volumeLimit); model.turn(5)
+        try await shot("sound-volume-limit", nil)
+        model.press(.select)
+        try await shot("sound-volume-limit-set", nil)
+        model.turn(-9)
+        try await shot("sound-volume-limit-change", nil)
+        _ = model.hold(.menu)
+        model.open(.nowPlaying); model.turn(-3)
+        try await shot("sound-volume-with-limit", nil)
+        _ = model.hold(.menu)
+        model.files.volumeLimit = 100
+        model.files.equalizer = .off
+        model.files.rating = 0
+        model.open(.nowPlaying)
+        while model.bar != .rating { model.press(.select) }
+        try await shot("sound-rating-none", nil)
+        for _ in 0..<4 { model.turn(1) }
+        try await shot("sound-rating", nil)
+        model.press(.menu)
+        try await shot("sound-rated", nil)
+        // Not a real song.
+        let verse = "Harbour lights are burning low\nAnd the tide is on its way\nEvery boat that has to go\nLeaves before the break of day\n\n"
+        for (name, words) in [("lyrics", String(repeating: verse, count: 5)), ("lyrics-short", "Dəniz bu gün sakitdir,\nGəmi uzaqda görünür")] {
+            try await Task.sleep(for: .milliseconds(200))  // it first finds out that the song has none
+            model.lyrics.show(words)
+            while model.bar != .lyrics { model.press(.select) }
+            try await shot("sound-\(name)", nil)
+            for _ in 0..<9 { model.turn(1) }
+            try await shot("sound-\(name)-scrolled", nil)
+            model.press(.menu)
+        }
+        _ = model.hold(.menu)
+
+        let music = model.library.songs
+        defer { model.library.show(music) }
+        model.open(.audiobooks)
+        try await shot("sound-books-none", nil)
+        let book = AudiobookTests.book
+        model.library.show(music + [book] + ["A Map of Small Islands", "Gəmilər və limanlar", "Night Ferry", "Twenty Letters to a Lighthouse Keeper"].map {
+            Track(path: "/\($0).m4b", modified: 0, title: $0, artist: "Mara Quill", album: $0, number: 0, duration: 30_000)
+        })
+        _ = model.hold(.menu); model.open(.music); model.move(to: model.rows.firstIndex { $0.title == "Audiobooks" }!)
+        try await shot("sound-books-in-menu", nil)
+        model.press(.select); model.move(to: 3)
+        try await shot("sound-books", nil)
+        await model.files.chapterList.load(book)
+        model.files.bookPlaces = [book.key: 17]; model.files.bookSpeed = .faster
+        model.open(.audiobook(book))
+        try await shot("sound-book-chapters", nil)
+        model.press(.select)  // Resume
+        model.files.pause()
+        try await shot("sound-book-playing", nil)
+        _ = model.hold(.menu); model.bookSpeedRow.action()
+        try await shot("sound-book-speed", nil)
+        _ = model.hold(.menu)
     }
 }
 

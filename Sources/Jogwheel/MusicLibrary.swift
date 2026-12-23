@@ -39,7 +39,7 @@ nonisolated struct Album: Hashable, Sendable {
 
 /// Tags and cover art, read by macOS itself.
 nonisolated enum AudioTags {
-    static let extensions: Set<String> = ["mp3", "m4a", "aac", "alac", "flac", "wav", "aif", "aiff"]
+    static let extensions: Set<String> = ["mp3", "m4a", "aac", "alac", "flac", "wav", "aif", "aiff", "m4b"]
 
     private static func open<T>(_ url: URL, _ body: (AudioFileID) -> T?) -> T? {
         var file: AudioFileID?
@@ -128,6 +128,9 @@ nonisolated enum AudioTags {
 /// The folders the user picked and the songs inside them.
 @Observable final class MusicLibrary {
     private(set) var songs: [Track] = []
+    /// Not among the songs, artists and albums.
+    private(set) var books: [Track] = []
+    var isEmpty: Bool { songs.isEmpty && books.isEmpty }
     private(set) var artists: [String] = []
     private(set) var albums: [Album] = []
     private(set) var lists = LibraryLists()
@@ -183,20 +186,22 @@ nonisolated enum AudioTags {
         guard !isScanning else { scanAgain = true; return }
         guard !folders.isEmpty else { return }
         isScanning = true
-        let folders = folders, known = Dictionary(songs.map { ($0.path, $0) }, uniquingKeysWith: { a, _ in a })
+        let folders = folders, known = Dictionary((songs + books).map { ($0.path, $0) }, uniquingKeysWith: { a, _ in a })
         Task {
             let found = await Task.detached(priority: .utility) { AudioTags.scan(folders, known: known) }.value
             isScanning = false
             if folders == self.folders {
                 show(found)
                 try? FileManager.default.createDirectory(at: cache.deletingLastPathComponent(), withIntermediateDirectories: true)
-                try? JSONEncoder().encode(songs).write(to: cache, options: .atomic)
+                try? JSONEncoder().encode(found).write(to: cache, options: .atomic)
             }
             if scanAgain || folders != self.folders { scanAgain = false; rescan() }
         }
     }
 
-    func show(_ tracks: [Track]) {
+    func show(_ all: [Track]) {
+        books = byName(all.filter(\.isBook), \.title)
+        let tracks = all.filter { !$0.isBook }
         songs = byName(tracks, \.title)
         artists = byName(Set(tracks.lazy.map(\.artist)), \.self)
         albums = Album.all(in: tracks)

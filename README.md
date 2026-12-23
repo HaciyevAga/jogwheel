@@ -5,7 +5,8 @@ A small music player that floats on your Mac. You run it with a wheel you turn.
 <p align="center"><img src="docs/images/jogwheel.webp" width="650" alt="Three players side by side in silver, black and gray. They show the main menu, a list of albums with covers, and the song that is playing."></p>
 
 - **Remote:** shows and controls what is playing in Apple Music, Spotify, or other apps such as YouTube Music in a browser.
-- **Player:** plays your own MP3, AAC, ALAC, FLAC, WAV and AIFF files.
+- **Player:** plays your own MP3, AAC, ALAC, FLAC, WAV and AIFF files, with an equalizer, star ratings and lyrics.
+- **Audiobooks:** plays M4B files by chapter, goes on where you stopped, and can read faster or slower.
 - **Cover Flow:** flip through your albums, and turn a cover around to see its songs.
 - **All your playlists in one list:** Apple Music, Spotify and your own files, together under Playlists. Spotify needs a one-time setup.
 
@@ -39,6 +40,8 @@ Your own files pause when you unplug your headphones, or when Bluetooth headphon
 
 On Now Playing, the wheel changes the volume. Press the centre button to move through the song instead, and again to shuffle your own files: **Songs** mixes the list you picked, **Albums** plays the current album in order, then a random other album from your library, and so on. Shuffle is in Settings too. Browsers have no separate volume here, so for them the wheel always moves through the song.
 
+With your own files, the centre button goes on to the stars, where the wheel rates the song, and to the lyrics, if the file has any.
+
 Click the **Hold** switch on the top edge to switch the wheel and buttons off, so nothing happens by accident. Drag the body to move the player. Show, hide and quit are in the menu bar.
 
 Choose what the main menu shows in **Settings > Main Menu**. The lettering is Chicago, from the first iPods; **Font** in Settings changes it to Helvetica, as on the iPod classic. The battery in the title bar is your Mac's.
@@ -49,13 +52,25 @@ Choose what the main menu shows in **Settings > Main Menu**. The lettering is Ch
 
 ### Your own music
 
-**Music** has Cover Flow, Playlists, Artists, Albums, Songs, Genres, Composers and Search. **Settings > Music Menu** picks what it shows, and can add Compilations, the albums by various artists. Next to the main menu, covers from your library come by at random.
+**Music** has Cover Flow, Playlists, Artists, Albums, Songs, Genres, Composers, Audiobooks and Search. **Settings > Music Menu** picks what it shows, and can add Compilations, the albums by various artists. Next to the main menu, covers from your library come by at random.
 
 - **Cover Flow** sorts your albums by artist. Turn the wheel to flip through them, and press the centre button to turn a cover around to its songs.
 - **Search** finds artists, albums, songs and playlists you saved, wherever the letters are in the name. Pick letters with the wheel and the centre button, or type on your keyboard. Right on the ring is a space, left deletes. Menu or Return goes to the results.
 - **On-The-Go** is a playlist you fill as you listen. Highlight a song, album, artist or playlist, keep the centre button pressed, and choose **Add to On-The-Go**. For a song, and on Now Playing, that menu can also open its album or its artist's songs. The playlist is under Playlists, where you can clear it, or save it as New Playlist 1, 2 and so on. To delete a saved one, keep the centre button pressed on it.
 
 With **Reduce Motion** on in your Mac's Accessibility settings, covers change place without gliding or turning.
+
+### Sound
+
+These are in Settings, and change how your own files sound:
+
+- **EQ** has the presets of the iPod, from Acoustic to Vocal Booster.
+- **Volume Limit** sets how loud your files can get. Turn the wheel to the loudest volume you want and press the centre button. A small triangle on the volume bar then marks the limit. To remove it, set it to the end of the bar.
+- **Sound Check** makes all songs equally loud. Jogwheel listens to each file itself, so this also works for files without volume tags. A song that it hasn't heard yet may change its volume in the first second.
+
+### Audiobooks
+
+**Music > Audiobooks** lists the M4B files in your music folders. They stay out of Songs, Albums and shuffle. Choose a book to see its chapters. **Resume** goes on where you stopped, and so does pressing Play on a book in the list. While a book plays, Previous and Next go from chapter to chapter. **Settings > Audiobooks** makes the reader slower or faster, without changing the voice.
 
 ### Apple Music
 
@@ -69,7 +84,7 @@ The remote works without this. To browse playlists you need Spotify Premium and 
 
 - Runs in Apple's App Sandbox.
 - Connects only to Spotify: for cover art while Spotify is playing, and for playlists if you connect them.
-- Can read only the music folders you choose, and can't change them.
+- Can read only the music folders you choose, and can't change them. Ratings and your place in a book are stored on this Mac, not in the files.
 - Asks for permission to control the Music and Spotify apps, and no other app. If you decline, both still work through the general route, without cover art or volume, and without Apple Music playlists.
 - In Music it can play and read your library, but not change it.
 - Your Spotify login is read-only and stored in your Mac's keychain. Disconnect Spotify in Settings deletes it.
@@ -82,6 +97,9 @@ macOS may ask for these permissions again after an update, and you may need to a
 - Reading other apps relies on a private part of macOS. An update may break it; Apple Music, Spotify and your own files would keep working.
 - Music plays a picked song on its own, so Jogwheel starts the next one. That stops if you quit Jogwheel or fix **Source** to something else. **Play All** keeps going either way.
 - Cover art for browsers isn't available, and covers embedded in FLAC files aren't read. A `cover.jpg` in the folder is.
+- Lyrics in WAV files aren't read.
+- Ratings and places in books belong to a file's name and the two folders around it. If you rename one of these, they are gone.
+- Audiobooks with copy protection don't play.
 
 ## Build
 
