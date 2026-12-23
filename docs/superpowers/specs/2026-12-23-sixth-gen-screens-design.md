@@ -16,6 +16,10 @@ Jogwheel should look and behave like a real iPod classic (6th generation), not j
 - **Text is slightly larger than true scale** (19-point rows instead of 17.7), because the player is smaller on a Mac's screen than the real one in a hand. Eight rows fit, like the original.
 - **Album lists have taller rows.** The guide mentions their covers but doesn't show them, so they are measured from [The Gadgeteer's photo](https://the-gadgeteer.com/assets/apple-ipod-classic-26.jpg): 55 of the original's 240 pixels, which is 38.5 points here. Four rows fit.
 - **Headphones that go away pause the music, other outputs don't.** An AirPlay speaker leaves macOS's list as soon as another output is chosen, so a missing output alone doesn't mean anything was unplugged. Bluetooth and USB speakers count as headphones, because macOS doesn't tell them apart.
+- **The equalizer's curves are Apple's.** They were measured from the iPod equalizer that is still part of iOS, and copied to within 1 dB.
+- **Sound Check measures instead of reading tags**, because most files have none. It uses the broadcast standard for loudness (ITU-R BS.1770). A limiter keeps songs that get louder from distorting.
+- **Ratings belong to a file's name and the two folders around it**, because Jogwheel can't write into the files. They survive moving the whole music folder.
+- **Audiobooks are the .m4b files.** Nothing else reliably tells a book from an album. Slower is 0.75 and Faster is 1.25 times the normal speed; the guide gives no numbers.
 
 ## The guide, item by item
 
@@ -38,15 +42,15 @@ Jogwheel should look and behave like a real iPod classic (6th generation), not j
 | Backlight timer, brightness, sleep timer, hold Play to switch off (p. 6, 8, 9, 42) | Next |
 | Hold the centre button for more: On-The-Go, browse album or artist (p. 26, 28) | Later |
 | Time in the title bar, clock (p. 41) | Later |
-| Star ratings, lyrics (p. 26) | Later, if the sources allow it |
-| Volume limit, equalizer (p. 30, 32) | Later, own files only |
+| Star ratings, lyrics (p. 26) | Done, for the user's own files only. Lyrics in WAV files aren't read |
+| Volume limit, equalizer (p. 30, 32) | Done, for the user's own files only. The limit has no combination to lock it |
 | Search (p. 30) | Later |
 | The main menu's slideshow of random covers | Later. The cover shown is the current song's |
 | Extras: alarms, stopwatch, calendars, notes, screen lock, voice memos (p. 42 to 46) | Later |
 | Games (p. 41) | Later |
-| Audiobooks, with their own speed (p. 33) | Later |
+| Audiobooks, with their own speed (p. 33) | Done, for .m4b files, with their chapters |
 | Settings > Music Menu (p. 30) | Later |
-| Sound Check (p. 31) | Later, own files only |
+| Sound Check (p. 31) | Done, for the user's own files only |
 | Settings > Language, Reset Settings (p. 8, 9) | Later |
 | Names that begin with a number or symbol come after Z (p. 9) | Later. Here they come first |
 | Genius, videos, photos, podcasts, contacts, disk use | Not planned |
