@@ -31,6 +31,8 @@ nonisolated struct FoundFile: Hashable, Sendable {
     let kind: FileKind
     let folders: PickedFolders
     private(set) var files: [FoundFile] = []
+    /// Photos only.
+    private(set) var albums: [PhotoAlbum] = []
     private(set) var isScanning = false
 
     init(_ kind: FileKind) {
@@ -40,13 +42,13 @@ nonisolated struct FoundFile: Hashable, Sendable {
 
     func pick(_ folder: URL) {
         folders.replace(with: folder)
-        files = []
+        show([])
         refresh()
     }
 
     func forget() {
         folders.removeAll()
-        files = []
+        show([])
     }
 
     func refresh() {
@@ -61,8 +63,13 @@ nonisolated struct FoundFile: Hashable, Sendable {
             // Another folder was picked meanwhile.
             guard folder == folders.open.first else { return refresh() }
             if found == nil { folders.close() }
-            if files != found ?? [] { files = found ?? [] }
+            if files != found ?? [] { show(found ?? []) }
         }
+    }
+
+    func show(_ files: [FoundFile]) {
+        self.files = files
+        if kind == .photos { albums = PhotoAlbum.all(in: files) }
     }
 
     /// Sorted by folder and name. Nil if the folder is gone.

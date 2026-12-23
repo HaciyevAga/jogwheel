@@ -38,15 +38,18 @@ nonisolated enum Screen: Hashable, Sendable {
     var fits: Int {
         switch self {
         case .albums, .artist: 4
+        case .media(let screen): screen.fits
         default: 8
         }
     }
+    /// More than one only for thumbnails.
+    var columns: Int { if case .media(let screen) = self { screen.columns } else { 1 } }
 }
 
 /// What the main menu can show, in this order. The user picks in Settings > Main Menu.
 nonisolated enum MainItem: String, CaseIterable, Sendable {
-    case music, playlists, artists, albums, songs, videos, appleMusic, spotify, source, settings, shuffleSongs, nowPlaying
-    static let standard: Set = [music, playlists, videos, source, settings, shuffleSongs, nowPlaying]
+    case music, playlists, artists, albums, songs, videos, photos, appleMusic, spotify, source, settings, shuffleSongs, nowPlaying
+    static let standard: Set = [music, playlists, videos, photos, source, settings, shuffleSongs, nowPlaying]
 
     var title: String {
         switch self {
@@ -56,6 +59,7 @@ nonisolated enum MainItem: String, CaseIterable, Sendable {
         case .albums: "Albums"
         case .songs: "Songs"
         case .videos: "Videos"
+        case .photos: "Photos"
         case .appleMusic: "Apple Music"
         case .spotify: "Spotify"
         case .source: "Source"
@@ -97,8 +101,8 @@ nonisolated struct MenuPath: Equatable, Sendable {
 
     /// The list only scrolls once the selection reaches the first or last row on the screen.
     mutating func select(_ row: Int, of count: Int) {
-        let row = max(0, min(row, count - 1)), top = places.last!.top
-        places[places.count - 1] = Place(row: row, top: max(row - fits + 1, min(top, row)))
+        let row = max(0, min(row, count - 1)), line = row - row % screen.columns, top = places.last!.top
+        places[places.count - 1] = Place(row: row, top: max(line - fits + screen.columns, min(top, line)))
     }
 
     /// Rows that arrive above the selected one push it down, so that the same row stays selected. An untouched list stays at its top.
@@ -109,5 +113,5 @@ nonisolated struct MenuPath: Equatable, Sendable {
     }
 
     /// First row to draw. A list that got shorter leaves no gap below it.
-    func top(of count: Int) -> Int { max(0, min(places.last!.top, count - fits)) }
+    func top(of count: Int) -> Int { max(0, min(places.last!.top, (count + screen.columns - 1) / screen.columns * screen.columns - fits)) }
 }

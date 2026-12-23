@@ -67,6 +67,7 @@ enum ScreenColor {
     static let hold = Color(hex: 0xF07C1D)
     static let noCover = [Color(white: 0.96), Color(white: 0.80)]
     static let noCoverNote = Color(white: 0.62)
+    static let noPhoto = Color(white: 0.88)
     static let frame = Color(white: 0.055)
 }
 

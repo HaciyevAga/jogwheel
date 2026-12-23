@@ -355,3 +355,127 @@ extension Box {
         _ = box
     }
 }
+
+extension Box {
+    /// A picture of one color.
+    static func picture(_ color: NSColor, width: Int, height: Int, as type: NSBitmapImageRep.FileType = .jpeg) -> Data {
+        let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: width, pixelsHigh: height, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+        color.setFill()
+        NSRect(x: 0, y: 0, width: width, height: height).fill()
+        NSGraphicsContext.restoreGraphicsState()
+        return rep.representation(using: type, properties: [:])!
+    }
+    @discardableResult func photo(_ path: String, _ color: NSColor = .systemTeal, width: Int = 300, height: Int = 200) throws -> URL { try file(path, Self.picture(color, width: width, height: height)) }
+}
+
+@Suite(.serialized, .timeLimit(.minutes(1))) struct PhotoTests {
+    func photos(_ paths: String...) async throws -> (box: Box, model: PlayerModel) {
+        let box = try Box(keeping: "photosFolder", "source", "volume", "mainMenu")
+        for path in paths { try box.photo("Pictures/\(path)") }
+        let model = PlayerModel()
+        model.media.photos.pick(try box.folder("Pictures"))
+        try await wait { !model.media.photos.isScanning }
+        return (box, model)
+    }
+    func file(_ path: String, in folders: String...) -> FoundFile { FoundFile(path: "/\((folders + [path]).joined(separator: "/"))", folders: folders) }
+
+    @Test func subfoldersAreAlbums() {
+        let files = [file("a.jpg"), file("b.jpg", in: "Rome"), file("c.jpg", in: "Rome", "Day 2"), file("d.jpg", in: "Sea")]
+        let albums = PhotoAlbum.all(in: files)
+        #expect(albums.map(\.name) == [nil, "Rome", "Sea"])
+        #expect(albums.map { $0.photos.map(\.name) } == [["a", "b", "c", "d"], ["b", "c"], ["d"]])
+        #expect(PhotoAlbum.all(in: []).isEmpty)
+    }
+    /// An iPhone saves each Live Photo as a photo and a short video.
+    @Test func livePhotosCountOnce() {
+        let files = [file("IMG_1.HEIC"), file("IMG_1.MOV"), file("IMG_2.MOV"), file("IMG_1.MOV", in: "Other")]
+        #expect(PhotoAlbum.all(in: files)[0].photos == [files[0], files[2], files[3]])
+    }
+    @Test func theMenuListsAlbums() async throws {
+        let (box, model) = try await photos("one.jpg", "Rome/two.jpg", "Rome/three.jpg")
+        model.rows.first { $0.title == "Photos" }!.action()
+        #expect(model.rows.map(\.title) == ["All Photos", "Settings", "Rome"] && model.rows.map(\.detail) == ["3", "", "2"])
+        model.turn(2); model.press(.select)
+        #expect(model.path.screen == .media(.album("Rome")) && model.path.screen.title == "Rome")
+        _ = box
+    }
+    @Test func theWheelAndTheButtonsMoveThroughThumbnails() async throws {
+        let (box, model) = try await photos()
+        let files = (0..<103).map { file("\($0).jpg") }
+        model.media.photos.show(files)
+        model.open(.media(.album(nil)))
+        model.turn(7); #expect(model.path.selected == 7)
+        model.press(.next); #expect(model.path.selected == 27)  // twenty to a screen
+        model.press(.previous); #expect(model.path.selected == 7)
+        #expect(model.hold(.next) && model.path.selected == 102)
+        model.press(.select)
+        #expect(model.path.screen == .media(.photo(nil)) && model.photo == files[102])
+        model.turn(-1); model.press(.previous); #expect(model.photo == files[100])
+        model.press(.menu)
+        #expect(model.path.screen == .media(.album(nil)) && model.path.selected == 100)  // the photo just seen
+        #expect(model.hold(.previous) && model.path.selected == 0)
+        _ = box
+    }
+    @Test func spinningIsFastInALargeAlbum() async throws {
+        let (box, model) = try await photos()
+        model.media.photos.show((0..<5000).map { file("\($0).jpg") })
+        model.open(.media(.album(nil)))
+        for i in 0..<48 { model.spin(1, at: Double(i) / 48) }
+        #expect(model.path.selected > 200)
+        _ = box
+    }
+    @Test func thumbnailsScrollByWholeLines() {
+        let screen = Screen.media(.album(nil))
+        for count in [0, 1, 19, 20, 21, 103] {
+            var path = MenuPath()
+            path.open(screen)
+            for step in [1, 7, 20, 20, -3, 99, -40, 6, -99, 18] {
+                path.move(by: step, of: count)
+                let top = path.top(of: count)
+                #expect(top % 5 == 0 && top <= path.selected && path.selected < top + screen.fits, "\(count) \(step)")
+                #expect(top == 0 || top + screen.fits < count + 5, "no empty line below")
+            }
+        }
+        var path = MenuPath()
+        path.open(screen)
+        path.move(by: 19, of: 103); #expect(path.top(of: 103) == 0)
+        path.move(by: 1, of: 103); #expect(path.top(of: 103) == 5)
+        path.move(by: -15, of: 103); #expect(path.top(of: 103) == 5)
+        path.move(by: -1, of: 103); #expect(path.top(of: 103) == 0)
+    }
+    @Test func onlyTheLatestPicturesAreKept() async throws {
+        let box = try Box(), pictures = PhotoPictures(side: 100, keeping: 10)
+        let files = try (0..<40).map { FoundFile(path: try box.photo("\($0).jpg", width: 900, height: 600).path, folders: []) }
+        for file in files {
+            let picture = try #require(await pictures.load(file))
+            #expect(picture.width == 100 && picture.height < 70)
+        }
+        #expect(files.count { pictures.ready($0) != nil } <= 10 && pictures.ready(files[39]) != nil)
+        #expect(await pictures.load(file("gone.jpg")) == nil)
+    }
+    @Test func videosShowTheirFirstPicture() async throws {
+        let box = try Box()
+        try await box.film("film.mp4", seconds: 0.5)
+        let still = try #require(await PhotoPictures(side: 100, keeping: 10).load(FoundFile(path: box.url.path + "/film.mp4", folders: [])))
+        #expect(still.width == 100 && still.height == 50)
+    }
+    /// Many cameras put black bars into the small picture inside a photo, to make it 4:3.
+    @Test func smallPicturesWithBlackBarsAreNotUsed() async throws {
+        let box = try Box(), small4by3 = Box.picture(.black, width: 160, height: 120), photo = Box.picture(.white, width: 1200, height: 800)
+        func number(_ value: Int, _ bytes: Int) -> Data { Data((0..<bytes).map { UInt8(value >> ($0 * 8) & 0xFF) }) }
+        func entry(_ tag: Int, _ type: Int, _ value: Int) -> Data { number(tag, 2) + number(type, 2) + number(1, 4) + number(value, 4) }
+        // EXIF: one list about the photo, then one about the small picture, then the small picture itself.
+        var exif = Data("Exif\0\0II*\0".utf8) + number(8, 4) + number(1, 2) + entry(0x0112, 3, 1) + number(26, 4)
+        exif += number(3, 2) + entry(0x0103, 3, 6) + entry(0x0201, 4, 68) + entry(0x0202, 4, small4by3.count) + number(0, 4) + small4by3
+        let length = exif.count + 2
+        let file = try box.file("camera.jpg", photo.prefix(2) + Data([0xFF, 0xE1, UInt8(length >> 8), UInt8(length & 0xFF)]) + exif + photo.dropFirst(2))
+        let source = CGImageSourceCreateWithURL(file as CFURL, nil)!
+        let inside = CGImageSourceCreateThumbnailAtIndex(source, 0, [kCGImageSourceThumbnailMaxPixelSize: 100] as CFDictionary)
+        #expect(inside?.height == 75)  // the file is as meant
+        let small = try #require(await PhotoPictures(side: 100, keeping: 10).load(FoundFile(path: file.path, folders: [])))
+        let middle = try #require(NSBitmapImageRep(cgImage: small).colorAt(x: small.width / 2, y: small.height / 2))
+        #expect(middle.brightnessComponent > 0.9 && small.width == 100 && small.height < 70)
+    }
+}

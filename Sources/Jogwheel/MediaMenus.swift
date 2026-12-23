@@ -5,26 +5,47 @@ nonisolated enum Media: Hashable, Sendable {
     /// A folder inside the picked one. The picked one itself is empty here.
     case videos([String])
     case video, videoSettings
+    /// An album's name, or nil for all photos.
+    case photos, album(String?), photo(String?), photoSettings
     case brightness, backlight
 
     var title: String {
         switch self {
         case .videos(let folder): folder.last ?? "Videos"
         case .video: "Video"
-        case .videoSettings: "Settings"
+        case .videoSettings, .photoSettings: "Settings"
+        case .photos: "Photos"
+        case .album(let name), .photo(let name): name ?? "All Photos"
         case .brightness: "Brightness"
         case .backlight: "Backlight"
         }
     }
 
     /// A picture that fills the whole screen, without a title.
-    var isFullScreen: Bool { self == .video }
+    var isFullScreen: Bool {
+        switch self {
+        case .video, .photo: true
+        default: false
+        }
+    }
+
+    /// Rows on one screen, or thumbnails.
+    var fits: Int {
+        switch self {
+        case .album: PhotoGrid.columns * PhotoGrid.lines
+        case .photo: 1
+        default: 8
+        }
+    }
+    var columns: Int { if case .album = self { PhotoGrid.columns } else { 1 } }
 }
 
 /// What the media screens show and play.
 @Observable final class MediaCenter {
-    let videos = FileLibrary(.videos)
+    let videos = FileLibrary(.videos), photos = FileLibrary(.photos)
     let video = VideoPlayback()
+    /// Three screens of thumbnails and more: 10 MB. The large ones are as wide as the screen, on a sharp display: 5 MB.
+    let thumbnails = PhotoPictures(side: 100, keeping: 300), large = PhotoPictures(side: 452, keeping: 8)
 
     private(set) var bar: MediaBar?
     @ObservationIgnored private var barTimer: Task<Void, Never>?
@@ -52,7 +73,7 @@ extension PlayerModel {
 
     func rows(for screen: Media) -> [Row] {
         switch screen {
-        case .video, .brightness: return []
+        case .video, .brightness, .album, .photo: return []
         case .videos(let folder):
             let (folders, files) = media.videos.contents(of: folder)
             return folders.map { name in Row(title: name, opens: true) { [self] in open(.media(.videos(folder + [name]))) } }
@@ -60,6 +81,12 @@ extension PlayerModel {
                 + (folder.isEmpty ? [settings(for: media.videos, .videoSettings)] : [])
         case .videoSettings:
             return [Row(title: "Fit to Screen", detail: media.video.fitsToScreen ? "On" : "Off") { [media] in media.video.fitsToScreen.toggle() }] + folderRows(for: media.videos)
+        case .photos:
+            let albums = media.photos.albums.map { album in
+                Row(title: album.name ?? "All Photos", detail: album.photos.count.formatted(), opens: true) { [self] in open(.media(.album(album.name))) }
+            }
+            return albums.prefix(1) + [settings(for: media.photos, .photoSettings)] + albums.dropFirst()
+        case .photoSettings: return folderRows(for: media.photos)
         case .backlight:
             return Backlight.times.map { time in Row(title: Backlight.title(time), detail: time == backlight.time ? "✓" : "") { [self] in backlight.time = time } }
         }
@@ -84,6 +111,7 @@ extension PlayerModel {
     func note(for screen: Media) -> String? {
         switch screen {
         case .videos([]) where media.videos.files.isEmpty: note(for: media.videos, "Choose a folder of videos to watch them here.")
+        case .photos where media.photos.albums.isEmpty: note(for: media.photos, "Choose a folder of photos to see them here. Folders inside it become albums.")
         default: nil
         }
     }
@@ -104,6 +132,19 @@ extension PlayerModel {
         case (.video, .playPause): media.video.playPause()
         case (.video, .next): media.video.skip(1, volume: files.volume ?? 70)
         case (.video, .previous): media.video.skip(-1, volume: files.volume ?? 70)
+        case (.album(let name), .select):
+            let i = path.selected
+            open(.media(.photo(name)))
+            move(to: i)
+        case (.photo, .menu):
+            let i = path.selected
+            back()
+            move(to: i)
+        case (.photo, .select), (.photo, .playPause), (.album, .playPause):
+            guard let photo, photo.isVideo else { return false }
+            play(photo, among: [photo])
+        case (.album, .next), (.photo, .next): move(to: path.selected + path.fits)
+        case (.album, .previous), (.photo, .previous): move(to: path.selected - path.fits)
         case (.videos(let folder), .playPause):
             // Play works like the centre button on a video. On other rows it is the music's.
             let (folders, files) = media.videos.contents(of: folder), i = path.selected - folders.count
@@ -120,9 +161,29 @@ extension PlayerModel {
         case (.media(.video), .next), (.media(.video), .previous):
             media.show(.position)
             return media.video.scrub(button == .next ? 1 : -1)
+        case (.media(.album), .next), (.media(.photo), .next):
+            move(to: count - 1)
+            return true
+        case (.media(.album), .previous), (.media(.photo), .previous):
+            move(to: 0)
+            return true
         default: return nil
         }
     }
+
+    // MARK: Photos
+
+    /// The album on the screen.
+    var album: PhotoAlbum? {
+        switch path.screen {
+        case .media(.album(let name)), .media(.photo(let name)): media.photos.albums.first { $0.name == name }
+        default: nil
+        }
+    }
+    /// The photo on the screen, or the highlighted one.
+    var photo: FoundFile? { album.flatMap { $0.photos.indices.contains(path.selected) ? $0.photos[path.selected] : nil } }
+
+    // MARK: Wheel
 
     /// Whether the wheel changed something, or nil if it moves through a list here.
     func mediaTurns(_ steps: Int) -> Bool? {
@@ -179,6 +240,8 @@ struct MediaView: View {
     var body: some View {
         switch screen {
         case .video: VideoView(model: model)
+        case .album: if let album = model.album { PhotoGrid(model: model, album: album) }
+        case .photo: if let album = model.album { PhotoView(model: model, album: album) }
         case .brightness: BrightnessView(model: model)
         default: MenuView(model: model)
         }

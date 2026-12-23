@@ -252,13 +252,16 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
     /// The wheel. Spinning fast speeds through long lists; the arrow keys use `turn`, so they always move one row.
     func spin(_ steps: Int, at time: Double = ProcessInfo.processInfo.systemUptime) {
         guard path.screen != .nowPlaying else { return turn(steps) }
-        let wanted = speed.rows(for: steps, at: time, of: rows.count)
+        let wanted = speed.rows(for: steps, at: time, of: count)
         turn(wanted)
         guard abs(wanted) > abs(steps), let first = selectedName?.first else { return }
         letter = first.uppercased()
         letterTimer?.cancel()
         letterTimer = Task { try? await Task.sleep(for: .milliseconds(600)); if !Task.isCancelled { letter = nil } }
     }
+
+    /// What the wheel moves through. Thousands of photos aren't worth thousands of rows.
+    var count: Int { album?.photos.count ?? rows.count }
 
     var highlighted: Row? {
         let rows = rows
@@ -314,7 +317,7 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
     }
 
     func move(to row: Int) {
-        let count = rows.count
+        let count = count
         path.select(row, of: count)
         guard path.selected > count - 10 else { return }
         switch path.screen {
@@ -484,6 +487,7 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
         case .albums: { [self] in open(.albums) }
         case .songs: { [self] in open(.songs) }
         case .videos: { [self] in open(.media(.videos([]))); media.videos.refresh() }
+        case .photos: { [self] in open(.media(.photos)); media.photos.refresh() }
         case .appleMusic: { [self] in open(.appleMusic); Task { await loadAppleMusic() } }
         case .spotify: { [self] in open(.spotify); Task { await account.loadPlaylists() } }
         case .source: { [self] in open(.source) }
