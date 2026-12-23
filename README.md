@@ -18,6 +18,8 @@
 
 </div>
 
+https://github.com/user-attachments/assets/c42be6de-1f21-4585-8130-5e4d5e23e2c4
+
 ## Features
 
 - **Remote:** shows and controls what is playing in Apple Music, Spotify, or other apps such as YouTube Music in a browser.
