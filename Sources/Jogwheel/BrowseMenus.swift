@@ -2,7 +2,7 @@ import Foundation
 
 /// The iPod's other ways to browse the user's own files. Each is a `Screen` too, as `.browse(…)`.
 nonisolated enum Browse: Hashable, Sendable {
-    case genres, composers, compilations
+    case genres, composers, compilations, musicMenu
     /// What a part of the library has: its artists, its albums, the songs of one of those albums, or all of its songs.
     case artists(Part), albums(Part), album(String, in: Part), songs(Part)
 
@@ -11,6 +11,7 @@ nonisolated enum Browse: Hashable, Sendable {
         case .genres: "Genres"
         case .composers: "Composers"
         case .compilations: "Compilations"
+        case .musicMenu: "Music Menu"
         case .artists(let part), .albums(let part), .songs(let part): part.title
         case .album(let name, _): name
         }
@@ -40,6 +41,14 @@ extension PlayerModel {
         case .albums(let part): [allSongs(part)] + library.albums(in: part).map { albumRow($0, .browse(.album($0.name, in: part)), counts: part.artist != nil) }
         case .album(let name, let part): songRows(Album(name: name, songs: library.songs(in: part).filter { $0.album == name }).songs, showArtist: false)
         case .songs(let part): songRows(library.songs(in: part), showArtist: part.artist == nil)
+        case .musicMenu:
+            MainItem.ofMusic.map { item in Row(title: item.title, detail: musicMenu.contains(item) ? "✓" : "") { [self] in musicMenu.formSymmetricDifference([item]) } }
+                + [Row(title: "Reset Menu") { [self] in
+                    musicMenu = MainItem.standardOfMusic
+                    // Forgotten rather than saved, so that items of later versions can appear.
+                    UserDefaults.standard.removeObject(forKey: "musicMenu")
+                    show("The Music menu is back to normal.")
+                }]
         }
     }
 

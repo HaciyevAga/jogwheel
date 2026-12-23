@@ -104,3 +104,24 @@ extension MusicFolderTests {
         return file
     }
 }
+
+@Suite struct MusicMenuTests {
+    @Test func itemsCanBePickedAndReset() {
+        func forget() { UserDefaults.standard.removeObject(forKey: "musicMenu") }
+        forget()
+        defer { forget() }
+        let model = PlayerModel()
+        func music(_ model: PlayerModel) -> [String] { model.library.show([track("Drift")]); model.open(.music); return model.rows.map(\.title) }
+        let usual = music(model)
+        #expect(!usual.contains("Compilations") && usual.last == "Add Music…")
+        model.open(.settings)
+        model.rows.first { $0.title == "Music Menu" }!.action()
+        #expect(model.rows.last?.title == "Reset Menu")
+        for title in ["Compilations", "Songs"] { model.rows.first { $0.title == title }!.action() }
+        #expect(model.rows.filter { $0.detail == "✓" }.map(\.title).contains("Compilations"))
+        #expect(music(PlayerModel()) == usual.flatMap { $0 == "Songs" ? ["Compilations"] : [$0] })  // remembered, in the usual order
+        model.open(.browse(.musicMenu))
+        model.rows.last!.action()
+        #expect(music(model) == usual && UserDefaults.standard.object(forKey: "musicMenu") == nil)
+    }
+}

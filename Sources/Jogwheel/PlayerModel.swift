@@ -52,6 +52,10 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
         didSet { UserDefaults.standard.set(mainMenu.map(\.rawValue), forKey: "mainMenu") }
     }
 
+    var musicMenu = (UserDefaults.standard.stringArray(forKey: "musicMenu")?.compactMap(MainItem.init)).map(Set.init) ?? MainItem.standardOfMusic {
+        didSet { UserDefaults.standard.set(musicMenu.map(\.rawValue), forKey: "musicMenu") }
+    }
+
     @ObservationIgnored var onKeepOnTop: (Bool) -> Void = { _ in }
     @ObservationIgnored var playClick: () -> Void = {}
     @ObservationIgnored var chooseFolder: () -> Void = {}
@@ -336,7 +340,7 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
         case .main: return MainItem.allCases.filter(mainMenu.contains).map(row)
         case .music:
             guard !library.songs.isEmpty else { return [row(.playlists)] + (library.isScanning ? [] : [addFolder]) }
-            return [MainItem.playlists, .artists, .albums, .songs, .genres, .composers].map(row) + [addFolder]
+            return MainItem.ofMusic.filter(musicMenu.contains).map(row) + [addFolder]
         case .playlists:
             // Spotify comes last, because its list grows at the end while you scroll.
             return (library.songs.isEmpty ? [] : [link("My Files", .songs, plays: .files(library.songs))]) + appleMusicPart + spotifyPart
@@ -371,7 +375,7 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
             var rows = [link("About", .about), link("Color", .color, detail: color.title), row(.appleMusic), row(.spotify),
                         Row(title: "Shuffle", detail: files.shuffle.title) { [self] in files.shuffle = files.shuffle.following },
                         Row(title: "Repeat", detail: files.repeatMode.title) { [self] in files.repeatMode = files.repeatMode.following },
-                        link("Main Menu", .mainMenu),
+                        link("Main Menu", .mainMenu), link("Music Menu", .browse(.musicMenu)),
                         Row(title: "Clicker", detail: clicks ? "On" : "Off") { [self] in clicks.toggle() },
                         Row(title: "Font", detail: typeface.title) { [self] in typeface = typeface.other },
                         Row(title: "Keep on Top", detail: keepOnTop ? "On" : "Off") { [self] in keepOnTop.toggle() },
