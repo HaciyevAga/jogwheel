@@ -1,8 +1,26 @@
+<div align="center">
+
+<img src="docs/images/icon.webp" width="128" alt="">
+
 # Jogwheel
 
-A small music player that floats on your Mac. You run it with a wheel you turn.
+**A small music player that floats on your Mac. You run it with a wheel you turn.**
 
-<p align="center"><img src="docs/images/jogwheel.webp" width="650" alt="Three players side by side in silver, black and gray. They show the main menu, a list of albums with covers, and the song that is playing."></p>
+[![Release](https://img.shields.io/github/v/release/HaciyevAga/jogwheel?include_prereleases&label=release&color=0388CD)](https://github.com/HaciyevAga/jogwheel/releases)
+[![Needs macOS 15 or later](https://img.shields.io/badge/macOS-15%2B-0388CD?logo=apple)](#install)
+[![Runs on Apple silicon and Intel](https://img.shields.io/badge/Apple%20silicon%20%26%20Intel-0388CD)](#install)
+[![Made with Swift 6.2](https://img.shields.io/badge/Swift-6.2-F05138?logo=swift&logoColor=white)](#build)
+[![MIT license](https://img.shields.io/github/license/HaciyevAga/jogwheel?color=0388CD)](LICENSE)
+
+[![Download for Mac](https://img.shields.io/badge/Download_for_Mac-F2B632?style=for-the-badge&logo=apple&logoColor=black)](https://github.com/HaciyevAga/jogwheel/releases)
+
+[What's new](https://github.com/HaciyevAga/jogwheel/releases) · [Features](#features) · [Install](#install) · [Use](#use) · [Guide](#guide) · [Privacy](#privacy-and-security) · [Known limits](#known-limits)
+
+</div>
+
+https://github.com/user-attachments/assets/c42be6de-1f21-4585-8130-5e4d5e23e2c4
+
+## Features
 
 - **Remote:** shows and controls what is playing in Apple Music, Spotify, or other apps such as YouTube Music in a browser.
 - **Player:** plays your own MP3, AAC, ALAC, FLAC, WAV and AIFF files, with an equalizer, star ratings and lyrics.
@@ -12,9 +30,38 @@ A small music player that floats on your Mac. You run it with a wheel you turn.
 - **Videos, photos and notes:** plays the videos in a folder you choose, shows your photos one by one or as a slideshow with music, and opens text files.
 - **Extras:** clocks, alarms, a stopwatch, your calendars, voice memos and games.
 
-Needs macOS 15 or later. No account, no tracking.
+No account, no tracking, no third-party code. Free and open source.
+
+<table>
+  <tr>
+    <td width="33%"><img src="docs/images/screen-cover-flow.webp" alt="A row of album covers, the middle one facing you."><br><b>Cover Flow</b><br>Flip through your albums</td>
+    <td width="33%"><img src="docs/images/screen-now-playing.webp" alt="A song with its cover, four stars and a progress bar."><br><b>Now Playing</b><br>Stars, lyrics, volume, shuffle</td>
+    <td width="33%"><img src="docs/images/screen-photos.webp" alt="A grid of small photos."><br><b>Photos</b><br>Slideshows with your music</td>
+  </tr>
+  <tr>
+    <td><img src="docs/images/screen-clocks.webp" alt="Clocks of four cities, light by day and dark by night."><br><b>Clocks</b><br>And alarms, calendars, a stopwatch</td>
+    <td><img src="docs/images/screen-rebound.webp" alt="A brick game with a paddle and a ball."><br><b>Rebound</b><br>The wheel moves the paddle</td>
+    <td><img src="docs/images/screen-solitaire.webp" alt="A game of Solitaire."><br><b>Solitaire</b><br>And a quiz about your own songs</td>
+  </tr>
+</table>
+
+It comes in silver, black and gray:
+
+<p align="center"><img src="docs/images/jogwheel.webp" width="650" alt="Three players side by side in silver, black and gray. They show the main menu, a list of albums with covers, and the song that is playing."></p>
+
+### What works with what
+
+| | Your own files | Apple Music | Spotify | Browser and other apps |
+|---|:---:|:---:|:---:|:---:|
+| Play, pause, skip, move through the song | ✓ | ✓ | ✓ | ✓ |
+| Cover art | ✓ | ✓ | ✓ | |
+| Volume with the wheel | ✓ | ✓ | ✓ | |
+| Pick a playlist on the wheel | ✓ | ✓ | with Premium | |
+| Cover Flow, search, stars, lyrics, equalizer | ✓ | | | |
 
 ## Install
+
+Needs macOS 15 or later, on a Mac with Apple silicon or Intel.
 
 1. Download `Jogwheel.dmg` from [Releases](https://github.com/HaciyevAga/jogwheel/releases), open it, and drag Jogwheel to Applications.
 2. Open it. macOS will block it, because the app isn't signed with a paid Apple developer account.
@@ -39,6 +86,13 @@ Needs macOS 15 or later. No account, no tracking.
 
 Spin the wheel faster to speed through long lists; in your own music, a large letter shows where you are. Your albums show their covers, four to a screen. Turn the clicking sound off with **Clicker** in Settings. **Color** in Settings changes the body to silver, black or gray.
 
+## Guide
+
+Everything in detail. Click a line to open it.
+
+<details>
+<summary><b>The player and its settings</b></summary>
+
 Your own files pause when you unplug your headphones, or when Bluetooth headphones disconnect. Press Play to go on.
 
 On Now Playing, the wheel changes the volume. Press the centre button to move through the song instead, and again to shuffle your own files: **Songs** mixes the list you picked, **Albums** plays the current album in order, then a random other album from your library, and so on. Shuffle is in Settings too. Browsers have no separate volume here, so for them the wheel always moves through the song.
@@ -55,23 +109,35 @@ Choose what the main menu shows in **Settings > Main Menu**. Everything under Ex
 
 Switched off, Jogwheel pauses and its screen is black. Any button wakes it. **Settings > Backlight** darkens the screen by itself when you haven't used the wheel for a while; normally it stays on. **Settings > Brightness** makes it dimmer.
 
-### Videos
+</details>
+
+<details>
+<summary><b>Videos</b></summary>
 
 Open **Videos** in the main menu and choose a folder. Folders inside it are shown as folders. Your music pauses while a video plays, and goes on afterwards.
 
 During a video, the wheel changes the volume. Press the centre button to move through the video instead, and again to change the brightness. **Fit to Screen**, in Videos > Settings, fills the screen and cuts off the edges.
 
-### Photos
+</details>
+
+<details>
+<summary><b>Photos</b></summary>
 
 Open **Photos** in the main menu and choose a folder. The folders inside it are its albums. Choose an album for its thumbnails, and a thumbnail to see it in full. The wheel then goes through the photos.
 
 Press the centre button on a photo to start a slideshow, or Play on an album or a thumbnail. **Photos > Settings** has its music, the time per slide, repeat, shuffle and transitions. During a slideshow, the wheel changes the volume, or the brightness after a press of the centre button. At a video it waits: press Play to watch it, or Next to go on.
 
-### Notes
+</details>
+
+<details>
+<summary><b>Notes</b></summary>
 
 Open **Extras > Notes** and choose a folder with text files (`.txt`). The wheel scrolls through a note.
 
-### Your own music
+</details>
+
+<details>
+<summary><b>Your own music</b></summary>
 
 **Music** has Cover Flow, Playlists, Artists, Albums, Songs, Genres, Composers, Audiobooks and Search. **Settings > Music Menu** picks what it shows, and can add Compilations, the albums by various artists. Next to the main menu, covers from your library come by at random.
 
@@ -81,7 +147,10 @@ Open **Extras > Notes** and choose a folder with text files (`.txt`). The wheel 
 
 With **Reduce Motion** on in your Mac's Accessibility settings, covers change place without gliding or turning.
 
-### Sound
+</details>
+
+<details>
+<summary><b>Sound</b></summary>
 
 These are in Settings, and change how your own files sound. Videos follow only the Volume Limit:
 
@@ -89,11 +158,17 @@ These are in Settings, and change how your own files sound. Videos follow only t
 - **Volume Limit** sets how loud your files can get. Turn the wheel to the loudest volume you want and press the centre button. A small triangle on the volume bar then marks the limit. To remove it, set it to the end of the bar.
 - **Sound Check** makes all songs equally loud. Jogwheel listens to each file itself, so this also works for files without volume tags. A song that it hasn't heard yet may change its volume in the first second.
 
-### Audiobooks
+</details>
+
+<details>
+<summary><b>Audiobooks</b></summary>
 
 **Music > Audiobooks** lists the M4B files in your music folders. They stay out of Songs, Albums and shuffle. Choose a book to see its chapters. **Resume** goes on where you stopped, and so does pressing Play on a book in the list. While a book plays, Previous and Next go from chapter to chapter. **Settings > Audiobooks** makes the reader slower or faster, without changing the voice.
 
-### Extras
+</details>
+
+<details>
+<summary><b>Extras</b></summary>
 
 - **Clocks** shows the time in other cities, next to your own. **Settings > Date & Time** has the 24-hour clock and the time in the title bar. The time itself comes from your Mac.
 - **Alarms** ring once or repeat, with a tone or one of your playlists and a label. Any button stops a tone, and Play stops a playlist. **Sleep Timer**, in the same menu, switches Jogwheel off after 15 minutes to 2 hours: whatever plays pauses, and the screen goes black.
@@ -106,13 +181,21 @@ These are in Settings, and change how your own files sound. Videos follow only t
 
 **Settings > Reset Settings** puts every setting back to how it was at first. Your folders, playlists, ratings, places in audiobooks, Spotify login and whatever you saved in Extras stay.
 
-### Apple Music
+</details>
+
+<details>
+<summary><b>Apple Music</b></summary>
 
 **Playlists** shows all your songs and your playlists. If the Music app is closed, choose **Open Apple Music** there. The first time, macOS asks whether Jogwheel may control Music.
 
-### Spotify playlists
+</details>
+
+<details>
+<summary><b>Spotify playlists</b></summary>
 
 The remote works without this. To browse playlists you need Spotify Premium and your own free Client ID, because Spotify limits each ID to five people. Choose **Playlists > Connect Spotify** and follow the steps. Your playlists then appear in the same list. Spotify ends the login after about six months, and only lists songs from playlists you made; others can still be played whole.
+
+</details>
 
 ## Privacy and security
 
