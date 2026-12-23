@@ -15,6 +15,7 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
     let covers = SmallCovers()
     let power = BatteryMonitor()
     let headphones = Headphones()
+    let extras = Extras()
     let account: SpotifyLibrary
 
     private(set) var path = MenuPath()
@@ -318,6 +319,13 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
         path.open(screen)
     }
 
+    /// Back to a screen the user came through.
+    func back(to screen: Screen) {
+        goingBack = true
+        show(.progress)
+        while path.screen != screen, path.screen != .main { path.back() }
+    }
+
     func show(_ text: String) {
         message = text
         AccessibilityNotification.Announcement(text).post()
@@ -372,6 +380,7 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
         case .playlist(_, _, let uri):
             return [Row(title: "Play All") { [self] in playSpotify(uri) }]
                 + account.songs.map { s in Row(title: s.name, detail: s.artist) { [self] in playSpotify(s.uri, in: uri) } }
+        case .extra(let extra): return rows(for: extra)
         case .source:
             return SourceChoice.allCases.map { c in Row(title: c.title, detail: c == choice ? "✓" : "") { [self] in choice = c } }
         case .color:
@@ -382,6 +391,7 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
                         Row(title: "Repeat", detail: files.repeatMode.title) { [self] in files.repeatMode = files.repeatMode.following },
                         link("Main Menu", .mainMenu),
                         Row(title: "Clicker", detail: clicks ? "On" : "Off") { [self] in clicks.toggle() },
+                        link("Date & Time", .extra(.dateAndTime)),
                         Row(title: "Font", detail: typeface.title) { [self] in typeface = typeface.other },
                         Row(title: "Keep on Top", detail: keepOnTop ? "On" : "Off") { [self] in keepOnTop.toggle() },
                         addFolder]
@@ -446,7 +456,7 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
         path.insert(appleMusicPart.count - before, at: (library.songs.isEmpty ? 0 : 1) + before, in: .playlists)
     }
 
-    private func row(_ item: MainItem) -> Row {
+    func row(_ item: MainItem) -> Row {
         let action: () -> Void = switch item {
         case .music: { [self] in open(.music) }
         case .playlists: { [self] in open(.playlists); Task { await loadAppleMusic() }; Task { await account.loadPlaylists() } }
@@ -456,6 +466,7 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
         case .appleMusic: { [self] in open(.appleMusic); Task { await loadAppleMusic() } }
         case .spotify: { [self] in open(.spotify); Task { await account.loadPlaylists() } }
         case .source: { [self] in open(.source) }
+        case .extras, .clocks: { [self] in openExtra(item) }
         case .settings: { [self] in open(.settings) }
         // With nothing to shuffle, Music says how to add songs.
         case .shuffleSongs: { [self] in if library.songs.isEmpty { open(.music) } else { playFiles(library.songs, shuffled: .songs) } }
@@ -479,6 +490,7 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
         case .spotify: account.playlistsLoad.problem ?? (account.playlistsLoad.isLoading ? "Loading…" : nil)
         case .liked, .playlist:
             account.songsLoad.problem ?? (account.songsLoad.isLoading ? "Loading…" : account.songs.isEmpty ? "Spotify only lists songs from playlists you made." : nil)
+        case .extra(let extra): note(for: extra)
         case .source where choice == .auto: "Follows whichever app is playing."
         default: nil
         }

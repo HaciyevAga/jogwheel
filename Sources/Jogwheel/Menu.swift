@@ -4,6 +4,7 @@ nonisolated enum Screen: Hashable, Sendable {
     case main, nowPlaying, music, playlists, artists, artist(String), albums, album(String, by: String?), songs
     case appleMusic, applePlaylist(id: String, name: String)
     case spotify, liked, playlist(id: String, name: String, uri: String), source, settings, about, color, mainMenu
+    case extra(Extra)
 
     var title: String {
         switch self {
@@ -26,6 +27,7 @@ nonisolated enum Screen: Hashable, Sendable {
         case .about: "About"
         case .color: "Color"
         case .mainMenu: "Main Menu"
+        case .extra(let extra): extra.title
         }
     }
 
@@ -33,6 +35,7 @@ nonisolated enum Screen: Hashable, Sendable {
     var fits: Int {
         switch self {
         case .albums, .artist: 4
+        case .extra(let extra): extra.fits
         default: 8
         }
     }
@@ -40,8 +43,8 @@ nonisolated enum Screen: Hashable, Sendable {
 
 /// What the main menu can show, in this order. The user picks in Settings > Main Menu.
 nonisolated enum MainItem: String, CaseIterable, Sendable {
-    case music, playlists, artists, albums, songs, appleMusic, spotify, source, settings, shuffleSongs, nowPlaying
-    static let standard: Set = [music, playlists, source, settings, shuffleSongs, nowPlaying]
+    case music, playlists, artists, albums, songs, appleMusic, spotify, source, extras, clocks, settings, shuffleSongs, nowPlaying
+    static let standard: Set = [music, playlists, source, extras, settings, shuffleSongs, nowPlaying]
 
     var title: String {
         switch self {
@@ -53,6 +56,8 @@ nonisolated enum MainItem: String, CaseIterable, Sendable {
         case .appleMusic: "Apple Music"
         case .spotify: "Spotify"
         case .source: "Source"
+        case .extras: "Extras"
+        case .clocks: "Clocks"
         case .settings: "Settings"
         case .shuffleSongs: "Shuffle Songs"
         case .nowPlaying: "Now Playing"

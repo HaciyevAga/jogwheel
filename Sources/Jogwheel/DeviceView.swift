@@ -10,7 +10,7 @@ import SwiftUI
 
 extension PlayerModel {
     /// Text on the screen, in the typeface the user picked. `size` and `weight` count for Helvetica only.
-    fileprivate func label(_ text: String, _ size: CGFloat = 12, _ weight: Font.Weight = .bold) -> Text { Text(text).font(typeface.font(size, weight, for: text)) }
+    func label(_ text: String, _ size: CGFloat = 12, _ weight: Font.Weight = .bold) -> Text { Text(text).font(typeface.font(size, weight, for: text)) }
 }
 
 private func vertical(_ colors: [Color]) -> LinearGradient { LinearGradient(colors: colors, startPoint: .top, endPoint: .bottom) }
@@ -277,9 +277,13 @@ struct ScreenView: View {
     var body: some View {
         HStack(spacing: 0) {
             VStack(spacing: 0) {
-                TitleBar(model: model)
+                TitleBar(model: model, isSplit: isSplit)
                 Group {
-                    if model.path.screen == .nowPlaying { NowPlayingView(model: model) } else { MenuView(model: model) }
+                    switch model.path.screen {
+                    case .nowPlaying: NowPlayingView(model: model)
+                    case .extra(let extra): ExtraView(model: model, extra: extra)
+                    default: MenuView(model: model)
+                    }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                 .id(model.path.stack)
@@ -319,12 +323,12 @@ struct ScreenView: View {
 /// The menu's title, then Hold, play and battery. Like the original's, but two points taller so the letters fit.
 private struct TitleBar: View {
     static let height = 16.0
-    let model: PlayerModel
+    let model: PlayerModel, isSplit: Bool
 
     var body: some View {
         // Tight, so that half a screen fits "Jogwheel" and all three icons.
         HStack(spacing: 1.5) {
-            model.label(model.path.screen.title, 11).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+            TitleText(model: model, title: model.path.screen.title, isSplit: isSplit)
             if model.isLocked { Image(systemName: "lock.fill").font(.system(size: 8.5)).frame(width: 7).foregroundStyle(ScreenColor.icon).accessibilityLabel("Hold is on") }
             if let now = model.nowPlaying {
                 Image(systemName: now.isPlaying ? "play.fill" : "pause.fill").font(.system(size: 9)).frame(width: 7.5)
