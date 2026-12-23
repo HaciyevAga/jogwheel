@@ -4,7 +4,7 @@ nonisolated enum Screen: Hashable, Sendable {
     case main, nowPlaying, music, playlists, artists, artist(String), albums, album(String, by: String?), songs
     case appleMusic, applePlaylist(id: String, name: String)
     case spotify, liked, playlist(id: String, name: String, uri: String), source, settings, about, color, mainMenu
-    case equalizer
+    case equalizer, volumeLimit
 
     var title: String {
         switch self {
@@ -28,6 +28,7 @@ nonisolated enum Screen: Hashable, Sendable {
         case .color: "Color"
         case .mainMenu: "Main Menu"
         case .equalizer: "EQ"
+        case .volumeLimit: "Volume Limit"
         }
     }
 

@@ -5,7 +5,7 @@ import SwiftUI
 import Testing
 @testable import Jogwheel
 
-/// Off by default. Set AUDIO_DIR to a folder of tagged songs, SNAPSHOT_DIR to save pictures of the screens,
+/// Off by default. Set AUDIO_DIR to a folder of tagged songs, SNAPSHOT_DIR to save pictures of the screens (ONLY=sound for those whose name has "sound"),
 /// MUSIC_CHECK=1 to read and quietly play your first Music playlist, WINDOW_CHECK=1 to briefly open the player over your windows,
 /// README_DIR to remake the README's photo and video (see ReadmePictures below).
 nonisolated private func folder(_ name: String) -> URL? { ProcessInfo.processInfo.environment[name].map { URL(fileURLWithPath: $0) } }
@@ -168,6 +168,7 @@ nonisolated private func folder(_ name: String) -> URL? { ProcessInfo.processInf
         /// With a desktop color, the player is pictured in front of a plain window of that color.
         func shot(_ name: String, on desktop: NSColor? = nil) async throws {
             count += 1
+            if let only = ProcessInfo.processInfo.environment["ONLY"], !name.contains(only) { return }
             let window = DevicePanel(model: model)
             // On the sharpest screen, for the best picture.
             if let screen = NSScreen.screens.max(by: { $0.backingScaleFactor < $1.backingScaleFactor }) { window.setFrameOrigin(NSPoint(x: screen.frame.midX, y: screen.frame.midY - 230)) }
@@ -252,6 +253,7 @@ nonisolated private func folder(_ name: String) -> URL? { ProcessInfo.processInf
         model.turn(1)
         try await shot("playing-shuffle-albums")
         model.press(.menu); model.press(.menu)
+        try await soundPictures(of: model, shot)
         model.isLocked = true
         try await shot("main-with-cover-on-hold")
         model.isLocked = false
@@ -268,6 +270,32 @@ nonisolated private func folder(_ name: String) -> URL? { ProcessInfo.processInf
         model.color = .silver
         model.show("A music folder isn't available. Reconnect its drive, or add it again in Settings.")
         try await shot("message")
+    }
+}
+
+extension ManualChecks {
+    /// The equalizer, the volume limit and so on. A song from a file is loaded.
+    private func soundPictures(of model: PlayerModel, _ shot: (String, NSColor?) async throws -> Void) async throws {
+        let keys = ["equalizer", "volumeLimit"], before = keys.map { UserDefaults.standard.object(forKey: $0) }
+        defer { for (key, value) in zip(keys, before) { UserDefaults.standard.set(value, forKey: key) } }
+        model.files.equalizer = .rock
+        model.files.volumeLimit = 100
+        model.open(.settings); model.move(to: 7)
+        try await shot("sound-settings", nil)
+        model.rows.first { $0.title == "EQ" }!.action()
+        try await shot("sound-equalizer", nil)
+        model.press(.menu); model.open(.volumeLimit); model.turn(5)
+        try await shot("sound-volume-limit", nil)
+        model.press(.select)
+        try await shot("sound-volume-limit-set", nil)
+        model.turn(-9)
+        try await shot("sound-volume-limit-change", nil)
+        _ = model.hold(.menu)
+        model.open(.nowPlaying); model.turn(-3)
+        try await shot("sound-volume-with-limit", nil)
+        _ = model.hold(.menu)
+        model.files.volumeLimit = 100
+        model.files.equalizer = .off
     }
 }
 

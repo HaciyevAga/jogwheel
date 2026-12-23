@@ -78,6 +78,13 @@ nonisolated struct PlayQueue: Sendable {
     var equalizer = Equalizer(rawValue: UserDefaults.standard.string(forKey: "equalizer") ?? "") ?? .off {
         didSet { UserDefaults.standard.set(equalizer.rawValue, forKey: "equalizer"); sound.equalizer = equalizer }
     }
+    /// No song gets louder than this. 100 is no limit.
+    var volumeLimit = UserDefaults.standard.object(forKey: "volumeLimit") as? Int ?? 100 {
+        didSet { UserDefaults.standard.set(volumeLimit, forKey: "volumeLimit"); setVolume(volume!) }
+    }
+    /// While the limit is being picked, everything is this loud. Afterwards the volume is back where it was.
+    var volumeTrial: Int? { didSet { sound.volume = loudness } }
+    private var loudness: Float { Float(volumeTrial ?? min(volume!, volumeLimit)) / 100 }
     /// The whole library, for shuffling albums.
     @ObservationIgnored var albums: () -> [Album] = { [] }
     @ObservationIgnored var onChange: () -> Void = {}
@@ -87,7 +94,7 @@ nonisolated struct PlayQueue: Sendable {
     @ObservationIgnored private var remoteReady = false
 
     init() {
-        sound.volume = Float(volume ?? 70) / 100
+        sound.volume = loudness
         sound.equalizer = equalizer
         sound.onEnd = { [weak self] in self?.finished() }
         sound.onOutputChange = { [weak self] in self?.publish() }
@@ -164,8 +171,8 @@ nonisolated struct PlayQueue: Sendable {
     }
 
     func setVolume(_ value: Int) {
-        volume = max(0, min(100, value))
-        sound.volume = Float(volume!) / 100
+        volume = max(0, min(volumeLimit, value))
+        sound.volume = loudness
         UserDefaults.standard.set(volume, forKey: "volume")
     }
 

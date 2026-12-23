@@ -226,3 +226,58 @@ final class Studio {
         #expect(LocalPlayer().equalizer == .rock && LocalPlayer().sound.equalizer == .rock)
     }
 }
+
+@Suite(.timeLimit(.minutes(1))) struct VolumeLimitTests {
+    /// A player with its own settings, and a way to put the shared ones back.
+    private func start() -> (PlayerModel, () -> Void) {
+        let keys = ["volume", "volumeLimit", "source"], before = keys.map { UserDefaults.standard.object(forKey: $0) }, model = PlayerModel()
+        model.choice = .files
+        model.files.volumeLimit = 100
+        model.files.setVolume(50)
+        return (model, { for (key, value) in zip(keys, before) { UserDefaults.standard.set(value, forKey: key) } })
+    }
+
+    @Test func theWheelTriesAVolumeAndTheCentreButtonMakesItTheLimit() {
+        let (model, putBack) = start()
+        defer { putBack() }
+        var clicks = 0
+        model.playClick = { clicks += 1 }
+        model.open(.settings)
+        model.rows.first { $0.title == "Volume Limit" }!.action()
+        #expect(model.path.screen == .volumeLimit && model.files.volumeTrial == 50)  // starts at the current volume
+        model.spin(4)
+        #expect(model.files.volumeTrial == 62 && model.files.sound.volume == 0.62 && model.files.volumeLimit == 100 && clicks == 1)
+        model.press(.select)
+        #expect(model.files.volumeLimit == 62 && model.path.screen == .volumeLimit)
+        model.turn(99); #expect(model.files.volumeTrial == 100 && clicks == 2)
+        model.turn(1); #expect(clicks == 2)
+        model.press(.menu)
+        // What was only tried is forgotten, and the volume is what it was.
+        #expect(model.path.screen == .settings && model.files.volumeLimit == 62 && model.volume == 50 && model.files.sound.volume == 0.5)
+        #expect(model.rows.first { $0.title == "Volume Limit" }?.detail == "62%")
+        #expect(LocalPlayer().volumeLimit == 62)
+    }
+    @Test func nothingGetsLouderThanTheLimit() {
+        let (model, putBack) = start()
+        defer { putBack() }
+        model.files.volumeLimit = 40
+        #expect(model.volume == 40 && model.files.sound.volume == 0.4)
+        model.files.setVolume(90); #expect(model.volume == 40)
+        model.open(.nowPlaying)
+        var clicks = 0
+        model.playClick = { clicks += 1 }
+        model.turn(1); #expect(model.volume == 40 && clicks == 0 && model.bar == .volume)
+        model.turn(-1); #expect(model.volume == 37 && clicks == 1)
+        // All the way up is no limit again.
+        model.files.volumeLimit = 100
+        model.turn(1); #expect(model.volume == 40)
+        model.turn(99); #expect(model.volume == 100)
+    }
+    @Test func goingToTheMainMenuEndsTheTrialToo() {
+        let (model, putBack) = start()
+        defer { putBack() }
+        model.open(.settings); model.open(.volumeLimit)
+        model.turn(10); #expect(model.files.sound.volume == 0.8)
+        #expect(model.hold(.menu) && model.files.volumeTrial == nil && model.files.sound.volume == 0.5)
+    }
+}

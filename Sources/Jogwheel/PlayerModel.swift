@@ -17,7 +17,9 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
     let headphones = Headphones()
     let account: SpotifyLibrary
 
-    private(set) var path = MenuPath()
+    private(set) var path = MenuPath() {
+        didSet { if path.screen != oldValue.screen { files.volumeTrial = path.screen == .volumeLimit ? files.volume : nil } }
+    }
     private(set) var goingBack = false
     private(set) var active = SourceKind.system
     private(set) var artwork: NSImage?
@@ -203,7 +205,7 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
                 // Without a volume, the wheel always moves through the song.
                 let bars: [Bar] = [.progress] + (volume == nil ? [] : [.position]) + (active == .files ? [.shuffle] : [])
                 show(bars[((bars.firstIndex(of: bar) ?? 0) + 1) % bars.count])
-            } else { highlighted?.action() }
+            } else if let volume = files.volumeTrial { files.volumeLimit = volume } else { highlighted?.action() }
         case .playPause: if let list = highlighted?.plays { play(list) } else { source.playPause() }
         case .next: source.next()
         case .previous: source.previous()
@@ -262,7 +264,9 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
     func turn(_ steps: Int) {
         guard !isLocked else { return }
         // At the end of a list or a bar nothing moves, so nothing clicks.
-        if path.screen != .nowPlaying {
+        if path.screen == .volumeLimit {
+            guard turnVolumeLimit(steps) else { return }
+        } else if path.screen != .nowPlaying {
             let before = path.selected
             move(to: before + steps)
             if path.selected == before { return }
@@ -274,7 +278,7 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
             files.shuffle = all[wanted]
         } else if let volume, bar != .position {
             show(.volume)
-            let wanted = max(0, min(100, volume + steps * 3))
+            let wanted = max(0, min(active == .files ? files.volumeLimit : 100, volume + steps * 3))
             if wanted == volume { return }
             source.setVolume(wanted)
         } else {
@@ -342,7 +346,7 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
         let addFolder = Row(title: "Add Music…") { [self] in chooseFolder() }
 
         switch path.screen {
-        case .nowPlaying: return []
+        case .nowPlaying, .volumeLimit: return []
         case .main: return MainItem.allCases.filter(mainMenu.contains).map(row)
         case .music:
             guard !library.songs.isEmpty else { return [row(.playlists)] + (library.isScanning ? [] : [addFolder]) }
@@ -380,7 +384,7 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
             var rows = [link("About", .about), link("Color", .color, detail: color.title), row(.appleMusic), row(.spotify),
                         Row(title: "Shuffle", detail: files.shuffle.title) { [self] in files.shuffle = files.shuffle.following },
                         Row(title: "Repeat", detail: files.repeatMode.title) { [self] in files.repeatMode = files.repeatMode.following },
-                        link("Main Menu", .mainMenu), equalizerRow,
+                        link("Main Menu", .mainMenu), volumeLimitRow, equalizerRow,
                         Row(title: "Clicker", detail: clicks ? "On" : "Off") { [self] in clicks.toggle() },
                         Row(title: "Font", detail: typeface.title) { [self] in typeface = typeface.other },
                         Row(title: "Keep on Top", detail: keepOnTop ? "On" : "Off") { [self] in keepOnTop.toggle() },
