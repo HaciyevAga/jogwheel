@@ -92,6 +92,8 @@ final class SoundEngine {
         isPlaying = false
         start += 1
         node.stop()
+        // Otherwise it ends the old place first, and at a slower speed it then stays silent for seconds.
+        if stretches { stretch.reset() }
     }
 
     /// Gets the engine running for the current file. False on a Mac without any sound output.

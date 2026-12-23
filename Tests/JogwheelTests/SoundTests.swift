@@ -514,6 +514,18 @@ func privately(_ keys: String..., change: () -> Void) {
             #expect(abs(player.sound.currentTime - length * speed.rate) < 0.25)
         }
     }
+    @Test(arguments: BookSpeed.allCases) func skippingAndPausingLeaveNoGap(speed: BookSpeed) async throws {
+        privately("bookSpeed") { player.bookSpeed = speed }
+        try await start(from: 5)
+        for (place, hertz) in [(26.0, 800.0), (12, 500), (2, 300)] {
+            try await listen(2)
+            player.playPause(); player.playPause()
+            try await listen(1)
+            player.seek(to: place)
+            let heard = Array(try await listen(0.5).prefix(8820))
+            #expect(abs(Studio.pitch(heard) - hertz) < 15 && Studio.loudness(heard) > 0.07)
+        }
+    }
     @Test func changingTheSpeedKeepsThePlace() async throws {
         try await start(from: 12)
         try await listen(1)
