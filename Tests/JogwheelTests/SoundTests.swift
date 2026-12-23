@@ -627,3 +627,46 @@ func privately(_ keys: String..., change: () -> Void) {
         #expect(player.bookSpeed == .faster && model.rows.map(\.detail) == ["", "", "✓"])
     }
 }
+
+/// Where the sound features meet Search, Cover Flow, On-The-Go and the menu behind a held centre button.
+@Suite(.timeLimit(.minutes(1))) struct SoundAndBrowsingTests {
+    private func start() throws -> (Studio, PlayerModel) {
+        let studio = try Studio(), model = PlayerModel(onTheGo: OnTheGo(file: studio.folder.appending(path: "playlists.json")))
+        try Studio.rehearse(model.files.sound)
+        privately("source") { model.choice = .files }
+        return (studio, model)
+    }
+
+    @Test func aHeldCentreButtonOverLyricsBelongsToTheSong() throws {
+        let (studio, model) = try start(), song = try studio.tone("a.wav", seconds: 9)
+        model.library.show([song])
+        model.files.play([song]); model.open(.nowPlaying)
+        model.lyrics.show("la"); model.lyrics.height = 400
+        while model.bar != .lyrics { model.press(.select) }
+        #expect(model.hold(.select))
+        model.turn(1); #expect(model.popup?.selected == 1 && model.lyrics.top == 0)  // the wheel moves the menu, not the words
+        model.press(.select)
+        #expect(model.path.screen == .album(song.album, by: nil) && model.bar == .progress)
+        model.press(.menu); #expect(model.path.screen == .nowPlaying)  // one press is enough
+    }
+    @Test func theVolumeLimitStillWorksAndEndsWhenLeaving() throws {
+        let (_, model) = try start()
+        privately("volume", "volumeLimit") {
+            model.files.volumeLimit = 100; model.files.setVolume(50)
+            model.open(.volumeLimit); model.turn(1)
+            #expect(model.files.volumeTrial == 53 && !model.hold(.select))
+            model.press(.select); #expect(model.files.volumeLimit == 53)
+            #expect(model.hold(.menu) && model.files.volumeTrial == nil)
+        }
+    }
+    @Test func booksStayOutOfEveryOtherList() throws {
+        let (studio, model) = try start(), book = AudiobookTests.book, song = try studio.tone("a.wav")
+        model.library.show([book]); model.open(.music)
+        #expect(model.rows.contains { $0.title == "Audiobooks" })  // also in a folder with nothing but books
+        model.library.show([book, song])
+        #expect(model.library.lists.byArtist.flatMap(\.songs) == [song] && model.library.lists.byPath.count == 1)
+        model.openSearch(); model.search.add("Lighthouse"); #expect(model.found.isEmpty)
+        model.open(.audiobooks); #expect(!model.hold(.select))  // nothing to add to On-The-Go
+        model.files.play([book]); model.open(.nowPlaying); #expect(!model.hold(.select))
+    }
+}

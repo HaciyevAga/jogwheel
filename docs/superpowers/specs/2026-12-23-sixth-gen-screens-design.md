@@ -15,6 +15,7 @@ Jogwheel should look and behave like a real iPod classic (6th generation), not j
 - **The battery is the Mac's.** A Mac without one shows the plug.
 - **Text is slightly larger than true scale** (19-point rows instead of 17.7), because the player is smaller on a Mac's screen than the real one in a hand. Eight rows fit, like the original.
 - **Album lists have taller rows.** The guide mentions their covers but doesn't show them, so they are measured from [The Gadgeteer's photo](https://the-gadgeteer.com/assets/apple-ipod-classic-26.jpg): 55 of the original's 240 pixels, which is 38.5 points here. Four rows fit.
+- **Cover Flow and Search are measured from photos**, because the guide only describes them: The Gadgeteer's [covers](https://the-gadgeteer.com/assets/apple-ipod-classic-13.jpg), [turned cover](https://web.archive.org/web/2020/https://the-gadgeteer.com/assets/apple-ipod-classic-25.jpg) and [search](https://web.archive.org/web/2020/https://the-gadgeteer.com/assets/apple-ipod-classic-24.jpg). No photo of the menu behind a held centre button turned up, so that one is our own.
 - **Headphones that go away pause the music, other outputs don't.** An AirPlay speaker leaves macOS's list as soon as another output is chosen, so a missing output alone doesn't mean anything was unplugged. Bluetooth and USB speakers count as headphones, because macOS doesn't tell them apart.
 - **The equalizer's curves are Apple's.** They were measured from the iPod equalizer that is still part of iOS, and copied to within 1 dB.
 - **Sound Check measures instead of reading tags**, because most files have none. It uses the broadcast standard for loudness (ITU-R BS.1770). A limiter keeps songs that get louder from distorting.
@@ -30,27 +31,28 @@ Jogwheel should look and behave like a real iPod classic (6th generation), not j
 | Music > Playlists (p. 28) | Done, for all services together |
 | Settings > Main Menu (p. 8) | Done |
 | Clicker, About (p. 9) | Done. About is one list, not several screens |
-| Letter while scrolling fast (p. 9) | Done for Artists, Albums and Songs. The wheel speeds up instead of jumping from letter to letter |
+| Letter while scrolling fast (p. 9) | Done for the long lists of the user's own music. The wheel speeds up instead of jumping from letter to letter |
 | Hold switch (p. 5, 7) | Done |
 | Hold Menu for the main menu, hold Next or Previous to move through the song (p. 6) | Done |
 | Play on a highlighted album or playlist plays all of it (p. 6) | Done. Spotify can't start Liked Songs as a whole |
-| Covers in the album lists (p. 26) | Done. The original also has "All Songs" above an artist's albums |
+| Covers in the album lists (p. 26) | Done, with "All Songs" above an artist's albums |
 | Shuffle: Off, Songs, Albums (p. 25, 29) | Done, for the user's own files only |
 | Unplugging the headphones pauses (p. 6) | Done, for the user's own files only. Bluetooth headphones too |
 | Now Playing: tilted cover, "3 of 12", shuffle and repeat icons, progress, scrubber, shuffle slider (p. 24, 25) | Done. Shuffle, repeat and "3 of 12" are for the user's own files only |
-| Cover Flow (p. 26) | Next |
+| Cover Flow (p. 26) | Done. With Reduce Motion on, covers change place without gliding |
 | Backlight timer, brightness, sleep timer, hold Play to switch off (p. 6, 8, 9, 42) | Next |
-| Hold the centre button for more: On-The-Go, browse album or artist (p. 26, 28) | Later |
+| Hold the centre button for more: On-The-Go, browse album or artist (p. 26, 28) | Done, for the user's own files only. Saved playlists can also be deleted, because there is no iTunes to do it in |
+| Genres, Composers, Compilations | Done. An album with songs by more than one artist counts as a compilation |
 | Time in the title bar, clock (p. 41) | Later |
 | Star ratings, lyrics (p. 26) | Done, for the user's own files only. Lyrics in WAV files aren't read |
 | Volume limit, equalizer (p. 30, 32) | Done, for the user's own files only. The limit has no combination to lock it |
-| Search (p. 30) | Later |
-| The main menu's slideshow of random covers | Later. The cover shown is the current song's |
+| Search (p. 30) | Done, for the user's own files. The Mac's keyboard types too |
+| The main menu's slideshow of random covers | Done. Without covers in the library, it is the current song's |
 | Extras: alarms, stopwatch, calendars, notes, screen lock, voice memos (p. 42 to 46) | Later |
 | Games (p. 41) | Later |
 | Audiobooks, with their own speed (p. 33) | Done, for .m4b files, with their chapters |
-| Settings > Music Menu (p. 30) | Later |
+| Settings > Music Menu (p. 30) | Done, with Reset Menu |
 | Sound Check (p. 31) | Done, for the user's own files only |
 | Settings > Language, Reset Settings (p. 8, 9) | Later |
-| Names that begin with a number or symbol come after Z (p. 9) | Later. Here they come first |
+| Names that begin with a number or symbol come after Z (p. 9) | Done |
 | Genius, videos, photos, podcasts, contacts, disk use | Not planned |

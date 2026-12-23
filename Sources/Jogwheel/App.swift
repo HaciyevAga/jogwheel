@@ -97,6 +97,7 @@ final class DevicePanel: NSPanel {
     }
 
     override func keyDown(with event: NSEvent) {
+        if model.type(event) { return }
         let command = event.modifierFlags.contains(.command)
         switch event.specialKey {
         case .upArrow: model.turn(-1)

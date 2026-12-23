@@ -174,7 +174,8 @@ struct WheelView: View {
         .accessibilityRepresentation {
             VStack {
                 Button("Select") { model.press(.select) }
-                    .accessibilityValue(model.highlighted?.title ?? "")
+                    .accessibilityValue(model.highlightedName)
+                    .accessibilityAction(named: "More") { _ = model.hold(.select) }
                     .accessibilityAdjustableAction { model.turn($0 == .increment ? 1 : -1) }
                 Button("Menu") { model.press(.menu) }
                 Button("Previous") { model.press(.previous) }
@@ -231,41 +232,6 @@ struct CoverView: View {
     }
 }
 
-/// The main menu's cover. It is wider than its half of the screen, so it drifts slowly across.
-private struct DriftingCover: View {
-    let image: NSImage?
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        Group { if let image, !reduceMotion { Drift(image: image) } else { CoverView(image: image) } }
-            .frame(width: ScreenView.size.width / 2, height: ScreenView.size.height).clipped()
-    }
-
-    /// Core Animation moves the picture, so the app does no work per frame. SwiftUI's own animation took a whole processor core.
-    private struct Drift: NSViewRepresentable {
-        let image: NSImage
-
-        func makeNSView(context: Context) -> NSView {
-            let view = NSView(), picture = CALayer(), side = ScreenView.size.height, half = side / 2
-            view.wantsLayer = true
-            picture.contents = image
-            picture.contentsGravity = .resizeAspectFill
-            picture.minificationFilter = .trilinear
-            picture.masksToBounds = true
-            picture.frame = CGRect(x: ScreenView.size.width / 2 - side, y: 0, width: side, height: side)
-            // ponytail: one pass, then rest, so an idle player costs nothing. Repeat it if people want it to keep going.
-            let drift = CABasicAnimation(keyPath: "position.x")
-            drift.fromValue = half
-            drift.duration = 16
-            drift.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-            picture.add(drift, forKey: "drift")
-            view.layer?.addSublayer(picture)
-            return view
-        }
-        func updateNSView(_ view: NSView, context: Context) {}
-    }
-}
-
 struct ScreenView: View {
     static let size = CGSize(width: 226, height: 170)  // 4:3, like the 320 x 240 original
     let model: PlayerModel
@@ -283,23 +249,24 @@ struct ScreenView: View {
                     case .nowPlaying where model.bar == .lyrics: LyricsView(model: model)
                     case .nowPlaying: NowPlayingView(model: model)
                     case .volumeLimit: VolumeLimitView(model: model)
+                    case _ where model.path.isCoverFlow && !model.library.albums.isEmpty: CoverFlowView(model: model)
                     default: MenuView(model: model)
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                .id(model.path.stack)
+                .id(model.path.pages)
                 .transition(reduceMotion ? .identity : .push(from: model.goingBack ? .leading : .trailing))
                 .clipped()
             }
             if isSplit {
-                DriftingCover(image: model.artwork).id(model.artwork)
+                MenuCover(model: model)
                     // The menu sits above the cover and casts a shadow on it.
                     .overlay(alignment: .leading) { LinearGradient(colors: [.black.opacity(0.45), .clear], startPoint: .leading, endPoint: .trailing).frame(width: 9) }
                     .accessibilityHidden(true)
                     .transition(reduceMotion ? .identity : .move(edge: .trailing))
             }
         }
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: model.path.stack)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: model.path.pages)
         .foregroundStyle(.black)
         .background(ScreenColor.background)
         .overlay {
@@ -310,6 +277,8 @@ struct ScreenView: View {
                     .accessibilityHidden(true)
             }
         }
+        .overlay(alignment: .bottom) { if model.isTyping { SearchBar(model: model).padding(.bottom, 15) } }
+        .overlay { if let popup = model.popup { PopupView(model: model, popup: popup) } }
         .overlay(alignment: .bottom) {
             if let message = model.message {
                 model.label(message, 11).foregroundStyle(.white).multilineTextAlignment(.leading)
@@ -322,14 +291,14 @@ struct ScreenView: View {
 }
 
 /// The menu's title, then Hold, play and battery. Like the original's, but two points taller so the letters fit.
-private struct TitleBar: View {
+struct TitleBar: View {
     static let height = 16.0
     let model: PlayerModel
 
     var body: some View {
         // Tight, so that half a screen fits "Jogwheel" and all three icons.
         HStack(spacing: 1.5) {
-            model.label(model.path.screen.title, 11).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+            model.label(model.title, 11).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
             if model.isLocked { Image(systemName: "lock.fill").font(.system(size: 8.5)).frame(width: 7).foregroundStyle(ScreenColor.icon).accessibilityLabel("Hold is on") }
             if let now = model.nowPlaying {
                 Image(systemName: now.isPlaying ? "play.fill" : "pause.fill").font(.system(size: 9)).frame(width: 7.5)
@@ -361,27 +330,48 @@ private struct RowCover: View {
     }
 }
 
+/// Behind the selected row.
+struct RowHighlight: View {
+    var body: some View {
+        vertical(ScreenColor.highlight)
+            .overlay(alignment: .top) { ScreenColor.highlightLines[0].frame(height: 0.5) }
+            .overlay(alignment: .bottom) { ScreenColor.highlightLines[1].frame(height: 0.5) }
+    }
+}
+
+/// A pale symbol where other rows have a cover, as in the iPod's search results.
+private struct RowIcon: View {
+    let name: String
+
+    var body: some View {
+        vertical(ScreenColor.rowIcon[0], ScreenColor.rowIcon[1]).frame(width: MenuView.albumHeight, height: MenuView.albumHeight)
+            .overlay { Image(systemName: name).font(.system(size: 18, weight: .medium)).foregroundStyle(ScreenColor.rowIcon[2]) }
+            .accessibilityHidden(true)
+    }
+}
+
 struct MenuView: View {
     static let rowHeight = 19.0, albumHeight = 38.5  // 55 of the original's pixels, so that four fill the screen
     let model: PlayerModel
 
     var body: some View {
-        let rows = model.rows, selected = model.path.selected, fits = model.path.fits, height = rows.first?.cover == nil ? Self.rowHeight : Self.albumHeight
+        let rows = model.rows, selected = model.path.selected, fits = model.path.fits, height = rows.first?.isTall == true ? Self.albumHeight : Self.rowHeight
         let first = model.path.top(of: rows.count)
         VStack(alignment: .leading, spacing: 0) {
             ForEach(first..<min(first + fits, rows.count), id: \.self) { i in
-                let row = rows[i], on = i == selected
+                let row = rows[i], on = i == selected && !model.isTyping
                 HStack(spacing: 0) {
-                    if let song = row.cover {
-                        RowCover(song: song, covers: model.covers).padding(.leading, -5).padding(.trailing, 7)
+                    if row.isTall {
+                        Group { if let song = row.cover { RowCover(song: song, covers: model.covers) } else { RowIcon(name: row.icon!) } }
+                            .padding(.leading, -5).padding(.trailing, 7)
                         VStack(alignment: .leading, spacing: 0) {
                             model.label(row.title)
-                            model.label(row.detail, 11, .regular).opacity(on ? 1 : 0.6)
+                            if !row.detail.isEmpty { model.label(row.detail, 11, .regular).opacity(on ? 1 : 0.6) }
                         }
                         .lineLimit(1)
                     } else { model.label(row.title).lineLimit(1).layoutPriority(1) }
                     Spacer(minLength: 5)
-                    if !row.detail.isEmpty, row.cover == nil {
+                    if !row.detail.isEmpty, !row.isTall {
                         // Short ones stay whole next to a long title, rather than shrink to "S…".
                         let short = row.detail.count < 12
                         model.label(row.detail, 11).lineLimit(1).fixedSize(horizontal: short, vertical: false)
@@ -395,21 +385,19 @@ struct MenuView: View {
                 .foregroundStyle(on ? .white : .black)
                 .background {
                     if on {
-                        vertical(ScreenColor.highlight)
-                            .overlay(alignment: .top) { ScreenColor.highlightLines[0].frame(height: 0.5) }
-                            .overlay(alignment: .bottom) { ScreenColor.highlightLines[1].frame(height: 0.5) }
-                    } else if row.cover != nil {
+                        RowHighlight()
+                    } else if row.isTall {
                         Color.clear.overlay(alignment: .bottom) { ScreenColor.rowLine.frame(height: 0.5) }
                     }
                 }
                 .contentShape(.rect)
-                .onTapGesture { if !model.isLocked { model.move(to: i) }; model.press(.select) }
+                .onTapGesture { model.click(i) }
                 .accessibilityElement(children: .combine)
                 .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
             }
             if let note = model.note, rows.count < fits {
                 model.label(note, 11).foregroundStyle(ScreenColor.quietText).fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, 5).padding(.top, 7)
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 5).padding(.top, 7)
             }
         }
         // Leave the scroll bar its own strip, so it never covers a row.
