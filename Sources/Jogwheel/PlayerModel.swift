@@ -81,6 +81,7 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
         power.start()
         headphones.start()
         system.start()
+        backlight.light()
         update()
     }
 
@@ -196,6 +197,7 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
 
     func press(_ button: WheelButton) {
         guard !isLocked else { return show("Hold is on. Click the switch on the top edge to turn it off.") }
+        backlight.light()
         switch button {
         case .menu:
             if bar == .position || bar == .shuffle { show(.progress) } else { goingBack = true; show(.progress); path.back() }
@@ -214,6 +216,7 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
     /// A button that is kept down. Menu goes to the main menu; Next and Previous move through the song. Says whether it did anything.
     func hold(_ button: WheelButton) -> Bool {
         guard !isLocked else { return false }
+        backlight.light()
         switch button {
         case .menu where path.screen != .main:
             goingBack = true
@@ -262,6 +265,7 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
 
     func turn(_ steps: Int) {
         guard !isLocked else { return }
+        backlight.light()
         // At the end of a list or a bar nothing moves, so nothing clicks.
         if let moved = mediaTurns(steps) {
             guard moved else { return }
@@ -345,7 +349,7 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
         let addFolder = Row(title: "Add Music…") { [self] in chooseFolder() }
 
         switch path.screen {
-        case .nowPlaying, .media(.brightness): return []
+        case .nowPlaying: return []
         case .main: return MainItem.allCases.filter(mainMenu.contains).map(row)
         case .music:
             guard !library.songs.isEmpty else { return [row(.playlists)] + (library.isScanning ? [] : [addFolder]) }
@@ -384,7 +388,7 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
                         Row(title: "Shuffle", detail: files.shuffle.title) { [self] in files.shuffle = files.shuffle.following },
                         Row(title: "Repeat", detail: files.repeatMode.title) { [self] in files.repeatMode = files.repeatMode.following },
                         link("Main Menu", .mainMenu),
-                        link("Brightness", .media(.brightness)),
+                        link("Backlight", .media(.backlight), detail: Backlight.title(backlight.time)), link("Brightness", .media(.brightness)),
                         Row(title: "Clicker", detail: clicks ? "On" : "Off") { [self] in clicks.toggle() },
                         Row(title: "Font", detail: typeface.title) { [self] in typeface = typeface.other },
                         Row(title: "Keep on Top", detail: keepOnTop ? "On" : "Off") { [self] in keepOnTop.toggle() },
@@ -400,6 +404,7 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
                 // The list can get shorter under the selection.
                 Row(title: row.title, detail: row.detail, opens: row.opens) { [self] in row.action(); path.move(by: 0, of: self.rows.count) }
             }
+        case .media(let screen): return rows(for: screen)
         case .mainMenu:
             // Settings always stays, or there would be no way back here.
             return MainItem.allCases.filter { $0 != .settings }.map { item in

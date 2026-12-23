@@ -97,4 +97,47 @@ nonisolated final class Box {
         model.press(.menu)
         #expect(model.path.screen == .settings)
     }
+
+    /// Waits until something is true, for two seconds at most.
+    func wait(until isTrue: () -> Bool) async throws { for _ in 0..<200 where !isTrue() { try await Task.sleep(for: .milliseconds(10)) } }
+
+    @Test func itGoesDarkAfterTheChosenTimeAndLightsUpAgain() async throws {
+        let box = try Box(keeping: "backlight")
+        defer { _ = box }
+        let backlight = Backlight(second: .milliseconds(4))
+        #expect(backlight.time == 0)
+        backlight.light()
+        try await Task.sleep(for: .milliseconds(60))
+        #expect(backlight.isLit)  // Always On
+        backlight.time = 5
+        try await wait(until: { !backlight.isLit })
+        #expect(!backlight.isLit && backlight.shade > 0.85)
+        backlight.light()
+        #expect(backlight.isLit && Backlight().time == 5)
+    }
+    @Test func aVideoKeepsItLit() async throws {
+        let box = try Box(keeping: "backlight")
+        defer { _ = box }
+        let backlight = Backlight(second: .milliseconds(2))
+        var isPlaying = true
+        backlight.isNeeded = { isPlaying }
+        backlight.time = 5
+        try await Task.sleep(for: .milliseconds(80))
+        #expect(backlight.isLit)
+        isPlaying = false
+        try await wait(until: { !backlight.isLit })
+        #expect(!backlight.isLit)
+    }
+    @Test func theTimeIsPickedInSettings() throws {
+        let box = try Box(keeping: "backlight")
+        defer { _ = box }
+        let model = PlayerModel()
+        model.open(.settings)
+        let row = model.rows.first { $0.title == "Backlight" }!
+        #expect(row.detail == "Always On")
+        row.action()
+        #expect(model.rows.map(\.detail) == ["", "", "", "", "", "", "✓"] && model.rows.last?.title == "Always On")
+        model.press(.select)
+        #expect(model.backlight.time == 5 && model.rows[0].detail == "✓")
+    }
 }

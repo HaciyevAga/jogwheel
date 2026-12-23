@@ -8,8 +8,38 @@ import SwiftUI
         didSet { UserDefaults.standard.set(brightness, forKey: "brightness") }
     }
 
-    /// How much black lies over the screen. The lowest brightness can still be read.
-    var shade: Double { 0.8 * (1 - Double(brightness) / 100) }
+    /// Seconds without a touch until the screen goes dark. The original starts with 10; a player that stays in view on a Mac starts with Always On, 0 here.
+    var time = UserDefaults.standard.integer(forKey: "backlight") {
+        didSet { UserDefaults.standard.set(time, forKey: "backlight"); light() }
+    }
+    static let times = [5, 10, 15, 20, 30, 60, 0]
+    static func title(_ time: Int) -> String { time == 0 ? "Always On" : time == 60 ? "1 Minute" : "\(time) Seconds" }
+
+    private(set) var isLit = true
+    /// Videos and slideshows keep it lit.
+    @ObservationIgnored var isNeeded: () -> Bool = { false }
+    @ObservationIgnored private var timer: Task<Void, Never>?
+    @ObservationIgnored private let second: Duration
+
+    /// Tests have shorter seconds.
+    init(second: Duration = .seconds(1)) { self.second = second }
+
+    /// Every button and the wheel light the screen, and start the timer again.
+    func light() {
+        if !isLit { isLit = true }
+        timer?.cancel()
+        guard time > 0 else { return }
+        timer = Task {
+            repeat {
+                try? await Task.sleep(for: second * time)
+                if Task.isCancelled { return }
+            } while isNeeded()
+            isLit = false
+        }
+    }
+
+    /// How much black lies over the screen. The lowest brightness can still be read, and even the dark screen shows a trace of itself.
+    var shade: Double { isLit ? 0.8 * (1 - Double(brightness) / 100) : 0.9 }
 
     /// The wheel. Says whether anything changed.
     func turn(_ steps: Int) -> Bool {
@@ -23,7 +53,10 @@ import SwiftUI
 struct ScreenShade: View {
     let model: PlayerModel
 
-    var body: some View { Color.black.opacity(model.backlight.shade).allowsHitTesting(false) }
+    var body: some View {
+        Color.black.opacity(model.backlight.shade).allowsHitTesting(false)
+            .animation(.easeOut(duration: model.backlight.isLit ? 0.1 : 0.5), value: model.backlight.isLit)
+    }
 }
 
 struct BrightnessView: View {
