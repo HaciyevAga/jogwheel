@@ -640,7 +640,7 @@ extension ManualChecks {
         playing.files.seek(to: 74); playing.open(.nowPlaying)
         let window = open(HStack(spacing: 26) { DeviceView(model: menu); DeviceView(model: list); DeviceView(model: playing) })
         defer { window.orderOut(nil) }
-        try await Task.sleep(for: .seconds(1))  // covers load in the background
+        try await Task.sleep(for: .seconds(2.5))  // covers load in the background, and the one beside the menu fades in
         let (filter, settings) = try await camera(window)
         let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: settings)
         try NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])!.write(to: folder("README_DIR")!.appending(path: "photo.png"))

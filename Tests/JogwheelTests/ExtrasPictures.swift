@@ -221,4 +221,22 @@ nonisolated private let pictures = ProcessInfo.processInfo.environment["SNAPSHOT
         try await shot("quiz-over")
         _ = model.hold(.menu)
     }
+
+    /// An alarm during a video, which has no title bar of its own.
+    @Test func alarmOverAVideo() async throws {
+        let box = try Box(keeping: "source", "volume")
+        try await box.film("a.mp4", seconds: 60)
+        model.files.setVolume(0)
+        model.media.videos.show([FoundFile(path: box.url.appending(path: "a.mp4").path, folders: [])])
+        model.open(.media(.videos([]))); model.press(.select)
+        try await shot("video")
+        // A tone, because a playlist opens Now Playing.
+        model.extras.alarms.ring(Alarm(hour: 7, minute: 30, label: "Wake up"))
+        model.extras.alarms.player?.volume = 0
+        #expect(model.path.screen == .media(.video))
+        try await shot("video-alarm")
+        model.press(.playPause)
+        try await shot("video-after-alarm")
+        _ = model.hold(.menu)
+    }
 }
