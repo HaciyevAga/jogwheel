@@ -134,7 +134,7 @@ import Testing
     }
     @Test func mainMenuItemsCanBeAddedAndRemoved() {
         // Saving the standard menu would count as a choice, and hide later changes to it.
-        func forget() { UserDefaults.standard.removeObject(forKey: "mainMenu") }
+        func forget() { ["mainMenu", "mainMenuOffered"].forEach(UserDefaults.standard.removeObject) }
         forget()
         defer { forget() }
         let model = PlayerModel()
@@ -143,6 +143,19 @@ import Testing
         #expect(!model.rows.contains { $0.title == "Settings" })
         choose("Spotify"); choose("Source"); choose("Extras"); choose("Notes")
         #expect(PlayerModel().rows.map(\.title) == ["Music", "Playlists", "Videos", "Photos", "Spotify", "Source", "Notes", "Settings", "Shuffle Songs", "Now Playing"])  // remembered
+    }
+    @Test func newItemsAppearInAMenuSavedByAnEarlierVersion() {
+        func forget() { ["mainMenu", "mainMenuOffered"].forEach(UserDefaults.standard.removeObject) }
+        forget()
+        defer { forget() }
+        // 0.1 and 0.2 saved only this, and had no Videos, Photos or Extras. Playlists was switched off by hand.
+        UserDefaults.standard.set(["music", "albums", "settings", "nowPlaying"], forKey: "mainMenu")
+        let model = PlayerModel()
+        #expect(model.rows.map(\.title) == ["Music", "Albums", "Videos", "Photos", "Extras", "Settings", "Now Playing"])
+        model.open(.mainMenu)
+        model.rows.first { $0.title == "Extras" }!.action()
+        model.rows.first { $0.title == "Games" }!.action()
+        #expect(PlayerModel().rows.map(\.title) == ["Music", "Albums", "Videos", "Photos", "Games", "Settings", "Now Playing"])  // off stays off
     }
     @Test func theServicesAreInSettings() {
         let model = PlayerModel(music: AppleMusicApp(bundleID: "io.github.haciyevaga.not-an-app"))

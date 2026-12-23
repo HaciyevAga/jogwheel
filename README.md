@@ -47,7 +47,7 @@ With your own files, the centre button goes on to the stars, where the wheel rat
 
 Click the **Hold** switch on the top edge to switch the wheel and buttons off, so nothing happens by accident. Drag the body to move the player. Show, hide and quit are in the menu bar.
 
-Choose what the main menu shows in **Settings > Main Menu**. If you changed it in an earlier version, switch on the new items there: Videos, Photos and Extras. The lettering is Chicago, from the first iPods; **Font** in Settings changes it to Helvetica, as on the iPod classic. The battery in the title bar is your Mac's.
+Choose what the main menu shows in **Settings > Main Menu**. Everything under Extras, such as Games or Calendars, can have a place of its own there too. The lettering is Chicago, from the first iPods; **Font** in Settings changes it to Helvetica, as on the iPod classic. The battery in the title bar is your Mac's.
 
 **Playlists**, in the main menu and under Music, has the playlists of every service in one list. Choose one, and Jogwheel plays it in the right app. Settings > Apple Music and Settings > Spotify show one service at a time.
 
