@@ -101,6 +101,7 @@ struct TitleText: View {
     let model: PlayerModel, title: String, isSplit: Bool
 
     var body: some View {
+        let title = model.extras.coverTitle ?? title
         if model.extras.clocks.inTitle {
             TimelineView(.everyMinute) { now in
                 HStack(spacing: 4) {

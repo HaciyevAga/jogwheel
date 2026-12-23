@@ -326,3 +326,71 @@ extension CalendarSource {
         }
     }
 }
+
+@Suite(.timeLimit(.minutes(1))) struct ScreenLockTests {
+    /// Turns the wheel to each digit, and presses the centre button after each.
+    func enter(_ digits: [Int], _ model: PlayerModel) { for digit in digits { model.turn(digit); model.press(.select) } }
+    func model() -> PlayerModel { let model = PlayerModel(); model.extras.lock.askMac = { false }; return model }
+
+    @Test func setLockAndUnlock() throws {
+        try forgetting("combination", "screenLocked") {
+            let model = model(), lock = model.extras.lock
+            model.open(.extra(.menu)); try model.choose("Screen Lock")
+            #expect(model.path.screen == .extra(.combination(.new)))
+            enter([1, 2, 3, 4], model)
+            #expect(model.path.screen == .extra(.combination(.confirm([1, 2, 3, 4]))))
+            enter([1, 2, 3, 5], model)
+            #expect(!lock.isSet && lock.problem != nil && lock.place == 0)
+            enter([1, 2, 3, 4], model)
+            #expect(lock.isSet && model.path.screen == .extra(.screenLock) && model.highlighted?.title == "Lock")
+            model.press(.select)
+            #expect(lock.isLocked && model.highlighted == nil)
+            // Nothing works but the way in.
+            for button in [WheelButton.menu, .next, .previous, .playPause] { model.press(button) }
+            #expect(!model.hold(.menu) && model.path.screen == .extra(.screenLock) && !lock.isEntering)
+            model.turn(1); #expect(model.path.selected == 0)
+            model.press(.select); enter([9, 9, 9, 9], model)
+            #expect(lock.isLocked && lock.problem == "Wrong combination. Try again.")
+            #expect(PlayerModel().extras.lock.isLocked)  // a restart doesn't help
+            model.press(.menu); #expect(!lock.isEntering && lock.isLocked)
+            model.press(.select); enter([1, 2, 3, 4], model)
+            #expect(!lock.isLocked && !PlayerModel().extras.lock.isLocked)
+        }
+    }
+    @Test func theCombinationIsNotSavedAsIs() throws {
+        try forgetting("combination") {
+            let lock = ScreenLock(); lock.set([1, 2, 3, 4])
+            let first = try #require(UserDefaults.standard.data(forKey: "combination"))
+            #expect(first.range(of: Data("1234".utf8)) == nil && first.range(of: Data([1, 2, 3, 4])) == nil)
+            lock.set([1, 2, 3, 4])
+            #expect(UserDefaults.standard.data(forKey: "combination") != first && lock.isRight([1, 2, 3, 4]) && !lock.isRight([4, 3, 2, 1]))
+        }
+    }
+    @Test func theMacUnlocksItWhenTheCombinationIsForgotten() async {
+        func forget() { ["combination", "screenLocked"].forEach(UserDefaults.standard.removeObject) }
+        forget(); defer { forget() }
+        let model = PlayerModel(), lock = model.extras.lock
+        lock.set([1, 2, 3, 4]); lock.lock()
+        forget()  // this test waits, and players that others make meanwhile mustn't start locked
+        lock.askMac = { false }
+        model.press(.select); model.press(.playPause); for _ in 0..<20 { await Task.yield() }
+        #expect(lock.isLocked)
+        lock.askMac = { true }
+        model.press(.playPause); while lock.isLocked { await Task.yield() }
+        // Reset asks for the old one, which the Mac can stand in for as well.
+        model.open(.extra(.screenLock)); model.move(to: 1); model.press(.select)
+        #expect(model.path.screen == .extra(.combination(.check)))
+        model.press(.playPause); while model.path.screen != .extra(.combination(.new)) { await Task.yield() }
+        enter([5, 5, 5, 5], model); enter([5, 5, 5, 5], model)
+        #expect(lock.isRight([5, 5, 5, 5]) && model.path.screen == .extra(.screenLock))
+    }
+    @Test func anAlarmStillEndsWhileLocked() {
+        forgetting("combination", "screenLocked") {
+            let model = model()
+            model.extras.lock.set([0, 0, 0, 0]); model.extras.lock.lock()
+            model.extras.alarms.ring(Alarm(hour: 7, minute: 0, sound: .files("My Files")))
+            model.press(.menu)
+            #expect(model.extras.alarms.ringing == nil && model.extras.lock.isLocked)
+        }
+    }
+}

@@ -115,4 +115,22 @@ nonisolated private let pictures = ProcessInfo.processInfo.environment["SNAPSHOT
         try await screen(.day(.now), row: 2, "calendars-day")
         try await screen(.event(concert), "calendars-event")
     }
+
+    @Test func screenLock() async throws {
+        let lock = model.extras.lock, keys = ["combination", "screenLocked"]
+        defer { keys.forEach(UserDefaults.standard.removeObject) }
+        lock.turn(4); lock.move(1); lock.turn(7)
+        try await screen(.combination(.new), "lock-new")
+        lock.start(problem: "That wasn't the same. Try again.")
+        try await screen(.combination(.confirm([1, 2, 3, 4])), "lock-confirm")
+        lock.set([1, 2, 3, 4])
+        try await screen(.screenLock, "lock-menu")
+        lock.lock()
+        try await shot("lock-locked")
+        lock.isEntering = true
+        try await shot("lock-enter")
+        lock.start(problem: "Wrong combination. Try again.")
+        try await shot("lock-wrong")
+        lock.unlock()
+    }
 }

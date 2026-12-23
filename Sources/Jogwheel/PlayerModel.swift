@@ -203,7 +203,7 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
     func press(_ button: WheelButton) {
         if stopsAlarm(button) { return }
         guard !isLocked else { return show("Hold is on. Click the switch on the top edge to turn it off.") }
-        if extraTakes(button) { return }
+        if lockTakes(button) || extraTakes(button) { return }
         switch button {
         case .menu:
             if bar == .position || bar == .shuffle { show(.progress) } else { goingBack = true; show(.progress); path.back() }
@@ -221,7 +221,7 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
 
     /// A button that is kept down. Menu goes to the main menu; Next and Previous move through the song. Says whether it did anything.
     func hold(_ button: WheelButton) -> Bool {
-        guard !isLocked else { return false }
+        guard !isLocked, !extras.isCovering else { return false }
         switch button {
         case .menu where path.screen != .main:
             goingBack = true
@@ -245,6 +245,7 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
     }
 
     var highlighted: Row? {
+        guard !extras.isCovering else { return nil }
         let rows = rows
         return rows.indices.contains(path.selected) ? rows[path.selected] : nil
     }
@@ -271,7 +272,7 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
     func turn(_ steps: Int) {
         guard !isLocked else { return }
         // At the end of a list or a bar nothing moves, so nothing clicks.
-        if let moved = extraTurns(steps) {
+        if let moved = lockTurns(steps) ?? extraTurns(steps) {
             guard moved else { return }
         } else if path.screen != .nowPlaying {
             let before = path.selected
@@ -476,7 +477,7 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
         case .appleMusic: { [self] in open(.appleMusic); Task { await loadAppleMusic() } }
         case .spotify: { [self] in open(.spotify); Task { await account.loadPlaylists() } }
         case .source: { [self] in open(.source) }
-        case .extras, .clocks, .calendars, .alarms, .stopwatch: { [self] in openExtra(item) }
+        case .extras, .clocks, .calendars, .alarms, .screenLock, .stopwatch: { [self] in openExtra(item) }
         case .settings: { [self] in open(.settings) }
         // With nothing to shuffle, Music says how to add songs.
         case .shuffleSongs: { [self] in if library.songs.isEmpty { open(.music) } else { playFiles(library.songs, shuffled: .songs) } }

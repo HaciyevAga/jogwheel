@@ -8,6 +8,7 @@ nonisolated enum Extra: Hashable, Sendable {
     case clocks, clock(String), regions, cities(String)
     case alarms, alarm(UUID), alarmDate(UUID), alarmTime(UUID), alarmRepeat(UUID), alarmSound(UUID), alarmTones(UUID), alarmLabel(UUID), sleepTimer
     case calendars, month, day(Date), event(CalendarSource.Event)
+    case screenLock, combination(ScreenLock.Step)
     case stopwatch, timer, log(UUID), logMenu(UUID)
 
     var title: String {
@@ -30,6 +31,8 @@ nonisolated enum Extra: Hashable, Sendable {
         case .calendars, .month: "Calendars"
         case .day(let date): Clocks.day(date)
         case .event: "Event"
+        case .screenLock: "Screen Lock"
+        case .combination(let step): step.title
         case .stopwatch, .timer: "Stopwatch"
         case .log: "Log"
         case .logMenu: "Stopwatch"
@@ -48,15 +51,17 @@ final class Extras {
     let clocks = Clocks()
     let alarms = Alarms()
     let calendars = Calendars()
+    let lock = ScreenLock()
     let stopwatch = Stopwatch()
 
     /// True while ExtraCover hides the screen.
-    var isCovering: Bool { alarms.ringing != nil }
+    var isCovering: Bool { coverTitle != nil }
+    var coverTitle: String? { alarms.ringing != nil ? "Alarm" : lock.isLocked ? (lock.isEntering ? ScreenLock.Step.unlock.title : "Screen Lock") : nil }
 }
 
 extension MainItem {
     /// In the order of the original's Extras menu.
-    nonisolated static let ofExtras = [clocks, calendars, alarms, stopwatch]
+    nonisolated static let ofExtras = [clocks, calendars, alarms, screenLock, stopwatch]
 }
 
 extension PlayerModel {
@@ -65,6 +70,7 @@ extension PlayerModel {
         case .clocks: open(.extra(.clocks))
         case .alarms: open(.extra(.alarms))
         case .calendars: openCalendars()
+        case .screenLock: openScreenLock()
         case .stopwatch: openStopwatch()
         default: open(.extra(.menu))
         }
@@ -76,7 +82,8 @@ extension PlayerModel {
         case .dateAndTime, .clocks, .clock, .regions, .cities: clockRows(for: extra)
         case .stopwatch, .log, .logMenu: stopwatchRows(for: extra)
         case .calendars, .day: calendarRows(for: extra)
-        case .alarmDate, .alarmTime, .timer, .month, .event: []
+        case .screenLock: lockRows()
+        case .alarmDate, .alarmTime, .timer, .month, .event, .combination: []
         default: alarmRows(for: extra)
         }
     }
@@ -97,6 +104,7 @@ extension PlayerModel {
         case .alarmTime: return dateWheelTakes(button, isTime: true)
         case .timer: return timerTakes(button)
         case .month: return monthTakes(button)
+        case .combination(let step): return combinationTakes(button, step)
         default: return false
         }
     }
@@ -107,6 +115,7 @@ extension PlayerModel {
         case .alarmDate(let id): return dateWheelTurns(steps, id, isTime: false)
         case .alarmTime(let id): return dateWheelTurns(steps, id, isTime: true)
         case .month: extras.calendars.move(.day, by: steps); return true
+        case .combination: extras.lock.turn(steps); return true
         default: return nil
         }
     }
@@ -129,17 +138,19 @@ struct ExtraView: View {
         case .timer: StopwatchView(model: model)
         case .month: MonthView(model: model)
         case .event(let event): EventView(model: model, event: event)
+        case .combination(let step): CombinationView(model: model, step: step)
         default: MenuView(model: model)
         }
     }
 }
 
-/// What hides the screen until it is dealt with: an alarm that goes off.
+/// What hides the screen until it is dealt with: an alarm that goes off, or the lock.
 struct ExtraCover: View {
     let model: PlayerModel
 
     var body: some View {
         if let alarm = model.extras.alarms.ringing { RingingView(model: model, alarm: alarm).background(ScreenColor.background) }
+        else if model.extras.lock.isLocked { LockedView(model: model).background(ScreenColor.background) }
     }
 }
 
