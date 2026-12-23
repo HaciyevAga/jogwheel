@@ -174,11 +174,13 @@ struct WheelView: View {
         .accessibilityRepresentation {
             VStack {
                 Button("Select") { model.press(.select) }
-                    .accessibilityValue(model.highlighted?.title ?? "")
+                    .accessibilityValue(model.highlightedName)
+                    .accessibilityAction(named: "More") { _ = model.hold(.select) }
                     .accessibilityAdjustableAction { model.turn($0 == .increment ? 1 : -1) }
                 Button("Menu") { model.press(.menu) }
                 Button("Previous") { model.press(.previous) }
                 Button(model.nowPlaying?.isPlaying == true && model.highlighted?.plays == nil ? "Pause" : "Play") { model.press(.playPause) }
+                    .accessibilityAction(named: "Switch Off") { _ = model.hold(.playPause) }
                 Button("Next") { model.press(.next) }
             }
         }
@@ -231,43 +233,8 @@ struct CoverView: View {
     }
 }
 
-/// The main menu's cover. It is wider than its half of the screen, so it drifts slowly across.
-private struct DriftingCover: View {
-    let image: NSImage?
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        Group { if let image, !reduceMotion { Drift(image: image) } else { CoverView(image: image) } }
-            .frame(width: ScreenView.size.width / 2, height: ScreenView.size.height).clipped()
-    }
-
-    /// Core Animation moves the picture, so the app does no work per frame. SwiftUI's own animation took a whole processor core.
-    private struct Drift: NSViewRepresentable {
-        let image: NSImage
-
-        func makeNSView(context: Context) -> NSView {
-            let view = NSView(), picture = CALayer(), side = ScreenView.size.height, half = side / 2
-            view.wantsLayer = true
-            picture.contents = image
-            picture.contentsGravity = .resizeAspectFill
-            picture.minificationFilter = .trilinear
-            picture.masksToBounds = true
-            picture.frame = CGRect(x: ScreenView.size.width / 2 - side, y: 0, width: side, height: side)
-            // ponytail: one pass, then rest, so an idle player costs nothing. Repeat it if people want it to keep going.
-            let drift = CABasicAnimation(keyPath: "position.x")
-            drift.fromValue = half
-            drift.duration = 16
-            drift.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-            picture.add(drift, forKey: "drift")
-            view.layer?.addSublayer(picture)
-            return view
-        }
-        func updateNSView(_ view: NSView, context: Context) {}
-    }
-}
-
 struct ScreenView: View {
-    static let size = CGSize(width: 226, height: 170)  // 4:3, like the 320 x 240 original
+    nonisolated static let size = CGSize(width: 226, height: 170)  // 4:3, like the 320 x 240 original
     let model: PlayerModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -277,29 +244,34 @@ struct ScreenView: View {
     var body: some View {
         HStack(spacing: 0) {
             VStack(spacing: 0) {
-                TitleBar(model: model, isSplit: isSplit)
+                // An alarm or the lock needs its title, also over a video.
+                if !model.path.screen.isFullScreen || model.extras.isCovering { TitleBar(model: model, isSplit: isSplit) }
                 Group {
                     switch model.path.screen {
+                    case .nowPlaying where model.bar == .lyrics: LyricsView(model: model)
                     case .nowPlaying: NowPlayingView(model: model)
+                    case .volumeLimit: VolumeLimitView(model: model)
+                    case .media(let screen): MediaView(model: model, screen: screen)
                     case .extra(let extra): ExtraView(model: model, extra: extra)
+                    case _ where model.path.isCoverFlow && !model.library.albums.isEmpty: CoverFlowView(model: model)
                     default: MenuView(model: model)
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                 .overlay { ExtraCover(model: model) }
-                .id(model.path.stack)
+                .id(model.path.pages)
                 .transition(reduceMotion ? .identity : .push(from: model.goingBack ? .leading : .trailing))
                 .clipped()
             }
             if isSplit {
-                DriftingCover(image: model.artwork).id(model.artwork)
+                MenuCover(model: model)
                     // The menu sits above the cover and casts a shadow on it.
                     .overlay(alignment: .leading) { LinearGradient(colors: [.black.opacity(0.45), .clear], startPoint: .leading, endPoint: .trailing).frame(width: 9) }
                     .accessibilityHidden(true)
                     .transition(reduceMotion ? .identity : .move(edge: .trailing))
             }
         }
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: model.path.stack)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: model.path.pages)
         .foregroundStyle(.black)
         .background(ScreenColor.background)
         .overlay {
@@ -310,6 +282,9 @@ struct ScreenView: View {
                     .accessibilityHidden(true)
             }
         }
+        .overlay(alignment: .bottom) { if model.isTyping { SearchBar(model: model).padding(.bottom, 15) } }
+        .overlay { if let popup = model.popup { PopupView(model: model, popup: popup) } }
+        .overlay { ScreenShade(model: model) }
         .overlay(alignment: .bottom) {
             if let message = model.message {
                 model.label(message, 11).foregroundStyle(.white).multilineTextAlignment(.leading)
@@ -322,14 +297,14 @@ struct ScreenView: View {
 }
 
 /// The menu's title, then Hold, play and battery. Like the original's, but two points taller so the letters fit.
-private struct TitleBar: View {
+struct TitleBar: View {
     static let height = 16.0
     let model: PlayerModel, isSplit: Bool
 
     var body: some View {
         // Tight, so that half a screen fits "Jogwheel" and all three icons.
         HStack(spacing: 1.5) {
-            TitleText(model: model, title: model.path.screen.title, isSplit: isSplit)
+            TitleText(model: model, title: model.title, isSplit: isSplit)
             if model.isLocked { Image(systemName: "lock.fill").font(.system(size: 8.5)).frame(width: 7).foregroundStyle(ScreenColor.icon).accessibilityLabel("Hold is on") }
             if let now = model.nowPlaying {
                 Image(systemName: now.isPlaying ? "play.fill" : "pause.fill").font(.system(size: 9)).frame(width: 7.5)
@@ -361,27 +336,48 @@ private struct RowCover: View {
     }
 }
 
+/// Behind the selected row.
+struct RowHighlight: View {
+    var body: some View {
+        vertical(ScreenColor.highlight)
+            .overlay(alignment: .top) { ScreenColor.highlightLines[0].frame(height: 0.5) }
+            .overlay(alignment: .bottom) { ScreenColor.highlightLines[1].frame(height: 0.5) }
+    }
+}
+
+/// A pale symbol where other rows have a cover, as in the iPod's search results.
+private struct RowIcon: View {
+    let name: String
+
+    var body: some View {
+        vertical(ScreenColor.rowIcon[0], ScreenColor.rowIcon[1]).frame(width: MenuView.albumHeight, height: MenuView.albumHeight)
+            .overlay { Image(systemName: name).font(.system(size: 18, weight: .medium)).foregroundStyle(ScreenColor.rowIcon[2]) }
+            .accessibilityHidden(true)
+    }
+}
+
 struct MenuView: View {
     static let rowHeight = 19.0, albumHeight = 38.5  // 55 of the original's pixels, so that four fill the screen
     let model: PlayerModel
 
     var body: some View {
-        let rows = model.rows, selected = model.path.selected, fits = model.path.fits, height = rows.first?.cover == nil ? Self.rowHeight : Self.albumHeight
+        let rows = model.rows, selected = model.path.selected, fits = model.path.fits, height = rows.first?.isTall == true ? Self.albumHeight : Self.rowHeight
         let first = model.path.top(of: rows.count)
         VStack(alignment: .leading, spacing: 0) {
             ForEach(first..<min(first + fits, rows.count), id: \.self) { i in
-                let row = rows[i], on = i == selected
+                let row = rows[i], on = i == selected && !model.isTyping
                 HStack(spacing: 0) {
-                    if let song = row.cover {
-                        RowCover(song: song, covers: model.covers).padding(.leading, -5).padding(.trailing, 7)
+                    if row.isTall {
+                        Group { if let song = row.cover { RowCover(song: song, covers: model.covers) } else { RowIcon(name: row.icon!) } }
+                            .padding(.leading, -5).padding(.trailing, 7)
                         VStack(alignment: .leading, spacing: 0) {
                             model.label(row.title)
-                            model.label(row.detail, 11, .regular).opacity(on ? 1 : 0.6)
+                            if !row.detail.isEmpty { model.label(row.detail, 11, .regular).opacity(on ? 1 : 0.6) }
                         }
                         .lineLimit(1)
                     } else { model.label(row.title).lineLimit(1).layoutPriority(1) }
                     Spacer(minLength: 5)
-                    if !row.detail.isEmpty, row.cover == nil {
+                    if !row.detail.isEmpty, !row.isTall {
                         // Short ones stay whole next to a long title, rather than shrink to "S…".
                         let short = row.detail.count < 12
                         model.label(row.detail, 11).lineLimit(1).fixedSize(horizontal: short, vertical: false)
@@ -395,21 +391,19 @@ struct MenuView: View {
                 .foregroundStyle(on ? .white : .black)
                 .background {
                     if on {
-                        vertical(ScreenColor.highlight)
-                            .overlay(alignment: .top) { ScreenColor.highlightLines[0].frame(height: 0.5) }
-                            .overlay(alignment: .bottom) { ScreenColor.highlightLines[1].frame(height: 0.5) }
-                    } else if row.cover != nil {
+                        RowHighlight()
+                    } else if row.isTall {
                         Color.clear.overlay(alignment: .bottom) { ScreenColor.rowLine.frame(height: 0.5) }
                     }
                 }
                 .contentShape(.rect)
-                .onTapGesture { if !model.isLocked { model.move(to: i) }; model.press(.select) }
+                .onTapGesture { model.click(i) }
                 .accessibilityElement(children: .combine)
                 .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
             }
             if let note = model.note, rows.count < fits {
                 model.label(note, 11).foregroundStyle(ScreenColor.quietText).fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, 5).padding(.top, 7)
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 5).padding(.top, 7)
             }
         }
         // Leave the scroll bar its own strip, so it never covers a row.
@@ -442,6 +436,7 @@ struct NowPlayingView: View {
                         Group {
                             model.label(now.artist, 10.5)
                             model.label(now.album, 10.5)
+                            if model.active == .files, model.files.rating > 0 { RatingStars(rating: model.files.rating) }
                             if !now.sequence.isEmpty { model.label(now.sequence, 10.5) }
                         }
                         .lineLimit(1).foregroundStyle(ScreenColor.quietText)
@@ -452,15 +447,16 @@ struct NowPlayingView: View {
                 Spacer(minLength: 0)
                 Group {
                     switch model.bar {
-                    case .volume: volumeBar(model.volume ?? 0)
+                    case .volume: volumeBar(model.volume ?? 0, limit: model.active == .files ? model.files.volumeLimit : 100)
                     case .shuffle: shuffleSlider
-                    case .progress, .position: progress(now)
+                    case .rating: RatingBar(rating: model.files.rating)
+                    case .progress, .position, .lyrics: progress(now)
                     }
                 }
                 .frame(height: 24)
             }
             .padding(.horizontal, 7).padding(.bottom, 8)
-            .overlay(alignment: .topTrailing) { if model.active == .files { modes } }
+            .overlay(alignment: .topTrailing) { if model.active == .files, model.files.song?.isBook != true { modes } }
         } else {
             VStack(alignment: .leading, spacing: 5) {
                 model.label("Nothing playing")
@@ -512,7 +508,7 @@ struct NowPlayingView: View {
     }
 
     /// Glass over blue, with a faint reflection below.
-    private func bar(_ share: Double, marker: Bool = false) -> some View {
+    private func bar(_ share: Double, marker: Bool = false, limit: Double = 1) -> some View {
         GeometryReader { g in
             let filled = g.size.width * max(0, min(1, share))
             ZStack(alignment: .topLeading) {
@@ -524,20 +520,22 @@ struct NowPlayingView: View {
                     Rectangle().fill(.white).stroke(ScreenColor.highlight[2], lineWidth: 1.5).frame(width: 8, height: 8)
                         .rotationEffect(.degrees(45)).offset(x: filled - 4, y: 0.5)
                 }
+                if limit < 1 { Image(systemName: "arrowtriangle.down.fill").font(.system(size: 8)).frame(width: 10).offset(x: g.size.width * limit - 5, y: -10) }
             }
         }
         .frame(height: 9)
     }
 
-    private func volumeBar(_ volume: Int) -> some View {
+    /// The triangle marks the volume limit.
+    func volumeBar(_ volume: Int, limit: Int) -> some View {
         HStack(spacing: 6) {
             Image(systemName: "speaker.fill").frame(width: 28, alignment: .trailing)
-            bar(Double(volume) / 100)
+            bar(Double(volume) / 100, limit: Double(limit) / 100)
             Image(systemName: "speaker.wave.3.fill").frame(width: 32, alignment: .leading)
         }
         .font(.system(size: 10)).foregroundStyle(ScreenColor.quietText)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Volume").accessibilityValue("\(volume) percent")
+        .accessibilityLabel("Volume").accessibilityValue(limit < 100 ? "\(volume) percent, limited to \(limit)" : "\(volume) percent")
     }
 
     private var shuffleSlider: some View {

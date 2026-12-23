@@ -5,7 +5,8 @@ import SwiftUI
 import Testing
 @testable import Jogwheel
 
-/// Off by default. Set AUDIO_DIR to a folder of tagged songs, SNAPSHOT_DIR to save pictures of the screens (those of the Extras menu are in ExtrasPictures.swift),
+/// Off by default. Set AUDIO_DIR to a folder of tagged songs, SNAPSHOT_DIR to save pictures of the screens (ONLY=sound for those whose name has "sound";
+/// those of the Extras menu are in ExtrasPictures.swift), PHOTOS_DIR to spin through a folder of many photos and measure it,
 /// MUSIC_CHECK=1 to read and quietly play your first Music playlist, WINDOW_CHECK=1 to briefly open the player over your windows,
 /// README_DIR to remake the README's photo and video (see ReadmePictures below).
 nonisolated private func folder(_ name: String) -> URL? { ProcessInfo.processInfo.environment[name].map { URL(fileURLWithPath: $0) } }
@@ -15,12 +16,39 @@ nonisolated private func folder(_ name: String) -> URL? { ProcessInfo.processInf
         let tracks = AudioTags.scan([folder("AUDIO_DIR")!], known: [:])
         #expect(!tracks.isEmpty)
         for t in tracks.sorted(by: { $0.path < $1.path }) {
-            let player = LocalPlayer()
+            let player = LocalPlayer(), volume = player.volume!
             player.setVolume(0)
+            defer { player.setVolume(volume) }
             player.play([t], startAt: 0, shuffled: .off)
-            print("AUDIO", (t.path as NSString).lastPathComponent, "|", t.title, "|", t.artist, "|", t.album, "|", t.number, "|", clock(t.duration), "| art", await AudioTags.artwork(path: t.path)?.count ?? 0, "| plays", player.nowPlaying?.isPlaying ?? false)
+            try await Task.sleep(for: .milliseconds(400))
+            #expect(player.sound.currentTime > 0.2, "\(t.path) doesn't play")
+            print("AUDIO", (t.path as NSString).lastPathComponent, "|", t.title, "|", t.artist, "|", t.album, "|", t.number, "|", clock(t.duration), "| art", await AudioTags.artwork(path: t.path)?.count ?? 0, "| lyrics", await AudioTags.lyrics(path: t.path)?.replacing("\n", with: " / ") ?? "none", "| plays", player.nowPlaying?.isPlaying ?? false)
             player.stop()
         }
+    }
+
+    /// Sends what the keys on a keyboard send. macOS passes it to whatever it thinks is playing, so this first makes sure that it is this player.
+    @Test(.enabled(if: folder("AUDIO_DIR") != nil)) func mediaKeysWork() async throws {
+        let studio = try Studio(), player = LocalPlayer(), keys = SystemNowPlaying(), volume = player.volume!
+        defer { player.stop(); player.setVolume(volume) }
+        player.setVolume(0)
+        let names = ["Media Keys \(UUID())", "Next"]
+        player.play(try names.map { try studio.tone("\($0).wav", seconds: 30) }, startAt: 0, shuffled: .off)
+        try await Task.sleep(for: .seconds(1))
+        let reader = Process(), pipe = Pipe()
+        reader.executableURL = URL(filePath: "/usr/bin/osascript")
+        reader.arguments = ["-l", "JavaScript", URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../Resources/nowplaying.js").standardized.path]
+        reader.standardOutput = pipe
+        try reader.run()
+        let line = String(decoding: pipe.fileHandleForReading.availableData, as: UTF8.self)
+        reader.terminate()
+        try #require(line.contains(names[0]), "macOS says something else is playing")
+        func wait() async throws { try await Task.sleep(for: .milliseconds(500)) }
+        keys.pause(); try await wait(); #expect(player.nowPlaying?.isPlaying == false)
+        keys.playPause(); try await wait(); #expect(player.nowPlaying?.isPlaying == true)
+        keys.seek(to: 20); try await wait(); #expect(player.sound.currentTime > 19)
+        keys.next(); try await wait(); #expect(player.nowPlaying?.title == "Next")
+        keys.previous(); try await wait(); #expect(player.nowPlaying?.title == names[0])
     }
 
     @Test(.enabled(if: folder("MUSIC_CHECK") != nil)) func musicAppReadsAndPlays() async throws {
@@ -70,6 +98,52 @@ nonisolated private func folder(_ name: String) -> URL? { ProcessInfo.processInf
         try await Task.sleep(for: .seconds(1))
         #expect(music.nowPlaying?.isPlaying != true && music.volume == volume)
         music.setActive(false)
+    }
+
+    /// Prints how long the player ever stood still, and how much memory it took. Meant for thousands of large photos.
+    @Test(.enabled(if: folder("PHOTOS_DIR") != nil)) func manyPhotosScrollSmoothly() async throws {
+        func memory() -> Double {
+            var info = task_vm_info_data_t(), count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / 4)
+            _ = withUnsafeMutablePointer(to: &info) { $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count) } }
+            return Double(info.phys_footprint) / 1_000_000
+        }
+        let begin = ContinuousClock.now, files = try #require(FileLibrary.scan(folder("PHOTOS_DIR")!, for: FileKind.photos.extensions))
+        print("PHOTOS", files.count, "found in", ContinuousClock.now - begin)
+        let model = PlayerModel(), panel = DevicePanel(model: model)
+        model.media.photos.show(files)
+        panel.orderFrontRegardless()
+        defer { panel.orderOut(nil) }
+        try await Task.sleep(for: .milliseconds(500))
+        let before = memory()
+        var most = before
+        func measure(_ name: String, seconds: Double, _ step: (Double) -> Void) async throws {
+            var gaps: [Double] = [], last = ProcessInfo.processInfo.systemUptime
+            let start = last
+            while last - start < seconds {
+                step(last - start)
+                try await Task.sleep(for: .milliseconds(8))
+                let now = ProcessInfo.processInfo.systemUptime
+                gaps.append((now - last) * 1000); last = now
+            }
+            most = max(most, memory())
+            gaps.sort()
+            print("PHOTOS \(name): at photo \(model.path.selected), usually \(Int(gaps[gaps.count / 2])) ms, 99% under \(Int(gaps[gaps.count * 99 / 100])) ms, longest \(Int(gaps.last!)) ms, memory \(Int(memory() - before)) MB more")
+        }
+        var steps = 0.0
+        /// Turns at a steady rate.
+        func turn(_ time: Double, _ rate: Double, _ sign: Int) { while steps < time * rate { steps += 1; model.spin(sign, at: ProcessInfo.processInfo.systemUptime) } }
+        model.open(.media(.album(nil)))
+        try await measure("resting", seconds: 1) { _ in }
+        steps = 0; try await measure("line by line", seconds: 4) { turn($0, 20, 1) }
+        steps = 0; try await measure("spinning", seconds: 4) { turn($0, 60, 1) }
+        steps = 0; try await measure("spinning back", seconds: 4) { turn($0, 60, -1) }
+        model.press(.select)
+        steps = 0; try await measure("one by one", seconds: 4) { turn($0, 8, 1) }
+        model.move(to: model.count / 2)
+        let photo = try #require(model.photo), turned = ContinuousClock.now
+        try await wait { model.media.large.ready(photo) != nil }
+        print("PHOTOS sharp after", ContinuousClock.now - turned)
+        #expect(most - before < 150)
     }
 
     /// Needs another app in front, such as the terminal this runs in.
@@ -135,12 +209,14 @@ nonisolated private func folder(_ name: String) -> URL? { ProcessInfo.processInf
             try drawCover(sky: sky, sun: sun, sea: sea, in: temporary.appending(path: album))
         }
         model.library.show([song] + names.enumerated().map { i, n in
-            Track(path: temporary.appending(path: "\(n.2)/\(i).mp3").path, modified: 0, title: n.0, artist: n.1, album: n.2, number: i + 2, duration: 200)
+            Track(path: temporary.appending(path: "\(n.2)/\(i).mp3").path, modified: 0, title: n.0, artist: n.1, album: n.2, number: i + 2, duration: 200,
+                  genre: ["Folk", "Electronic", "Pop"][i % 3], composer: i < 5 ? "Mara Quill" : "")
         })
         var count = 0
         /// With a desktop color, the player is pictured in front of a plain window of that color.
         func shot(_ name: String, on desktop: NSColor? = nil) async throws {
             count += 1
+            if let only = ProcessInfo.processInfo.environment["ONLY"], !name.contains(only) { return }
             let window = DevicePanel(model: model)
             // On the sharpest screen, for the best picture.
             if let screen = NSScreen.screens.max(by: { $0.backingScaleFactor < $1.backingScaleFactor }) { window.setFrameOrigin(NSPoint(x: screen.frame.midX, y: screen.frame.midY - 230)) }
@@ -151,7 +227,8 @@ nonisolated private func folder(_ name: String) -> URL? { ProcessInfo.processInf
             backdrop.backgroundColor = desktop
             backdrop.level = window.level
             if desktop != nil { backdrop.orderFrontRegardless(); window.orderFrontRegardless() }
-            defer { window.orderOut(nil); backdrop.orderOut(nil) }
+            // Lets go of the screen too, because a video shows in only one window.
+            defer { window.orderOut(nil); window.contentView = nil; backdrop.orderOut(nil) }
             try await Task.sleep(for: .milliseconds(300))  // covers load in the background
             // The real, composited windows. An app may photograph its own windows without permission.
             let content = try await SCShareableContent.currentProcess
@@ -193,6 +270,37 @@ nonisolated private func folder(_ name: String) -> URL? { ProcessInfo.processInf
         try await screen(.album("Low Tide", by: nil), row: 1, "album")
         try await screen(.songs, row: 5, "songs")
         try await screen(.songs, row: 0, "songs-long-title")
+        model.open(.browse(.coverFlow))
+        try await shot("cover-flow-first")
+        model.move(to: 2)
+        try await shot("cover-flow")
+        model.press(.next); model.press(.select); model.turn(1)
+        try await shot("cover-flow-turned")
+        model.press(.menu); model.press(.menu)
+        try await screen(.browse(.genres), row: 1, "genres")
+        try await screen(.browse(.artists(Part(genre: "Folk"))), row: 1, "genre")
+        try await screen(.browse(.albums(Part(composer: "Mara Quill"))), row: 1, "composer")
+        try await screen(.browse(.compilations), "compilations-none")
+        try await screen(.browse(.musicMenu), row: 99, "music-menu-choices")
+        try await screen(.browse(.onTheGo), "on-the-go-empty")
+        model.onTheGo.add(Array(model.library.songs.prefix(3)))
+        try await screen(.browse(.onTheGo), row: 3, "on-the-go")
+        model.open(.browse(.onTheGo)); model.move(to: 99); model.press(.select)
+        try await shot("on-the-go-clear")
+        model.press(.menu); model.press(.menu)
+        model.open(.songs); model.move(to: 2); #expect(model.hold(.select)); model.turn(1)
+        try await shot("hold-centre")
+        model.press(.menu); model.press(.menu)
+        model.openSearch()
+        try await shot("search-empty")
+        model.search.add("lo"); model.turn(9)
+        try await shot("search-typing")
+        model.press(.menu)
+        try await shot("search-results")
+        model.press(.menu)
+        model.openSearch(); model.search.add("zzz")
+        try await shot("search-nothing")
+        model.press(.menu); model.press(.menu)
         try await screen(.appleMusic, "apple-music")
         try await screen(.spotify, "spotify")
         try await screen(.source, "source")
@@ -215,6 +323,7 @@ nonisolated private func folder(_ name: String) -> URL? { ProcessInfo.processInf
         model.files.play([song, song], startAt: 0)
         model.files.seek(to: 80)
         try await screen(.nowPlaying, "playing-file")
+        try await mediaPictures(of: model, shot)
         model.open(.nowPlaying)
         model.turn(1)
         try await shot("playing-volume")
@@ -225,6 +334,7 @@ nonisolated private func folder(_ name: String) -> URL? { ProcessInfo.processInf
         model.turn(1)
         try await shot("playing-shuffle-albums")
         model.press(.menu); model.press(.menu)
+        try await soundPictures(of: model, shot)
         model.isLocked = true
         try await shot("main-with-cover-on-hold")
         model.isLocked = false
@@ -241,6 +351,200 @@ nonisolated private func folder(_ name: String) -> URL? { ProcessInfo.processInf
         model.color = .silver
         model.show("A music folder isn't available. Reconnect its drive, or add it again in Settings.")
         try await shot("message")
+        model.open(.albums); #expect(model.hold(.select)); model.press(.select)
+        try await shot("message-added")
+    }
+}
+
+extension ManualChecks {
+    /// The equalizer, the volume limit and so on. A song from a file is loaded.
+    private func soundPictures(of model: PlayerModel, _ shot: (String, NSColor?) async throws -> Void) async throws {
+        let keys = ["equalizer", "volumeLimit", "ratings", "soundCheck", "bookPlaces", "bookSpeed"], before = keys.map { UserDefaults.standard.object(forKey: $0) }
+        defer { for (key, value) in zip(keys, before) { UserDefaults.standard.set(value, forKey: key) } }
+        model.files.equalizer = .rock
+        model.files.volumeLimit = 100
+        model.open(.settings); model.move(to: model.rows.firstIndex { $0.title == "Volume Limit" }!)
+        try await shot("sound-settings", nil)
+        model.rows.first { $0.title == "EQ" }!.action()
+        try await shot("sound-equalizer", nil)
+        model.press(.menu); model.move(to: model.rows.firstIndex { $0.title == "Clicker" }!)
+        try await shot("sound-settings-more", nil)
+        model.open(.volumeLimit); model.turn(5)
+        try await shot("sound-volume-limit", nil)
+        model.press(.select)
+        try await shot("sound-volume-limit-set", nil)
+        model.turn(-9)
+        try await shot("sound-volume-limit-change", nil)
+        _ = model.hold(.menu)
+        model.open(.nowPlaying); model.turn(-3)
+        try await shot("sound-volume-with-limit", nil)
+        _ = model.hold(.menu)
+        model.files.volumeLimit = 100
+        model.files.equalizer = .off
+        model.files.rating = 0
+        model.open(.nowPlaying)
+        while model.bar != .rating { model.press(.select) }
+        try await shot("sound-rating-none", nil)
+        for _ in 0..<4 { model.turn(1) }
+        try await shot("sound-rating", nil)
+        model.press(.menu)
+        try await shot("sound-rated", nil)
+        // Not a real song.
+        let verse = "Harbour lights are burning low\nAnd the tide is on its way\nEvery boat that has to go\nLeaves before the break of day\n\n"
+        for (name, words) in [("lyrics", String(repeating: verse, count: 5)), ("lyrics-short", "Dəniz bu gün sakitdir,\nGəmi uzaqda görünür")] {
+            try await Task.sleep(for: .milliseconds(200))  // it first finds out that the song has none
+            model.lyrics.show(words)
+            while model.bar != .lyrics { model.press(.select) }
+            try await shot("sound-\(name)", nil)
+            for _ in 0..<9 { model.turn(1) }
+            try await shot("sound-\(name)-scrolled", nil)
+            model.press(.menu)
+        }
+        _ = model.hold(.menu)
+
+        let music = model.library.songs
+        defer { model.library.show(music) }
+        model.open(.audiobooks)
+        try await shot("sound-books-none", nil)
+        let book = AudiobookTests.book
+        model.library.show(music + [book] + ["A Map of Small Islands", "Gəmilər və limanlar", "Night Ferry", "Twenty Letters to a Lighthouse Keeper"].map {
+            Track(path: "/\($0).m4b", modified: 0, title: $0, artist: "Mara Quill", album: $0, number: 0, duration: 30_000)
+        })
+        _ = model.hold(.menu); model.open(.music); model.move(to: model.rows.firstIndex { $0.title == "Audiobooks" }!)
+        try await shot("sound-books-in-menu", nil)
+        model.press(.select); model.move(to: 3)
+        try await shot("sound-books", nil)
+        await model.files.chapterList.load(book)
+        model.files.bookPlaces = [book.key: 17]; model.files.bookSpeed = .faster
+        model.open(.audiobook(book))
+        try await shot("sound-book-chapters", nil)
+        model.press(.select)  // Resume
+        model.files.pause()
+        try await shot("sound-book-playing", nil)
+        _ = model.hold(.menu); model.bookSpeedRow.action()
+        try await shot("sound-book-speed", nil)
+        _ = model.hold(.menu)
+    }
+}
+
+extension ManualChecks {
+    /// Videos, photos, notes and the settings of the screen, with files made here. A song from a file is loaded.
+    private func mediaPictures(of model: PlayerModel, _ shot: (String, NSColor?) async throws -> Void) async throws {
+        let box = try Box(keeping: "videosFolder", "photosFolder", "notesFolder", "brightness", "backlight", "fitToScreen", "slideTime", "slideMusic", "slideTransition", "slideRepeat", "slideShuffle")
+        defer { _ = model.hold(.menu); model.backlight.brightness = 100 }
+        func home() { if model.path.screen != .main { _ = model.hold(.menu) } }
+        func open(_ screens: Media...) { home(); for screen in screens { model.open(.media(screen)) } }
+        func choose(_ title: String) throws { model.move(to: try #require(model.rows.firstIndex { $0.title == title }, "\(title)")); model.press(.select) }
+
+        for (name, screen) in [("videos", Media.videos([])), ("photos", .photos)] {
+            open(screen)
+            try await shot("media-\(name)-none", nil)
+        }
+        for name in ["Festival/Friday Night.mp4", "Festival/Saturday.mp4", "Dog on the Beach.mp4", "Ferry to the Islands.mp4"] {
+            try await box.film("Films/\(name)", seconds: name.contains("Dog") ? 90 : 1, color: NSColor(red: 0.1, green: 0.45, blue: 0.6, alpha: 1), width: 640, height: 360, rate: 10)
+        }
+        let skies: [[Color]] = [[.orange, .pink, .indigo], [.cyan, .blue], [.black, .indigo, .green], [.white, .gray], [.purple, .orange], [.mint, .teal], [.yellow, .orange]]
+        for i in 0..<64 {
+            let folder = ["Harbour", "Harbour", "Lofoten 2024", "Snow", ""][i % 5], wide = i % 7 != 3
+            let picture = ImageRenderer(content: ZStack {
+                LinearGradient(colors: skies[i % skies.count], startPoint: .top, endPoint: .bottom)
+                Circle().fill([Color.yellow, .white, .red, .mint][i % 4]).frame(width: 60).offset(x: Double(i * 37 % 160) - 80, y: Double(i * 23 % 60) - 40)
+                Rectangle().fill([Color.indigo, .teal, .black, .brown][i % 4]).frame(height: 70).offset(y: wide ? 80 : 120)
+            }.frame(width: wide ? 330 : 220, height: wide ? 220 : 330))
+            picture.scale = 3
+            try box.file("Pictures/\(folder)/IMG_\(1000 + i).jpg", NSBitmapImageRep(cgImage: picture.cgImage!).representation(using: .jpeg, properties: [:])!)
+        }
+        try await box.film("Pictures/Snow/IMG_0999.mp4", seconds: 1)
+        model.media.videos.pick(box.url.appending(path: "Films"))
+        model.media.photos.pick(box.url.appending(path: "Pictures"))
+        try await wait { !model.media.videos.isScanning && !model.media.photos.isScanning }
+
+        open(.videos([]))
+        try await shot("media-videos", nil)
+        try choose("Festival")
+        try await shot("media-videos-folder", nil)
+        open(.videos([]), .videoSettings)
+        try await shot("media-video-settings", nil)
+        open(.videos([])); try choose("Dog on the Beach")
+        try await Task.sleep(for: .milliseconds(500))
+        try await shot("media-video", nil)
+        model.media.video.fitsToScreen = true
+        model.files.volumeLimit = 80; model.turn(1)
+        try await shot("media-video-fills-with-volume", nil)
+        model.files.volumeLimit = 100
+        model.press(.select); model.turn(6)
+        try await shot("media-video-position", nil)
+        model.press(.select); model.turn(-8)
+        try await shot("media-video-brightness", nil)
+        model.backlight.brightness = 100
+        model.press(.select); model.press(.playPause)
+        try await shot("media-video-paused", nil)
+
+        open(.photos)
+        try await shot("media-photos", nil)
+        open(.photos, .photoSettings)
+        try await shot("media-photo-settings", nil)
+        open(.photos, .photoSettings, .slideTime)
+        try await shot("media-slide-time", nil)
+        open(.photos, .photoSettings, .slideMusic)
+        try await shot("media-slide-music", nil)
+        open(.photos, .photoSettings, .transitions)
+        try await shot("media-slide-transitions", nil)
+        open(.photos, .album(nil)); model.move(to: 7)
+        try await shot("media-thumbnails", nil)
+        model.move(to: 64)
+        try await shot("media-thumbnails-end", nil)
+        open(.photos, .album("Snow"))
+        try await shot("media-thumbnails-album-with-video", nil)
+        model.press(.select)
+        try await shot("media-photo-video", nil)
+        model.turn(2)
+        try await shot("media-photo", nil)
+        let upright = try #require(model.album?.photos.firstIndex { $0.name == "IMG_1003" })
+        model.move(to: upright)
+        try await shot("media-photo-upright", nil)
+        model.press(.select); model.turn(1)
+        try await shot("media-slideshow-volume", nil)
+        model.press(.playPause); model.press(.select)
+        try await shot("media-slideshow-paused-brightness", nil)
+
+        open(.notes([]))
+        try await shot("media-notes-none", nil)
+        let list = "Packing for the islands\n\n- Wool socks, two pairs\n- The blue raincoat, and the small umbrella that still works\n- Tickets for the ferry at 7:40\n\n"
+        try box.file("Notes/Packing.txt", Data(String(repeating: list, count: 4).utf8))
+        try box.file("Notes/Gəmilər.txt", Data("Ağ gəmi sabah səhər limandan çıxır.\n\nBiletlər çantadadır.".utf8))
+        try box.file("Notes/Recipes/Soup.txt")
+        model.media.notes.pick(box.url.appending(path: "Notes"))
+        try await wait { !model.media.notes.isScanning }
+        try await shot("media-notes", nil)
+        for name in ["Packing", "Gəmilər"] {
+            open(.notes([])); try choose(name)
+            try await wait { !model.media.note.lines.isEmpty }
+            if name == "Packing" { model.turn(3) }
+            try await shot("media-note-\(name)", nil)
+        }
+        open(.notes(["Recipes"])); try choose("Soup")
+        try await shot("media-note-empty", nil)
+
+        home()
+        try await shot("media-main", nil)
+        model.open(.settings); model.move(to: model.rows.firstIndex { $0.title == "Brightness" }!)
+        try await shot("media-settings", nil)
+        open(.brightness)
+        try await shot("media-brightness", nil)
+        model.turn(-20)
+        try await shot("media-brightness-lowest", nil)
+        model.backlight.brightness = 100
+        open(.backlight); model.move(to: 6)
+        try await shot("media-backlight", nil)
+        home()
+        model.switchOff()
+        try await shot("media-off", nil)
+        model.isLocked = true; model.press(.select)
+        try await shot("media-off-on-hold", nil)
+        model.isLocked = false; model.press(.select)
+        // The message would lie over the pictures that follow.
+        while model.message != nil { try await Task.sleep(for: .milliseconds(100)) }
     }
 }
 
@@ -394,7 +698,7 @@ nonisolated private func folder(_ name: String) -> URL? { ProcessInfo.processInf
         try await stream.startCapture()
         try await wait(1.2)
         try await press(0, 0); try await wait(0.6)  // Music
-        try await turn(2, from: 40, in: 0.6); try await wait(0.3)
+        try await turn(3, from: 40, in: 0.6); try await wait(0.3)
         try await press(0, 0); try await wait(0.8)  // Albums
         #expect(model.path.screen == .albums)
         try await turn(4, from: 40, in: 1.2); try await wait(0.5)

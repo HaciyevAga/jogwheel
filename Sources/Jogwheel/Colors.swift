@@ -55,6 +55,7 @@ enum ScreenColor {
     static let playIcon = [Color(hex: 0x4DD7FB), Color(hex: 0x1F6FAE)]  // from the middle outward
     static let scrollTrack = Color(white: 0.9)
     static let rowLine = Color(white: 0.85)  // between albums
+    static let rowIcon = [Color(hex: 0xF4F8FB), Color(hex: 0xE3ECF3), Color(hex: 0xA3BDD2)]  // behind the symbol, and the symbol
     static let bar = [Color(hex: 0xFFFFFF), Color(hex: 0xF0F0F0), Color(hex: 0xE3E3E3), Color(hex: 0xF0F0F0)]
     static let barLine = Color(hex: 0xBFBFBF)
     static let barFill = [Color(hex: 0x87ABFF), Color(hex: 0x6AA0F8), Color(hex: 0x3D89EB), Color(hex: 0x5CBBFF)]
@@ -67,8 +68,12 @@ enum ScreenColor {
     static let hold = Color(hex: 0xF07C1D)
     static let recording = Color(hex: 0xD9291C)
     static let lock = [Color(white: 0.62), Color(white: 0.36)]
+    static let albumHeader = [Color(hex: 0x8FA3B8), Color(hex: 0x66809B)]  // above the songs of a turned cover
+    static let songStripe = Color(hex: 0xF1F5F9)
+    static let panel = [Color(hex: 0x4A5056), Color(hex: 0x14171A)]  // dark glass in front of the screen
     static let noCover = [Color(white: 0.96), Color(white: 0.80)]
     static let noCoverNote = Color(white: 0.62)
+    static let noPhoto = Color(white: 0.88)
     static let frame = Color(white: 0.055)
     // The games.
     static let felt = [Color(hex: 0x2E8B57), Color(hex: 0x1B5E3A)]

@@ -27,7 +27,7 @@ nonisolated struct HeadphoneWatch: Sendable {
     }
 }
 
-/// Watches the Mac's sound output. AVAudioPlayer plays on through the speakers when headphones go away.
+/// Watches the Mac's sound output. SoundEngine plays on through the speakers when headphones go away.
 /// macOS 27 seems to have a pause of its own, but only for Bluetooth. Pausing twice does no harm.
 final class Headphones {
     var onGone: () -> Void = {}

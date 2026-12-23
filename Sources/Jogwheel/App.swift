@@ -28,6 +28,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         model.onKeepOnTop = { [weak panel] in panel?.level = $0 ? .floating : .normal }
         model.playClick = { [click] in Task { await click.play() } }
         model.chooseFolder = { [weak self] in self?.chooseFolder() }
+        model.chooseMediaFolder = { [weak self] library in if let folder = self?.pick("a folder with your \(library.kind)", several: false).first { library.pick(folder) } }
         model.showConnect = { [weak self] in self?.showConnect() }
         // In sight, but without the keyboard, or whatever the user is typing would end the alarm.
         model.onAlarm = { [weak panel] in panel?.orderFrontRegardless() }
@@ -44,15 +45,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func chooseFolder() {
+        let folders = pick("folders with your music", several: true)
+        if !folders.isEmpty { model.library.add(folders) }
+    }
+
+    private func pick(_ what: String, several: Bool) -> [URL] {
         let open = NSOpenPanel()
         open.canChooseDirectories = true
         open.canChooseFiles = false
-        open.allowsMultipleSelection = true
-        open.message = "Choose folders with your music. Jogwheel can read them but never change them."
-        open.prompt = "Add"
+        open.allowsMultipleSelection = several
+        open.message = "Choose \(what). Jogwheel can read \(several ? "them" : "it") but never change \(several ? "them" : "it")."
+        open.prompt = several ? "Add" : "Choose"
         open.level = .modalPanel
         NSApp.activate()
-        if open.runModal() == .OK { model.library.add(open.urls) }
+        return open.runModal() == .OK ? open.urls : []
     }
 
     private func showConnect() {
@@ -99,6 +105,7 @@ final class DevicePanel: NSPanel {
     }
 
     override func keyDown(with event: NSEvent) {
+        if model.type(event) { return }
         let command = event.modifierFlags.contains(.command)
         switch event.specialKey {
         case .upArrow: model.turn(-1)

@@ -73,6 +73,8 @@ final class Extras {
     let memos = VoiceMemos()
     let games = Games()
 
+    /// The screen mustn't go dark now.
+    var needsLight: Bool { alarms.ringing != nil || games.rebound.state == .playing || games.quiz.question != nil }
     /// True while ExtraCover hides the screen.
     var isCovering: Bool { coverTitle != nil }
     var coverTitle: String? { alarms.ringing != nil ? "Alarm" : lock.isLocked ? (lock.isEntering ? ScreenLock.Step.unlock.title : "Screen Lock") : nil }
@@ -80,7 +82,7 @@ final class Extras {
 
 extension MainItem {
     /// In the order of the original's Extras menu.
-    nonisolated static let ofExtras = [clocks, calendars, alarms, games, screenLock, stopwatch, voiceMemos]
+    nonisolated static let ofExtras = [clocks, calendars, alarms, games, notes, screenLock, stopwatch, voiceMemos]
 }
 
 extension PlayerModel {
@@ -90,6 +92,7 @@ extension PlayerModel {
         case .alarms: open(.extra(.alarms))
         case .calendars: openCalendars()
         case .games: open(.extra(.games))
+        case .notes: open(.media(.notes([]))); media.notes.refresh()
         case .screenLock: openScreenLock()
         case .stopwatch: openStopwatch()
         case .voiceMemos: openVoiceMemos()
@@ -116,7 +119,7 @@ extension PlayerModel {
     func note(for extra: Extra) -> String? {
         switch extra {
         case .dateAndTime: "The date, time and time zone come from your Mac."
-        case .reset: "Your music folders, playlists, ratings and Spotify login stay, and so does what you saved in Extras."
+        case .reset: "Your folders, playlists, ratings, places in audiobooks and Spotify login stay, and so does what you saved in Extras."
         case .calendars, .day: calendarNote(for: extra)
         case .voiceMemos: memoNote()
         case .quiz where extras.games.quiz.question == nil && !extras.games.quiz.isOver: "The quiz is about your own songs, and needs at least four. Add some in the Music menu."
@@ -140,6 +143,8 @@ extension PlayerModel {
         default: return false
         }
     }
+    /// While something covers the screen, the wheel reaches only the digits of the lock. Nil if nothing does.
+    func coverTurns(_ steps: Int) -> Bool? { extras.alarms.ringing != nil ? false : lockTurns(steps) }
     /// Says whether anything moved, or nil where the wheel moves through a list.
     func extraTurns(_ steps: Int) -> Bool? {
         guard case .extra(let extra) = path.screen else { return nil }
@@ -198,13 +203,4 @@ nonisolated enum Saved {
         UserDefaults.standard.data(forKey: key).flatMap { try? JSONDecoder().decode(type, from: $0) }
     }
     static func save(_ value: some Encodable, _ key: String) { UserDefaults.standard.set(try? JSONEncoder().encode(value), forKey: key) }
-}
-
-/// Behind the selected row.
-struct RowHighlight: View {
-    var body: some View {
-        LinearGradient(colors: ScreenColor.highlight, startPoint: .top, endPoint: .bottom)
-            .overlay(alignment: .top) { ScreenColor.highlightLines[0].frame(height: 0.5) }
-            .overlay(alignment: .bottom) { ScreenColor.highlightLines[1].frame(height: 0.5) }
-    }
 }

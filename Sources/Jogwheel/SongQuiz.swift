@@ -174,7 +174,7 @@ struct SongQuizView: View {
         }
         // A screen that is still sliding away must not stop the next round.
         .onDisappear { if model.path.screen != .extra(.quiz) { quiz.stop() } }
-        .onChange(of: model.extras.isCovering) { if model.extras.isCovering { quiz.stop(); if model.path.screen == .extra(.quiz) { model.back(to: .extra(.games)) } } }
+        .onChange(of: model.extras.isCovering || model.backlight.isOff) { _, isAway in if isAway { quiz.stop(); if model.path.screen == .extra(.quiz) { model.back(to: .extra(.games)) } } }
     }
 }
 

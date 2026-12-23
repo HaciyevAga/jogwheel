@@ -483,11 +483,13 @@ extension VoiceMemos {
     /// Every key the app saves something under, read from its source.
     func savedKeys() throws -> Set<String> {
         let folder = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../Sources/Jogwheel").standardized
-        var keys: Set<String> = []
+        var keys: Set<String> = Set([FileKind.videos, .photos, .notes].map { "\($0)Folder" })  // as FileLibrary names them
         for file in try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil) where file.pathExtension == "swift" {
             // Animations have a forKey too.
             let text = try String(contentsOf: file, encoding: .utf8).split(separator: "\n").filter { $0.contains("UserDefaults") || !$0.contains("forKey") }.joined(separator: "\n")
-            for match in text.matches(of: /forKey: "(\w+)"|Saved\.(?:load|save)\((?:\w+, )?"(\w+)"|AppStorage\("(\w+)"/) { keys.insert(String(match.1 ?? match.2 ?? match.3 ?? "")) }
+            // Only these two save under a name they are given. The names are where they are called.
+            if file.lastPathComponent != "PickedFolders.swift" && file.lastPathComponent != "Extras.swift" { #expect(text.firstMatch(of: /UserDefaults.*forKey: \w/) == nil, "\(file.lastPathComponent) hides a key") }
+            for match in text.matches(of: /forKey: "(\w+)"|PickedFolders\(key: "(\w+)"|Saved\.(?:load|save)\((?:\w+, )?"(\w+)"|AppStorage\("(\w+)"/) { keys.insert(String(match.1 ?? match.2 ?? match.3 ?? match.4 ?? "")) }
         }
         return keys
     }
@@ -504,23 +506,32 @@ extension VoiceMemos {
         all.forEach(defaults.removeObject)
         func settings(_ model: PlayerModel) -> [String] {
             ["\(model.choice)", "\(model.color)", "\(model.keepOnTop)", "\(model.clicks)", "\(model.typeface)", "\(model.mainMenu.map(\.rawValue).sorted())", "\(model.files.shuffle)", "\(model.files.repeatMode)",
-             "\(model.extras.clocks.hour24)", "\(model.extras.clocks.inTitle)", "\(model.extras.memos.isHighQuality)"]
+             "\(model.extras.clocks.hour24)", "\(model.extras.clocks.inTitle)", "\(model.extras.memos.isHighQuality)",
+             "\(model.musicMenu.map(\.rawValue).sorted())", "\(model.files.equalizer)", "\(model.files.volumeLimit)", "\(model.files.soundCheck)", "\(model.files.bookSpeed)", "\(model.backlight.brightness)", "\(model.backlight.time)",
+             "\(model.media.video.fitsToScreen)", "\(model.media.show.time)", "\(model.media.show.repeats)", "\(model.media.show.shuffles)", "\(model.media.show.transition)", "\(model.media.show.music)"]
         }
         let model = PlayerModel(), fresh = settings(model)
         #expect(fresh.count == ResetSettings.keys.count)
         (model.choice, model.color, model.keepOnTop, model.clicks, model.typeface, model.mainMenu) = (.files, .black, false, false, .helvetica, [.settings, .music])
         (model.files.shuffle, model.files.repeatMode) = (.songs, .one)
         model.extras.clocks.hour24.toggle(); model.extras.clocks.inTitle = true; model.extras.memos.isHighQuality = false
+        (model.musicMenu, model.files.equalizer, model.files.volumeLimit, model.files.soundCheck, model.files.bookSpeed) = ([.songs], .rock, 90, true, .faster)
+        (model.backlight.brightness, model.backlight.time, model.media.video.fitsToScreen) = (50, 60, true)
+        (model.media.show.time, model.media.show.repeats, model.media.show.shuffles, model.media.show.transition, model.media.show.music) = (10, true, true, .zoom, .off)
         #expect(zip(fresh, settings(model)).allSatisfy { $0 != $1 } && ResetSettings.keys.allSatisfy { defaults.object(forKey: $0) != nil })
         model.extras.clocks.zones = ["Asia/Tokyo"]
-        defaults.set([Data([1])], forKey: "folders"); defaults.set("id", forKey: "spotifyClientID"); defaults.set(true, forKey: "spotifyConnected")
+        (model.files.ratings, model.files.bookPlaces) = (["song": 4], ["book": 300])
+        for folder in ["folders", "videosFolder", "photosFolder", "notesFolder"] { defaults.set([Data([1])], forKey: folder) }
+        defaults.set("id", forKey: "spotifyClientID"); defaults.set(true, forKey: "spotifyConnected")
 
         model.open(.settings); try model.choose("Reset Settings")
         #expect(model.titles == ["Cancel", "Reset"])  // so that one press too many does nothing
         model.press(.select); #expect(model.path.screen == .settings && model.color == .black)
         try model.choose("Reset Settings"); try model.choose("Reset")
         #expect(settings(model) == fresh && settings(PlayerModel()) == fresh && ResetSettings.keys.allSatisfy { defaults.object(forKey: $0) == nil })
-        #expect(defaults.array(forKey: "folders")?.count == 1 && defaults.string(forKey: "spotifyClientID") == "id" && defaults.bool(forKey: "spotifyConnected") && model.extras.clocks.zones == ["Asia/Tokyo"])
+        #expect(["folders", "videosFolder", "photosFolder", "notesFolder"].allSatisfy { defaults.array(forKey: $0)?.count == 1 })
+        #expect(PlayerModel().files.ratings == ["song": 4] && PlayerModel().files.bookPlaces == ["book": 300])
+        #expect(defaults.string(forKey: "spotifyClientID") == "id" && defaults.bool(forKey: "spotifyConnected") && model.extras.clocks.zones == ["Asia/Tokyo"])
         #expect(model.path.screen == .settings)
     }
 }

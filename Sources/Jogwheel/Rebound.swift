@@ -135,7 +135,7 @@ struct ReboundView: View {
         }
         // The ball doesn't wait for someone who is elsewhere.
         .onDisappear { game.pause() }
-        .onChange(of: model.isLocked || model.extras.isCovering) { game.pause() }
+        .onChange(of: model.isLocked || model.extras.isCovering || model.backlight.isOff) { game.pause() }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Rebound. Score \(game.score), \(game.lives) lives, level \(game.level).")
     }

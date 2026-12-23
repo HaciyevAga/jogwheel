@@ -122,7 +122,7 @@ nonisolated enum Tone {
     }
     @ObservationIgnored private var timer: Timer?
     @ObservationIgnored private var awake: (any NSObjectProtocol)?
-    @ObservationIgnored private var player: AVAudioPlayer?
+    @ObservationIgnored private(set) var player: AVAudioPlayer?
     @ObservationIgnored private var ringLimit: Task<Void, Never>?
     @ObservationIgnored private var isStarted = false
 
@@ -305,7 +305,7 @@ extension PlayerModel {
 
     /// Every playlist that Play could start, from every service.
     private var alarmPlaylists: [(name: String, detail: String, sound: Alarm.Sound)] {
-        ((library.songs.isEmpty ? [] : [Row(title: "My Files", plays: .files(library.songs)) {}]) + appleMusicPart + spotifyPart).compactMap { row in
+        playlistRows.compactMap { row in
             switch row.plays {
             case .files: (row.title, row.detail, .files(row.title))
             case .appleMusic(let id): (row.title, row.detail, .appleMusic(id: id, name: row.title))
@@ -318,18 +318,27 @@ extension PlayerModel {
     func connectAlarms() {
         let alarms = extras.alarms
         alarms.onRing = { [weak self] alarm in
-            self?.pausePlaying()
-            self?.onAlarm()
+            guard let self else { return }
+            pausePlaying()
+            popup = nil
+            // It must be seen, even if the player is switched off.
+            _ = backlight.wakes()
+            backlight.light()
+            onAlarm()
             AccessibilityNotification.Announcement("Alarm. \(alarm.label)").post()
         }
-        alarms.onSleep = { [weak self] in self?.pausePlaying() }
+        // As on the iPod, the player switches itself off. But it doesn't cut off a recording.
+        alarms.onSleep = { [weak self] in if self?.extras.memos.state != .idle { self?.pausePlaying() } else { self?.switchOff() } }
         alarms.onMissed = { [weak self, clocks = extras.clocks] alarm, time in
             self?.show("Missed alarm\(alarm.label.isEmpty ? "" : ": \(alarm.label)"), \(Clocks.day(time)) at \(clocks.time(time)). Jogwheel was closed or the Mac asleep.")
         }
         alarms.onPlaylist = { [weak self] sound in
             guard let self else { return }
+            // Music that waited for a video or slideshow doesn't come back after this.
+            (media.musicWaits, media.show.musicWaits) = (false, false)
             switch sound {
-            case .files: library.songs.isEmpty ? () : play(.files(library.songs))
+            // Without it, the check below rings instead: On-The-Go may be empty by now, or a playlist deleted.
+            case .files(let name): if let list = ownPlaylists.first(where: { $0.title == name })?.plays { play(list) } else { return alarms.sound(Tone.beep) }
             case .appleMusic(let id, _): play(.appleMusic(id))
             case .spotify(let uri, _): play(.spotify(uri))
             case .tone: break
@@ -346,6 +355,7 @@ extension PlayerModel {
     func stopsAlarm(_ button: WheelButton) -> Bool {
         guard let alarm = extras.alarms.ringing else { return false }
         extras.alarms.silence()
+        backlight.light()
         if button == .playPause, isPlaylist(alarm.sound) { pausePlaying() }
         return true
     }
