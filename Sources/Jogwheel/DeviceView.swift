@@ -179,6 +179,7 @@ struct WheelView: View {
                 Button("Menu") { model.press(.menu) }
                 Button("Previous") { model.press(.previous) }
                 Button(model.nowPlaying?.isPlaying == true && model.highlighted?.plays == nil ? "Pause" : "Play") { model.press(.playPause) }
+                    .accessibilityAction(named: "Switch Off") { _ = model.hold(.playPause) }
                 Button("Next") { model.press(.next) }
             }
         }

@@ -38,8 +38,21 @@ import SwiftUI
         }
     }
 
+    /// Switched off, the screen is black until a button is pressed.
+    private(set) var isOff = false
+
+    func switchOff() { isOff = true }
+
+    /// True if it was off. The button that switches it on does nothing else.
+    func wakes() -> Bool {
+        guard isOff else { return false }
+        isOff = false
+        light()
+        return true
+    }
+
     /// How much black lies over the screen. The lowest brightness can still be read, and even the dark screen shows a trace of itself.
-    var shade: Double { isLit ? 0.8 * (1 - Double(brightness) / 100) : 0.9 }
+    var shade: Double { isOff ? 1 : isLit ? 0.8 * (1 - Double(brightness) / 100) : 0.9 }
 
     /// The wheel. Says whether anything changed.
     func turn(_ steps: Int) -> Bool {
@@ -49,13 +62,23 @@ import SwiftUI
     }
 }
 
+extension PlayerModel {
+    func switchOff() {
+        _ = pauseMusic()
+        backlight.switchOff()
+        AccessibilityNotification.Announcement("Switched off. Press any button to go on.").post()
+    }
+}
+
 /// Lies over the whole screen, except for messages.
 struct ScreenShade: View {
     let model: PlayerModel
 
     var body: some View {
-        Color.black.opacity(model.backlight.shade).allowsHitTesting(false)
+        Color.black.opacity(model.backlight.shade)
             .animation(.easeOut(duration: model.backlight.isLit ? 0.1 : 0.5), value: model.backlight.isLit)
+            // Switched off, a click on the screen only wakes it.
+            .onTapGesture { model.press(.select) }.allowsHitTesting(model.backlight.isOff)
     }
 }
 

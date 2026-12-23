@@ -5,7 +5,7 @@ import Testing
 @testable import Jogwheel
 
 /// A folder that is gone when the test ends. Settings that the test changes go back to what they were.
-nonisolated final class Box {
+final class Box {
     let url = URL(filePath: "/private/tmp").appending(path: "jogwheel-\(UUID())")
     private let before: [(String, Any?)]
 
@@ -14,7 +14,7 @@ nonisolated final class Box {
         for key in keys { UserDefaults.standard.removeObject(forKey: key) }
         try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
     }
-    deinit {
+    isolated deinit {
         for (key, value) in before { UserDefaults.standard.set(value, forKey: key) }
         try? FileManager.default.removeItem(at: url)
     }
@@ -29,6 +29,17 @@ nonisolated final class Box {
         try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         try data.write(to: file)
         return file
+    }
+}
+
+extension Box {
+    /// A real sound file with nothing to hear.
+    func silence(_ path: String = "silence.wav", seconds: Int = 30) throws -> Track {
+        let format = AVAudioFormat(standardFormatWithSampleRate: 8000, channels: 1)!, file = url.appending(path: path)
+        let nothing = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(seconds * 8000))!
+        nothing.frameLength = nothing.frameCapacity
+        try AVAudioFile(forWriting: file, settings: format.settings).write(from: nothing)
+        return Track(path: file.path, modified: 0, title: "Silence", artist: "", album: "", number: 1, duration: Double(seconds))
     }
 }
 
@@ -139,5 +150,33 @@ nonisolated final class Box {
         #expect(model.rows.map(\.detail) == ["", "", "", "", "", "", "✓"] && model.rows.last?.title == "Always On")
         model.press(.select)
         #expect(model.backlight.time == 5 && model.rows[0].detail == "✓")
+    }
+
+    @Test func keepingPlayPressedSwitchesOff() throws {
+        let box = try Box(keeping: "source", "volume"), model = PlayerModel()
+        defer { model.files.stop() }
+        model.files.setVolume(0)
+        model.files.play([try box.silence()])
+        model.open(.settings); model.move(to: 2)
+        try #require(model.nowPlaying?.isPlaying == true)
+        #expect(model.hold(.playPause))
+        #expect(model.backlight.isOff && model.backlight.shade == 1 && model.nowPlaying?.isPlaying == false)
+        #expect(!model.hold(.playPause) && model.backlight.isOff)  // still the same press
+        // The wheel is not a button.
+        model.turn(1)
+        #expect(model.backlight.isOff && model.path.selected == 2)
+        // The button that wakes it does nothing else.
+        for button in [WheelButton.playPause, .menu, .select, .next, .previous] {
+            model.backlight.switchOff()
+            model.press(button)
+            #expect(!model.backlight.isOff && model.path.screen == .settings && model.nowPlaying?.isPlaying == false)
+        }
+    }
+    @Test func theHoldSwitchKeepsItOff() {
+        let model = PlayerModel()
+        #expect(model.hold(.playPause))
+        model.isLocked = true
+        model.press(.select)
+        #expect(model.backlight.isOff && model.message != nil)
     }
 }

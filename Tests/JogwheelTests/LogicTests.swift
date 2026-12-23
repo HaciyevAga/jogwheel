@@ -356,7 +356,7 @@ import Testing
         playing(model)
         #expect(model.hold(.next) && model.hold(.next) && model.scrubTarget == 60)
         #expect(model.hold(.previous) && model.scrubTarget == 55)
-        #expect(!model.hold(.select) && !model.hold(.playPause))
+        #expect(!model.hold(.select))
     }
     @Test func holdSwitchStopsEverything() {
         let model = PlayerModel()

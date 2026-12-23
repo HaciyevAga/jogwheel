@@ -169,6 +169,14 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
         if let fixed = choice.kind, fixed != kind { choice = .auto }
     }
 
+    /// Quiet for a video, or to switch off. Says whether music was playing.
+    func pauseMusic() -> Bool {
+        guard let now = nowPlaying, now.isPlaying else { return false }
+        source.pause()
+        return true
+    }
+    func resumeMusic() { if nowPlaying?.isPlaying == false { source.playPause() } }
+
     private func play(in kind: SourceKind, _ app: ScriptedApp, _ name: String, _ start: @escaping () async -> Bool) {
         makeWay(for: kind)
         show("Starting in \(name)…")
@@ -197,6 +205,7 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
 
     func press(_ button: WheelButton) {
         guard !isLocked else { return show("Hold is on. Click the switch on the top edge to turn it off.") }
+        if backlight.wakes() { return }
         backlight.light()
         switch button {
         case .menu:
@@ -213,9 +222,9 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
         }
     }
 
-    /// A button that is kept down. Menu goes to the main menu; Next and Previous move through the song. Says whether it did anything.
+    /// A button that is kept down. Menu goes to the main menu; Next and Previous move through the song, Play switches off. Says whether it did anything.
     func hold(_ button: WheelButton) -> Bool {
-        guard !isLocked else { return false }
+        guard !isLocked, !backlight.isOff else { return false }
         backlight.light()
         switch button {
         case .menu where path.screen != .main:
@@ -224,6 +233,9 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
             path.home()
             return true
         case .next, .previous: return scrub(button == .next ? 1 : -1)
+        case .playPause:
+            switchOff()
+            return true
         default: return false
         }
     }
@@ -264,7 +276,7 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
     }
 
     func turn(_ steps: Int) {
-        guard !isLocked else { return }
+        guard !isLocked, !backlight.isOff else { return }
         backlight.light()
         // At the end of a list or a bar nothing moves, so nothing clicks.
         if let moved = mediaTurns(steps) {
