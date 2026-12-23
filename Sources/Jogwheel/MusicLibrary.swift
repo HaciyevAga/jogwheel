@@ -12,6 +12,9 @@ nonisolated struct Track: Codable, Hashable, Sendable {
     var album: String
     var number: Int
     var duration: Double
+    /// Empty when the file has none. Nil when an earlier version of the app read the file and didn't look: `scan` then reads it again.
+    var genre: String?
+    var composer: String?
 }
 
 /// An album, or one artist's part of it.
@@ -20,11 +23,12 @@ nonisolated struct Album: Hashable, Sendable {
     /// In the order of the album.
     let songs: [Track]
     let artist: String
+    static let various = "Various Artists", unknown = "Unknown album"
 
     init(name: String, songs: [Track]) {
         self.name = name
         self.songs = songs.sorted { ($0.number, $0.path) < ($1.number, $1.path) }
-        artist = Set(songs.map(\.artist)).count > 1 ? "Various Artists" : songs.first?.artist ?? ""
+        artist = Set(songs.map(\.artist)).count > 1 ? Self.various : songs.first?.artist ?? ""
     }
 
     /// Sorted by name.
@@ -62,10 +66,11 @@ nonisolated enum AudioTags {
             return Track(path: url.path, modified: modified,
                          title: text(kAFInfoDictionary_Title) ?? url.deletingPathExtension().lastPathComponent,
                          artist: text(kAFInfoDictionary_Artist) ?? "Unknown artist",
-                         album: text(kAFInfoDictionary_Album) ?? "Unknown album",
+                         album: text(kAFInfoDictionary_Album) ?? Album.unknown,
                          // Often written as "3/12".
                          number: Int((text(kAFInfoDictionary_TrackNumber) ?? "").prefix { $0.isNumber }) ?? 0,
-                         duration: seconds.isFinite ? seconds : 0)
+                         duration: seconds.isFinite ? seconds : 0,
+                         genre: text(kAFInfoDictionary_Genre) ?? "", composer: text(kAFInfoDictionary_Composer) ?? "")
         }
     }
 
@@ -97,7 +102,7 @@ nonisolated enum AudioTags {
             for case let url as URL in files where extensions.contains(url.pathExtension.lowercased()) {
                 guard let info = try? url.resourceValues(forKeys: Set(keys)), info.isRegularFile == true else { continue }
                 let modified = info.contentModificationDate?.timeIntervalSince1970 ?? 0
-                if let old = known[url.path], old.modified == modified { found[url.path] = old }
+                if let old = known[url.path], old.modified == modified, old.genre != nil { found[url.path] = old }
                 else if let track = track(at: url, modified: modified) { found[url.path] = track }
             }
         }
@@ -125,6 +130,7 @@ nonisolated enum AudioTags {
     private(set) var songs: [Track] = []
     private(set) var artists: [String] = []
     private(set) var albums: [Album] = []
+    private(set) var lists = LibraryLists()
     private(set) var folders: [URL] = []
     private(set) var isScanning = false
     @ObservationIgnored private var scanAgain = false
@@ -194,6 +200,7 @@ nonisolated enum AudioTags {
         songs = byName(tracks, \.title)
         artists = byName(Set(tracks.lazy.map(\.artist)), \.self)
         albums = Album.all(in: tracks)
+        lists = LibraryLists(songs, albums)
     }
 
     func albums(by artist: String) -> [Album] { Album.all(in: songs.lazy.filter { $0.artist == artist }) }

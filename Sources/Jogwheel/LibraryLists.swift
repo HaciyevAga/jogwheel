@@ -9,14 +9,37 @@ nonisolated func byName<T>(_ items: some Sequence<T>, _ name: (T) -> String) -> 
 
 /// A part of the library. Whatever isn't set doesn't matter.
 nonisolated struct Part: Hashable, Sendable {
+    var genre: String?
+    var composer: String?
     var artist: String?
 
     func has(_ song: Track) -> Bool {
-        artist == nil || song.artist == artist
+        (artist == nil || song.artist == artist) && (genre == nil || song.genre == genre) && (composer == nil || song.composer == composer)
+    }
+    /// The narrowest thing it names.
+    var title: String { artist ?? composer ?? genre ?? "Songs" }
+}
+
+/// Lists made once per scan, because sorting them takes too long to do while the wheel turns.
+nonisolated struct LibraryLists: Sendable {
+    // ponytail: a few ID3v2.4 files store a genre as a bare number, which macOS leaves as it is. Add the table of names if people meet it.
+    private(set) var genres: [String] = []
+    private(set) var composers: [String] = []
+    /// Albums by various artists. Songs without an album don't make one together.
+    private(set) var compilations: [Album] = []
+
+    init() {}
+    init(_ songs: [Track], _ albums: [Album]) {
+        func names(_ tag: (Track) -> String?) -> [String] { byName(Set(songs.compactMap(tag)).subtracting([""]), \.self) }
+        genres = names(\.genre)
+        composers = names(\.composer)
+        compilations = albums.filter { $0.artist == Album.various && $0.name != Album.unknown }
     }
 }
 
 extension MusicLibrary {
     /// Sorted by title, like the list of all songs.
     func songs(in part: Part) -> [Track] { songs.filter(part.has) }
+    func albums(in part: Part) -> [Album] { Album.all(in: songs(in: part)) }
+    func artists(in part: Part) -> [String] { byName(Set(songs(in: part).map(\.artist)), \.self) }
 }

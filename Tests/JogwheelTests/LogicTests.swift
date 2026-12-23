@@ -243,7 +243,7 @@ import Testing
         let spotify = FakeSpotify(), model = spotify.model(music: music(["Road Trip", "Focus"]))
         model.library.show([song])
         model.open(.music)
-        #expect(model.rows.map(\.title) == ["Playlists", "Artists", "Albums", "Songs", "Add Music…"])
+        #expect(model.rows.map(\.title) == ["Playlists", "Artists", "Albums", "Songs", "Genres", "Composers", "Add Music…"])
         model.open(.playlists)
         let load = await spotify.start { await model.account.loadPlaylists() }
         #expect(model.note == "Loading…")
@@ -839,7 +839,7 @@ final class FakeSpotify {
 }
 
 /// Real folders and bookmarks. Deleting a folder stands in for unplugging its drive.
-@Suite struct MusicFolderTests {
+@Suite(.serialized) struct MusicFolderTests {
     @Test(.timeLimit(.minutes(1))) func anUnpluggedFolderSurvivesAddingAnother() async throws {
         let box = URL(filePath: "/private/tmp").appending(path: "jogwheel-\(UUID())"), drive = box.appending(path: "Drive"), other = box.appending(path: "Other")
         func plugIn(_ folder: URL) throws { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) }

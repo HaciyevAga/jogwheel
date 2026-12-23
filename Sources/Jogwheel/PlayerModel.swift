@@ -247,6 +247,7 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
         case .artists where library.artists.indices.contains(i): library.artists[i]
         case .albums where library.albums.indices.contains(i): library.albums[i].name
         case .songs where library.songs.indices.contains(i): library.songs[i].title
+        case .browse(let screen): name(at: i, on: screen)
         default: nil
         }
     }
@@ -328,14 +329,6 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
     // MARK: Menus
 
     var rows: [Row] {
-        func link(_ title: String, _ screen: Screen, detail: String = "", plays: Playable? = nil) -> Row {
-            Row(title: title, detail: detail, opens: true, plays: plays) { [self] in open(screen) }
-        }
-        func album(_ album: Album, by artist: String? = nil) -> Row {
-            let count = album.songs.count
-            return Row(title: album.name, detail: artist == nil ? album.artist : count == 1 ? "1 Song" : "\(count) Songs", opens: true,
-                       plays: .files(album.songs), cover: album.songs.first) { [self] in open(.album(album.name, by: artist)) }
-        }
         let addFolder = Row(title: "Add Music…") { [self] in chooseFolder() }
 
         switch path.screen {
@@ -343,13 +336,13 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
         case .main: return MainItem.allCases.filter(mainMenu.contains).map(row)
         case .music:
             guard !library.songs.isEmpty else { return [row(.playlists)] + (library.isScanning ? [] : [addFolder]) }
-            return [MainItem.playlists, .artists, .albums, .songs].map(row) + [addFolder]
+            return [MainItem.playlists, .artists, .albums, .songs, .genres, .composers].map(row) + [addFolder]
         case .playlists:
             // Spotify comes last, because its list grows at the end while you scroll.
             return (library.songs.isEmpty ? [] : [link("My Files", .songs, plays: .files(library.songs))]) + appleMusicPart + spotifyPart
         case .artists: return library.artists.map { link($0, .artist($0)) }
-        case .artist(let name): return [allSongs(Part(artist: name))] + library.albums(by: name).map { album($0, by: name) }
-        case .albums: return library.albums.map { album($0) }
+        case .artist(let name): return [allSongs(Part(artist: name))] + library.albums(by: name).map { albumRow($0, .album($0.name, by: name), counts: true) }
+        case .albums: return library.albums.map { albumRow($0, .album($0.name, by: nil)) }
         case .album(let album, let artist): return songRows(library.songs(on: album, by: artist), showArtist: false)
         case .songs: return songRows(library.songs, showArtist: true)
         case .browse(let screen): return rows(for: screen)
@@ -451,6 +444,9 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
         case .artists: { [self] in open(.artists) }
         case .albums: { [self] in open(.albums) }
         case .songs: { [self] in open(.songs) }
+        case .genres: { [self] in open(.browse(.genres)) }
+        case .composers: { [self] in open(.browse(.composers)) }
+        case .compilations: { [self] in open(.browse(.compilations)) }
         case .appleMusic: { [self] in open(.appleMusic); Task { await loadAppleMusic() } }
         case .spotify: { [self] in open(.spotify); Task { await account.loadPlaylists() } }
         case .source: { [self] in open(.source) }
@@ -478,6 +474,7 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
         case .liked, .playlist:
             account.songsLoad.problem ?? (account.songsLoad.isLoading ? "Loading…" : account.songs.isEmpty ? "Spotify only lists songs from playlists you made." : nil)
         case .source where choice == .auto: "Follows whichever app is playing."
+        case .browse(let screen): note(for: screen)
         default: nil
         }
     }
