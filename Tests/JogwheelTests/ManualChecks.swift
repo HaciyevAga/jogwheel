@@ -8,7 +8,7 @@ import Testing
 /// Off by default. Set AUDIO_DIR to a folder of tagged songs, SNAPSHOT_DIR to save pictures of the screens (ONLY=sound for those whose name has "sound";
 /// those of the Extras menu are in ExtrasPictures.swift), PHOTOS_DIR to spin through a folder of many photos and measure it,
 /// MUSIC_CHECK=1 to read and quietly play your first Music playlist, WINDOW_CHECK=1 to briefly open the player over your windows,
-/// README_DIR to remake the README's photo and video (see ReadmePictures below).
+/// README_DIR to remake the README's pictures and videos (see ReadmePictures below).
 nonisolated private func folder(_ name: String) -> URL? { ProcessInfo.processInfo.environment[name].map { URL(fileURLWithPath: $0) } }
 
 @Suite(.serialized) struct ManualChecks {
@@ -428,6 +428,21 @@ extension ManualChecks {
 }
 
 extension ManualChecks {
+    /// Sixty-four photos in the folder Pictures.
+    fileprivate func drawPhotos(in box: Box) throws {
+        let skies: [[Color]] = [[.orange, .pink, .indigo], [.cyan, .blue], [.black, .indigo, .green], [.white, .gray], [.purple, .orange], [.mint, .teal], [.yellow, .orange]]
+        for i in 0..<64 {
+            let folder = ["Harbour", "Harbour", "Lofoten 2024", "Snow", ""][i % 5], wide = i % 7 != 3
+            let picture = ImageRenderer(content: ZStack {
+                LinearGradient(colors: skies[i % skies.count], startPoint: .top, endPoint: .bottom)
+                Circle().fill([Color.yellow, .white, .red, .mint][i % 4]).frame(width: 60).offset(x: Double(i * 37 % 160) - 80, y: Double(i * 23 % 60) - 40)
+                Rectangle().fill([Color.indigo, .teal, .black, .brown][i % 4]).frame(height: 70).offset(y: wide ? 80 : 120)
+            }.frame(width: wide ? 330 : 220, height: wide ? 220 : 330))
+            picture.scale = 3
+            try box.file("Pictures/\(folder)/IMG_\(1000 + i).jpg", NSBitmapImageRep(cgImage: picture.cgImage!).representation(using: .jpeg, properties: [:])!)
+        }
+    }
+
     /// Videos, photos, notes and the settings of the screen, with files made here. A song from a file is loaded.
     private func mediaPictures(of model: PlayerModel, _ shot: (String, NSColor?) async throws -> Void) async throws {
         let box = try Box(keeping: "videosFolder", "photosFolder", "notesFolder", "brightness", "backlight", "fitToScreen", "slideTime", "slideMusic", "slideTransition", "slideRepeat", "slideShuffle")
@@ -443,17 +458,7 @@ extension ManualChecks {
         for name in ["Festival/Friday Night.mp4", "Festival/Saturday.mp4", "Dog on the Beach.mp4", "Ferry to the Islands.mp4"] {
             try await box.film("Films/\(name)", seconds: name.contains("Dog") ? 90 : 1, color: NSColor(red: 0.1, green: 0.45, blue: 0.6, alpha: 1), width: 640, height: 360, rate: 10)
         }
-        let skies: [[Color]] = [[.orange, .pink, .indigo], [.cyan, .blue], [.black, .indigo, .green], [.white, .gray], [.purple, .orange], [.mint, .teal], [.yellow, .orange]]
-        for i in 0..<64 {
-            let folder = ["Harbour", "Harbour", "Lofoten 2024", "Snow", ""][i % 5], wide = i % 7 != 3
-            let picture = ImageRenderer(content: ZStack {
-                LinearGradient(colors: skies[i % skies.count], startPoint: .top, endPoint: .bottom)
-                Circle().fill([Color.yellow, .white, .red, .mint][i % 4]).frame(width: 60).offset(x: Double(i * 37 % 160) - 80, y: Double(i * 23 % 60) - 40)
-                Rectangle().fill([Color.indigo, .teal, .black, .brown][i % 4]).frame(height: 70).offset(y: wide ? 80 : 120)
-            }.frame(width: wide ? 330 : 220, height: wide ? 220 : 330))
-            picture.scale = 3
-            try box.file("Pictures/\(folder)/IMG_\(1000 + i).jpg", NSBitmapImageRep(cgImage: picture.cgImage!).representation(using: .jpeg, properties: [:])!)
-        }
+        try drawPhotos(in: box)
         try await box.film("Pictures/Snow/IMG_0999.mp4", seconds: 1)
         model.media.videos.pick(box.url.appending(path: "Films"))
         model.media.photos.pick(box.url.appending(path: "Pictures"))
@@ -548,13 +553,17 @@ extension ManualChecks {
     }
 }
 
-/// Remakes the photo and the silent video in the README, with made-up songs. The player is on the screen for about 20 seconds meanwhile:
+/// Remakes the pictures and the silent videos in the README, with made-up songs. The player is on the screen for about 90 seconds meanwhile.
+/// For one of them, add its name to the filter, as in ReadmePictures/tour:
 ///
 ///     README_DIR=/tmp/readme swift test --filter ReadmePictures && cd /tmp/readme
 ///     magick photo.png -resize 1300x -quality 88 jogwheel.webp
+///     for f in screen-*.png; do magick $f -quality 88 ${f%.png}.webp; done
+///     ffmpeg -i tour.mp4 -an -c:v libx264 -crf 20 -preset slow -pix_fmt yuv420p -movflags +faststart jogwheel.mp4
 ///     ffmpeg -i video.mp4 -vf "fps=20,scale=460:-1:flags=lanczos,split[a][b];[a]palettegen=stats_mode=full[p];[b][p]paletteuse=dither=none:diff_mode=rectangle" jogwheel.gif
 ///
-/// Then move jogwheel.webp and jogwheel.gif to docs/images.
+/// Then move the .webp files and jogwheel.gif to docs/images. GitHub only plays videos that were attached to a pull request or an issue, so
+/// attach the other one with `gh pr create --attach jogwheel.mp4` (at most 10 MB), and put the address it gets in the README.
 @Suite(.serialized, .enabled(if: folder("README_DIR") != nil)) struct ReadmePictures {
     /// The dot that shows where the wheel is touched.
     @Observable final class Finger {
@@ -658,14 +667,180 @@ extension ManualChecks {
             .padding(32).background(Color(hex: 0xF2B632)))
         defer { window.orderOut(nil) }
         try await Task.sleep(for: .seconds(1))  // SwiftUI makes the wheel a moment later, and covers load in the background
-        func find(in view: NSView) -> WheelInput.InputView? { view as? WheelInput.InputView ?? view.subviews.lazy.compactMap(find).first }
-        let wheel = try #require(find(in: window.contentView!))
+        let hand = try Hand(on: window, finger)
+        try await record(window, as: "video.mp4") {
+            try await wait(1.2)
+            try await hand.press(0, 0); try await wait(0.6)  // Music
+            try await hand.turn(3, from: 40, in: 0.6); try await wait(0.3)
+            try await hand.press(0, 0); try await wait(0.8)  // Albums
+            #expect(model.path.screen == .albums)
+            try await hand.turn(4, from: 40, in: 1.2); try await wait(0.5)
+            try await hand.press(180); try await wait(1.6)  // Play
+            #expect(model.path.screen == .nowPlaying && model.nowPlaying?.title == "Downstream" && model.nowPlaying?.isPlaying == true)
+            try await hand.turn(9, from: 20, in: 1.3); try await wait(2.4)  // volume
+            #expect(model.volume == 77)
+            try await hand.press(0, for: 0.75); try await wait(2)  // keep Menu down to go home
+            #expect(model.path.screen == .main)
+        }
+    }
 
-        /// Touches the wheel with real mouse events. Degrees go clockwise from the top; `reach` is a share of the wheel's radius.
+    /// The video at the top of the README: what Jogwheel can do, with a line of text beside the player.
+    @Test func tour() async throws {
+        let (songs, cleanUp) = try start(), box = try Box(keeping: "reboundBest", "clicks")
+        defer { cleanUp() }
+        try ManualChecks().drawPhotos(in: box)
+        let model = model(songs, .silver, loaded: "Low Tide"), finger = Finger(), caption = Caption()
+        defer { model.files.stop() }
+        model.clicks = false
+        model.media.photos.show(try #require(FileLibrary.scan(box.url.appending(path: "Pictures"), for: FileKind.photos.extensions)))
+        let game = startedGame(model)
+        caption.say("Jogwheel", "A small music player that floats on your Mac.")
+        let window = open(HStack(spacing: 60) {
+            CaptionView(caption: caption).frame(width: 440, alignment: .leading)
+            DeviceView(model: model)
+                .overlay(alignment: .topLeading) { Dot(finger: finger) }
+                .background { RoundedRectangle(cornerRadius: 24, style: .continuous).fill(.black).padding(.top, DeviceView.lip).shadow(color: .black.opacity(0.4), radius: 14, y: 8) }
+        }.frame(width: 960, height: 540).background(Color(hex: 0xF2B632)))
+        defer { window.orderOut(nil) }
+        try await wait(1.5)
+        let hand = try Hand(on: window, finger)
+
+        /// Turns to a row and presses the centre button.
+        func choose(_ title: String) async throws {
+            let rows = try #require(model.rows.firstIndex { $0.title == title }, "\(title)") - model.path.selected
+            if rows != 0 { try await hand.turn(rows, from: rows > 0 ? 40 : 140, in: 0.35 + 0.12 * Double(abs(rows))); try await wait(0.35) }
+            #expect(model.rows[model.path.selected].title == title)
+            try await hand.press(0, 0); try await wait(0.6)
+        }
+        func home() async throws { try await hand.press(0, for: 0.75); try await wait(0.6); #expect(model.path.screen == .main) }
+
+        try await record(window, as: "tour.mp4") {
+            try await wait(3)
+            caption.say("Turn the wheel", "It works like the one you remember.")
+            try await wait(0.5)
+            try await hand.turn(5, from: 30, in: 0.9); try await wait(0.3)
+            try await hand.turn(-5, from: 110, in: 0.9); try await wait(0.5)
+            try await choose("Music")
+            caption.say("Cover Flow", "Flip through your albums. Turn a cover around to see its songs.")
+            try await choose("Cover Flow")
+            #expect(model.path.screen == .browse(.coverFlow))
+            try await wait(0.8)
+            try await hand.turn(5, from: 30, in: 2); try await wait(0.7)
+            try await hand.turn(-3, from: 100, in: 1.2); try await wait(0.7)
+            try await hand.press(0, 0); try await wait(1.6)
+            caption.say("Play your music", "Your own files, or whatever is on in Apple Music, Spotify or your browser.")
+            try await hand.press(0, 0); try await wait(1.8)
+            #expect(model.path.screen == .nowPlaying && model.nowPlaying?.isPlaying == true)
+            try await hand.turn(8, from: 20, in: 1.3); try await wait(2.4)
+
+            caption.say("Photos and videos", "Choose a folder and flip through it.")
+            try await home()
+            try await choose("Photos"); try await choose("All Photos")
+            try await wait(0.6)
+            try await hand.turn(9, from: 20, in: 1.4); try await wait(0.4)
+            try await hand.press(0, 0); try await wait(0.8)
+            for _ in 0..<3 { try await hand.turn(1, from: 40, in: 0.4); try await wait(0.7) }
+            #expect(model.path.screen == .media(.photo(nil)))
+
+            caption.say("Extras", "Clocks, alarms, calendars, voice memos. And games.")
+            try await home()
+            try await choose("Extras"); try await wait(0.4)
+            try await choose("Games"); try await choose("Rebound")
+            #expect(model.path.screen == .extra(.rebound))
+            try await wait(0.4)
+            try await hand.press(0, 0)
+            try await hand.play(game, for: 5)
+            #expect(game.state == .playing && game.lives == 3)
+
+            caption.say("Pick a color", "Silver, black or gray.")
+            try await home()
+            try await choose("Settings"); try await choose("Color")
+            try await choose("Black"); try await wait(0.7)
+            try await choose("Gray"); try await wait(0.7)
+            try await choose("Silver"); try await wait(0.5)
+
+            caption.say("Free and open source", "github.com/HaciyevAga/jogwheel")
+            try await home()
+            try await wait(3)
+        }
+    }
+
+    /// The small pictures in the README: only the player's screen, in its black frame.
+    @Test func screens() async throws {
+        let (songs, cleanUp) = try start(), box = try Box(keeping: "reboundBest", "clocks", "ratings")
+        defer { cleanUp() }
+        try ManualChecks().drawPhotos(in: box)
+        let model = model(songs, .black, loaded: "Low Tide")
+        defer { model.files.stop() }
+        model.media.photos.show(try #require(FileLibrary.scan(box.url.appending(path: "Pictures"), for: FileKind.photos.extensions)))
+        model.extras.clocks.zones = ["America/New_York", "Asia/Tokyo", "Europe/London", "Australia/Sydney"]
+        _ = startedGame(model)
+        let window = open(DeviceView(model: model))
+        defer { window.orderOut(nil) }
+        let (filter, settings) = try await camera(window)
+        func shot(_ name: String) async throws {
+            try await wait(1.2)
+            let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: settings)
+            let glass = CGRect(x: 41, y: 48, width: 468, height: 356)  // see `window` in DeviceView
+            try NSBitmapImageRep(cgImage: #require(image.cropping(to: glass))).representation(using: .png, properties: [:])!.write(to: folder("README_DIR")!.appending(path: "screen-\(name).png"))
+            _ = model.hold(.menu)
+        }
+        model.open(.music); model.open(.browse(.coverFlow)); model.turn(3)
+        try await shot("cover-flow")
+        model.files.rating = 4; model.files.seek(to: 74); model.open(.nowPlaying)
+        try await shot("now-playing")
+        model.open(.media(.photos)); model.open(.media(.album(nil))); model.move(to: 7)
+        try await shot("photos")
+        model.open(.extra(.clocks)); model.move(to: 4)  // the first one tells where this Mac is
+        #expect(model.path.top(of: model.rows.count) > 0)
+        try await shot("clocks")
+        var dice = Dice(seed: 11)
+        model.extras.games.solitaire = Solitaire(deck: Card.deck.shuffled(using: &dice))
+        model.open(.extra(.solitaire))
+        try await shot("solitaire")
+        model.open(.extra(.rebound)); model.press(.select)
+        try await shot("rebound")
+    }
+
+    private func wait(_ seconds: Double) async throws { try await Task.sleep(for: .seconds(seconds)) }
+
+    /// A game that is paused with some bricks gone.
+    private func startedGame(_ model: PlayerModel) -> Rebound {
+        let game = model.extras.games.rebound
+        game.press()
+        for _ in 0..<1500 { game.turn(game.ball.x > game.paddle + 5 ? 1 : game.ball.x < game.paddle - 5 ? -1 : 0); game.step(0.02) }
+        game.pause()
+        return game
+    }
+
+    /// Films a window while `script` runs.
+    private func record(_ window: NSWindow, as name: String, _ script: () async throws -> Void) async throws {
+        let (filter, settings) = try await camera(window), file = SCRecordingOutputConfiguration(), recording = Recording()
+        file.outputURL = folder("README_DIR")!.appending(path: name)
+        try? FileManager.default.removeItem(at: file.outputURL)
+        let stream = SCStream(filter: filter, configuration: settings, delegate: nil)
+        try stream.addRecordingOutput(SCRecordingOutput(configuration: file, delegate: recording))
+        try await stream.startCapture()
+        try await script()
+        try await stream.stopCapture()
+        for await _ in recording.finished.stream {}
+    }
+
+    /// Touches the wheel with real mouse events.
+    private struct Hand {
+        let window: NSWindow, wheel: WheelInput.InputView, finger: Finger
+
+        init(on window: NSWindow, _ finger: Finger) throws {
+            func find(in view: NSView) -> WheelInput.InputView? { view as? WheelInput.InputView ?? view.subviews.lazy.compactMap(find).first }
+            (self.window, self.finger, wheel) = (window, finger, try #require(find(in: window.contentView!)))
+        }
+
+        /// Degrees go clockwise from the top; `reach` is a share of the wheel's radius.
         func touch(_ type: NSEvent.EventType, _ degrees: Double, _ reach: Double) {
             let a = degrees * .pi / 180, r = wheel.bounds.width / 2 * reach
             let place = wheel.convert(NSPoint(x: wheel.bounds.midX + sin(a) * r, y: wheel.bounds.midY - cos(a) * r), to: nil)
-            finger.place = CGPoint(x: place.x - 32, y: window.frame.height - place.y - 32)
+            // The wheel's middle in DeviceView.
+            finger.place = CGPoint(x: DeviceView.size.width / 2 + sin(a) * r, y: DeviceView.lip + 241 + WheelView.size / 2 - cos(a) * r)
             let event = NSEvent.mouseEvent(with: type, location: place, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
             switch type {
             case .leftMouseDown: finger.isDown = true; wheel.mouseDown(with: event)
@@ -673,43 +848,55 @@ extension ManualChecks {
             default: wheel.mouseDragged(with: event)
             }
         }
-        func wait(_ seconds: Double) async throws { try await Task.sleep(for: .seconds(seconds)) }
         func press(_ degrees: Double, _ reach: Double = 0.82, for seconds: Double = 0.16) async throws {
-            touch(.leftMouseDown, degrees, reach); try await wait(seconds); touch(.leftMouseUp, degrees, reach)
+            touch(.leftMouseDown, degrees, reach); try await Task.sleep(for: .seconds(seconds)); touch(.leftMouseUp, degrees, reach)
         }
         func turn(_ rows: Int, from start: Double, in seconds: Double) async throws {
-            let whole = Double(rows) * 15 + 4, begin = ContinuousClock.now
+            let whole = Double(rows) * 15 + (rows < 0 ? -4 : 4), begin = ContinuousClock.now
             touch(.leftMouseDown, start, 0.7)
             while true {
                 let share = min(1, (ContinuousClock.now - begin) / .seconds(seconds))
                 touch(.leftMouseDragged, start + whole * share * share * (3 - 2 * share), 0.7)
                 if share == 1 { break }
-                try await wait(1 / 120)
+                try await Task.sleep(for: .seconds(1 / 120.0))
             }
-            try await wait(0.1)
+            try await Task.sleep(for: .seconds(0.1))
             touch(.leftMouseUp, start + whole, 0.7)
         }
+        /// Keeps the paddle under the ball, a little off the middle so that the ball flies toward the bricks.
+        func play(_ game: Rebound, for seconds: Double) async throws {
+            let begin = ContinuousClock.now, start = game.paddle
+            var angle = 90.0
+            touch(.leftMouseDown, angle, 0.7)
+            while ContinuousClock.now - begin < .seconds(seconds) {
+                let bricks = game.bricks.map { Rebound.frame($0).midX }.reduce(0, +) / Double(max(1, game.bricks.count))
+                let goal = 90 + (game.ball.x + (bricks < game.ball.x ? 7 : -7) - start) / Rebound.stride * 15
+                angle += (goal - angle) * 0.15
+                touch(.leftMouseDragged, angle, 0.7)
+                try await Task.sleep(for: .seconds(1 / 60.0))
+            }
+            touch(.leftMouseUp, angle, 0.7)
+        }
+    }
 
-        let (filter, settings) = try await camera(window), file = SCRecordingOutputConfiguration(), recording = Recording()
-        file.outputURL = folder("README_DIR")!.appending(path: "video.mp4")
-        try? FileManager.default.removeItem(at: file.outputURL)
-        let stream = SCStream(filter: filter, configuration: settings, delegate: nil)
-        try stream.addRecordingOutput(SCRecordingOutput(configuration: file, delegate: recording))
-        try await stream.startCapture()
-        try await wait(1.2)
-        try await press(0, 0); try await wait(0.6)  // Music
-        try await turn(3, from: 40, in: 0.6); try await wait(0.3)
-        try await press(0, 0); try await wait(0.8)  // Albums
-        #expect(model.path.screen == .albums)
-        try await turn(4, from: 40, in: 1.2); try await wait(0.5)
-        try await press(180); try await wait(1.6)  // Play
-        #expect(model.path.screen == .nowPlaying && model.nowPlaying?.title == "Downstream" && model.nowPlaying?.isPlaying == true)
-        try await turn(9, from: 20, in: 1.3); try await wait(2.4)  // volume
-        #expect(model.volume == 77)
-        try await press(0, for: 0.75); try await wait(2)  // keep Menu down to go home
-        #expect(model.path.screen == .main)
-        try await stream.stopCapture()
-        for await _ in recording.finished.stream {}
+    @Observable final class Caption {
+        private(set) var title = ""
+        private(set) var text = ""
+        func say(_ title: String, _ text: String) { withAnimation(.easeInOut(duration: 0.35)) { (self.title, self.text) = (title, text) } }
+    }
+
+    private struct CaptionView: View {
+        let caption: Caption
+        var body: some View {
+            ZStack(alignment: .leading) {
+                VStack(alignment: .leading, spacing: 14) {
+                    Text(caption.title).font(Font(CTFontCreateCopyWithAttributes(Typeface.chicagoFont!, 40, nil, nil)))
+                    Text(caption.text).font(.system(size: 21, weight: .medium)).opacity(0.75)
+                }
+                .id(caption.title).transition(.opacity)
+            }
+            .foregroundStyle(.black)
+        }
     }
 
     private struct Dot: View {
