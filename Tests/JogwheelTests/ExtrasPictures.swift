@@ -53,4 +53,25 @@ nonisolated private let pictures = ProcessInfo.processInfo.environment["SNAPSHOT
         clocks.hour24 = true
         try await screen(.clocks, row: 2, "clocks-24-hours")
     }
+
+    @Test func alarms() async throws {
+        let alarms = model.extras.alarms, clocks = model.extras.clocks, before = (alarms.list, clocks.hour24)
+        defer { (alarms.list, clocks.hour24) = before; alarms.silence() }
+        clocks.hour24 = false
+        alarms.list = []
+        try await screen(.alarms, "alarms-none")
+        let wake = Alarm(hour: 7, minute: 30, repeats: .weekdays, label: "Wake up")
+        alarms.list = [wake, Alarm(isOn: false, day: .init(year: 2027, month: 1, day: 5), hour: 18, minute: 0, repeats: .once, label: "Appointment"), Alarm(hour: 22, minute: 15)]
+        try await screen(.alarms, row: 2, "alarms")
+        try await screen(.alarm(wake.id), row: 3, "alarms-one")
+        try await screen(.alarmTime(wake.id), "alarms-time")
+        try await screen(.alarmDate(wake.id), "alarms-date")
+        try await screen(.alarmRepeat(wake.id), row: 2, "alarms-repeat")
+        try await screen(.alarmSound(wake.id), "alarms-sound")
+        try await screen(.alarmTones(wake.id), "alarms-tones")
+        try await screen(.alarmLabel(wake.id), row: 1, "alarms-label")
+        try await screen(.sleepTimer, row: 2, "alarms-sleep-timer")
+        alarms.ring(Alarm(hour: 7, minute: 30, sound: .files("My Files"), label: "Wake up"))
+        try await shot("alarms-ringing")
+    }
 }

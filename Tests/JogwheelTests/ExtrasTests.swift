@@ -76,3 +76,138 @@ func date(_ text: String, _ zone: String = "UTC") -> Date {
         }
     }
 }
+
+@Suite struct AlarmTests {
+    static let utc: Calendar = {
+        var calendar = Calendar(identifier: .gregorian)
+        (calendar.timeZone, calendar.locale) = (TimeZone(identifier: "UTC")!, Locale(identifier: "en_US"))
+        return calendar
+    }()
+    func alarm(_ repeats: Alarm.Repeats = .once, day: Alarm.Day? = nil, at hour: Int = 7) -> Alarm { Alarm(day: day, hour: hour, minute: 0, repeats: repeats) }
+    func next(_ alarm: Alarm, after time: String) -> Date? { alarm.next(after: date(time), in: Self.utc) }
+
+    @Test func withoutADateItGoesOffTheNextTime() {
+        #expect(next(alarm(), after: "2026-12-23 06:00") == date("2026-12-23 07:00"))
+        #expect(next(alarm(), after: "2026-12-23 07:00") == date("2026-12-24 07:00"))
+        var off = alarm(); off.isOn = false
+        #expect(next(off, after: "2026-12-23 06:00") == nil)
+    }
+    @Test func aDateIsKept() {
+        let once = alarm(day: .init(year: 2027, month: 1, day: 5))
+        #expect(next(once, after: "2026-12-23 06:00") == date("2027-01-05 07:00") && next(once, after: "2027-01-05 07:00") == nil)
+        let daily = alarm(.everyDay, day: .init(year: 2027, month: 1, day: 5))  // starts on that day
+        #expect(next(daily, after: "2026-12-23 06:00") == date("2027-01-05 07:00") && next(daily, after: "2027-03-01 09:00") == date("2027-03-02 07:00"))
+    }
+    @Test func weekdaysAndWeekends() {  // December 25, 2026 is a Friday
+        #expect(next(alarm(.weekdays), after: "2026-12-25 06:00") == date("2026-12-25 07:00") && next(alarm(.weekdays), after: "2026-12-25 08:00") == date("2026-12-28 07:00"))
+        #expect(next(alarm(.weekends), after: "2026-12-21 08:00") == date("2026-12-26 07:00") && next(alarm(.weekends), after: "2026-12-27 08:00") == date("2027-01-02 07:00"))
+    }
+    @Test func weeksMonthsAndYearsCountFromTheDate() {
+        #expect(next(alarm(.everyWeek, day: .init(year: 2026, month: 12, day: 23)), after: "2027-02-01 08:00") == date("2027-02-03 07:00"))
+        let last = alarm(.everyMonth, day: .init(year: 2027, month: 1, day: 31))
+        #expect(next(last, after: "2027-02-01 08:00") == date("2027-02-28 07:00") && next(last, after: "2027-02-28 08:00") == date("2027-03-31 07:00"))
+        #expect(next(alarm(.everyYear, day: .init(year: 2028, month: 2, day: 29)), after: "2028-03-01 08:00") == date("2029-02-28 07:00"))
+    }
+    @Test func itCanFollowAnotherClock() {
+        var tokyo = alarm(); tokyo.zone = "Asia/Tokyo"
+        #expect(next(tokyo, after: "2026-12-23 06:00") == date("2026-12-23 22:00"))
+    }
+    @Test func theWheelTurnsEachPartByItself() {
+        let now = date("2026-12-23 12:00"), start = alarm(day: .init(year: 2027, month: 1, day: 31), at: 23)
+        #expect(DatePart.month.turn(start, by: 1, now: now).day == .init(year: 2027, month: 2, day: 28))
+        #expect(DatePart.month.turn(start, by: -1, now: now).day == .init(year: 2027, month: 12, day: 31))
+        #expect(DatePart.day.turn(start, by: 1, now: now).day == .init(year: 2027, month: 1, day: 1))
+        #expect(DatePart.year.turn(start, by: -9, now: now).day?.year == 2026)
+        #expect(DatePart.month.text(start, start.day!, hour24: true) == "Jan")
+        #expect(DatePart.hour.turn(start, by: 1, now: now).hour == 0 && DatePart.half.turn(start, by: 1, now: now).hour == 11)
+        #expect(DatePart.minute.turn(start, by: -1, now: now).minute == 59 && DatePart.minute.turn(start, by: -1, now: now).hour == 23)
+    }
+
+    @Test func goesOffOnceAndIsThenOff() {
+        forgetting("alarms", "alarmsChecked") {
+            let alarms = Alarms(), soon = Date.now + 3600
+            var rung: [String] = [], missed: [String] = []
+            alarms.onRing = { rung.append($0.label) }
+            alarms.onMissed = { alarm, _ in missed.append(alarm.label) }
+            @MainActor func add(_ label: String, _ repeats: Alarm.Repeats, in minutes: Double) {
+                let parts = Clocks.gregorian.dateComponents([.hour, .minute], from: soon + minutes * 60)
+                alarms.list.append(Alarm(hour: parts.hour!, minute: parts.minute!, repeats: repeats, sound: .files("My Files"), label: label))
+            }
+            add("once", .once, in: 0); add("daily", .everyDay, in: 0); add("later", .once, in: 120)
+            alarms.check(at: soon - 120); #expect(rung.isEmpty)
+            alarms.check(at: soon + 1)
+            #expect(Set(rung) == ["once", "daily"] && missed.isEmpty && alarms.list.map(\.isOn) == [false, true, true])
+            #expect(alarms.ringing != nil)
+            alarms.check(at: soon + 60); #expect(rung.count == 2)  // not again
+            // The Mac slept through this one.
+            alarms.check(at: soon + 9000); #expect(rung.count == 2 && missed == ["later"])
+            #expect(Alarms().list == alarms.list)  // remembered
+        }
+    }
+    @Test func theSleepTimerStopsTheMusic() {
+        let alarms = Alarms()
+        var stopped = 0
+        alarms.onSleep = { stopped += 1 }
+        alarms.sleepsAt = .now + 900
+        alarms.check(at: .now + 890); #expect(stopped == 0)
+        alarms.check(at: .now + 901); #expect(stopped == 1 && alarms.sleepsAt == nil)
+        alarms.check(at: .now + 999); #expect(stopped == 1)
+    }
+    @Test func aTimerIsOnlySetWhileItIsNeeded() async throws {
+        let alarms = Alarms()
+        var stopped = false
+        alarms.onSleep = { stopped = true }
+        alarms.start()
+        defer { alarms.stop() }
+        alarms.sleepsAt = .now + 0.2
+        for _ in 0..<100 where !stopped { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(stopped)
+    }
+    @Test func anyButtonEndsItEvenOnHold() {
+        let model = PlayerModel()
+        model.isLocked = true
+        model.extras.alarms.ring(Alarm(hour: 7, minute: 0, sound: .files("My Files")))
+        #expect(model.extras.isCovering)
+        model.press(.select)
+        #expect(!model.extras.isCovering && model.message == nil && model.path.screen == .main)
+    }
+    @Test func everyToneCanBePlayed() {
+        for name in Tone.names { #expect((Tone.player(name)?.duration ?? 0) > 0.3, "\(name)") }
+        #expect(Tone.player("gone")?.duration == Tone.player(Tone.beep)?.duration)  // never silent
+    }
+    @Test func settingOneFromTheMenus() throws {
+        try forgetting("alarms", "alarmsChecked", "hour24") {
+            let model = PlayerModel(music: AppleMusicApp(bundleID: "io.github.haciyevaga.not-an-app"), account: SpotifyLibrary(access: ("token", .distantFuture)) { _ in throw URLError(.notConnectedToInternet) })
+            model.extras.clocks.hour24 = true
+            model.library.show([Track(path: "/a", modified: 0, title: "Compass", artist: "", album: "", number: 0, duration: 1)])
+            model.open(.extra(.menu)); try model.choose("Alarms"); try model.choose("Create Alarm")
+            #expect(model.titles == ["Alarm", "Date", "Time", "Repeat", "Sound", "Label", "Delete"])
+            var alarm: Alarm { model.extras.alarms.list[0] }
+            try model.choose("Time")
+            let before = alarm
+            model.turn(2); model.press(.select); model.turn(5); model.press(.select)  // the centre button leaves after the last part
+            #expect(alarm.hour == (before.hour + 2) % 24 && alarm.minute == 5 && model.path.screen == .extra(.alarm(alarm.id)))
+            try model.choose("Repeat"); try model.choose("Every Week")
+            #expect(alarm.repeats == .everyWeek && alarm.day != nil && model.detail("Repeat") == "Every Week")
+            try model.choose("Sound"); try model.choose("My Files")
+            #expect(alarm.sound == .files("My Files"))
+            try model.choose("Label"); try model.choose("Wake up")
+            model.press(.menu)
+            #expect(model.titles == ["Create Alarm", "Sleep Timer", "\(alarm.hour):05 Wake up"])
+            model.move(to: 2); model.press(.select); try model.choose("Delete")
+            #expect(model.titles.count == 2 && model.path.screen == .extra(.alarms) && model.path.selected == 1)
+            try model.choose("Sleep Timer"); try model.choose("30 Minutes")
+            #expect(model.path.screen == .extra(.alarms) && model.detail("Sleep Timer")?.hasPrefix("until") == true)
+        }
+    }
+    @Test func turningAnOldOneOnGivesItANewChance() throws {
+        try forgetting("alarms", "alarmsChecked") {
+            let model = PlayerModel()
+            var old = alarm(day: .init(year: 2020, month: 1, day: 1)); old.isOn = false
+            model.extras.alarms.list = [old]
+            model.open(.extra(.alarm(old.id)))
+            try model.choose("Alarm")
+            #expect(model.extras.alarms[old.id]?.next(after: .now) != nil && model.note == nil)
+        }
+    }
+}

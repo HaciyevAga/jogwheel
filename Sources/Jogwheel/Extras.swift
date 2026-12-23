@@ -6,6 +6,7 @@ nonisolated enum Extra: Hashable, Sendable {
     case menu, dateAndTime
     /// A clock is named by its time zone; the Mac's own is empty.
     case clocks, clock(String), regions, cities(String)
+    case alarms, alarm(UUID), alarmDate(UUID), alarmTime(UUID), alarmRepeat(UUID), alarmSound(UUID), alarmTones(UUID), alarmLabel(UUID), sleepTimer
 
     var title: String {
         switch self {
@@ -15,6 +16,15 @@ nonisolated enum Extra: Hashable, Sendable {
         case .clock(let zone): Cities.name(zone)
         case .regions: "Region"
         case .cities(let region): region
+        case .alarms: "Alarms"
+        case .alarm: "Alarm"
+        case .alarmDate: "Date"
+        case .alarmTime: "Time"
+        case .alarmRepeat: "Repeat"
+        case .alarmSound: "Sound"
+        case .alarmTones: "Tones"
+        case .alarmLabel: "Label"
+        case .sleepTimer: "Sleep Timer"
         }
     }
 
@@ -28,17 +38,22 @@ nonisolated enum Extra: Hashable, Sendable {
 
 final class Extras {
     let clocks = Clocks()
+    let alarms = Alarms()
+
+    /// True while ExtraCover hides the screen.
+    var isCovering: Bool { alarms.ringing != nil }
 }
 
 extension MainItem {
     /// In the order of the original's Extras menu.
-    nonisolated static let ofExtras = [clocks]
+    nonisolated static let ofExtras = [clocks, alarms]
 }
 
 extension PlayerModel {
     func openExtra(_ item: MainItem) {
         switch item {
         case .clocks: open(.extra(.clocks))
+        case .alarms: open(.extra(.alarms))
         default: open(.extra(.menu))
         }
     }
@@ -47,13 +62,34 @@ extension PlayerModel {
         switch extra {
         case .menu: MainItem.ofExtras.map(row)
         case .dateAndTime, .clocks, .clock, .regions, .cities: clockRows(for: extra)
+        case .alarmDate, .alarmTime: []
+        default: alarmRows(for: extra)
         }
     }
 
     func note(for extra: Extra) -> String? {
         switch extra {
         case .dateAndTime: "The date, time and time zone come from your Mac."
-        default: nil
+        default: alarmNote(for: extra)
+        }
+    }
+
+    /// The buttons and the wheel, on screens that are more than a list. These say whether they took it.
+    func extraTakes(_ button: WheelButton) -> Bool {
+        guard case .extra(let extra) = path.screen else { return false }
+        switch extra {
+        case .alarmDate: return dateWheelTakes(button, isTime: false)
+        case .alarmTime: return dateWheelTakes(button, isTime: true)
+        default: return false
+        }
+    }
+    /// Says whether anything moved, or nil where the wheel moves through a list.
+    func extraTurns(_ steps: Int) -> Bool? {
+        guard case .extra(let extra) = path.screen else { return nil }
+        switch extra {
+        case .alarmDate(let id): return dateWheelTurns(steps, id, isTime: false)
+        case .alarmTime(let id): return dateWheelTurns(steps, id, isTime: true)
+        default: return nil
         }
     }
 
@@ -70,8 +106,19 @@ struct ExtraView: View {
     var body: some View {
         switch extra {
         case .clocks: ClocksView(model: model)
+        case .alarmDate(let id): DateWheelView(model: model, id: id, isTime: false)
+        case .alarmTime(let id): DateWheelView(model: model, id: id, isTime: true)
         default: MenuView(model: model)
         }
+    }
+}
+
+/// What hides the screen until it is dealt with: an alarm that goes off.
+struct ExtraCover: View {
+    let model: PlayerModel
+
+    var body: some View {
+        if let alarm = model.extras.alarms.ringing { RingingView(model: model, alarm: alarm).background(ScreenColor.background) }
     }
 }
 

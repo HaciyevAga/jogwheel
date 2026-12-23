@@ -29,6 +29,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         model.playClick = { [click] in Task { await click.play() } }
         model.chooseFolder = { [weak self] in self?.chooseFolder() }
         model.showConnect = { [weak self] in self?.showConnect() }
+        // In sight, but without the keyboard, or whatever the user is typing would end the alarm.
+        model.onAlarm = { [weak panel] in panel?.orderFrontRegardless() }
         model.start()
         panel.show()
     }

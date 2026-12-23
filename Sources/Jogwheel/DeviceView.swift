@@ -272,7 +272,7 @@ struct ScreenView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// The top menus give half the screen to the current cover.
-    private var isSplit: Bool { model.path.screen == .main || model.path.screen == .music }
+    private var isSplit: Bool { (model.path.screen == .main || model.path.screen == .music) && !model.extras.isCovering }
 
     var body: some View {
         HStack(spacing: 0) {
@@ -286,6 +286,7 @@ struct ScreenView: View {
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                .overlay { ExtraCover(model: model) }
                 .id(model.path.stack)
                 .transition(reduceMotion ? .identity : .push(from: model.goingBack ? .leading : .trailing))
                 .clipped()

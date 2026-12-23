@@ -57,6 +57,8 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
     @ObservationIgnored var playClick: () -> Void = {}
     @ObservationIgnored var chooseFolder: () -> Void = {}
     @ObservationIgnored var showConnect: () -> Void = {}
+    /// Brings the player to the front when an alarm goes off.
+    @ObservationIgnored var onAlarm: () -> Void = {}
     @ObservationIgnored private var artworkRef: ArtworkRef?
     @ObservationIgnored private var speed = WheelSpeed()
     @ObservationIgnored private var scrubCommit: Task<Void, Never>?
@@ -74,6 +76,7 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
         system.onChange = { [weak self] in self?.update() }
         files.onProblem = { [weak self] in self?.show($0) }
         headphones.onGone = { [files] in files.pause() }
+        connectAlarms()
     }
 
     func start() {
@@ -82,9 +85,10 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
         headphones.start()
         system.start()
         update()
+        extras.alarms.start()
     }
 
-    func stop() { power.stop(); system.stop(); music.setActive(false); spotify.setActive(false) }
+    func stop() { extras.alarms.stop(); power.stop(); system.stop(); music.setActive(false); spotify.setActive(false) }
 
     // MARK: Sources
 
@@ -146,13 +150,15 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
     }
 
     /// Plays all of an album or playlist.
-    private func play(_ list: Playable) {
+    func play(_ list: Playable) {
         switch list {
         case .files(let tracks): playFiles(tracks)
         case .appleMusic(let id): playAppleMusic(id)
         case .spotify(let uri): playSpotify(uri)
         }
     }
+
+    func pausePlaying() { if nowPlaying?.isPlaying == true { source.pause() } }
 
     private func playFiles(_ tracks: [Track], at index: Int? = nil, shuffled: ShuffleMode? = nil) {
         makeWay(for: .files)
@@ -195,7 +201,9 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
     // MARK: Wheel
 
     func press(_ button: WheelButton) {
+        if stopsAlarm(button) { return }
         guard !isLocked else { return show("Hold is on. Click the switch on the top edge to turn it off.") }
+        if extraTakes(button) { return }
         switch button {
         case .menu:
             if bar == .position || bar == .shuffle { show(.progress) } else { goingBack = true; show(.progress); path.back() }
@@ -263,7 +271,9 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
     func turn(_ steps: Int) {
         guard !isLocked else { return }
         // At the end of a list or a bar nothing moves, so nothing clicks.
-        if path.screen != .nowPlaying {
+        if let moved = extraTurns(steps) {
+            guard moved else { return }
+        } else if path.screen != .nowPlaying {
             let before = path.selected
             move(to: before + steps)
             if path.selected == before { return }
@@ -438,15 +448,15 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
     }
 
     /// Each service's part of the list of all playlists, or the one row that gets it there. A failed service links to its own screen, which says why.
-    private var appleMusicPart: [Row] {
+    var appleMusicPart: [Row] {
         appleMusicFailed ? [row(.appleMusic)] : music.isRunning ? applePlaylists(tag: account.state == .connected ? "Apple" : "") : [openAppleMusic]
     }
-    private var spotifyPart: [Row] {
+    var spotifyPart: [Row] {
         guard account.state == .connected else { return [Row(title: "Connect Spotify…") { [self] in showConnect() }] }
         return spotifyPlaylists(tag: music.isRunning && !music.playlists.isEmpty ? "Spotify" : "") + (account.playlistsLoad.problem == nil ? [] : [row(.spotify)])
     }
 
-    private func loadAppleMusic(opening: Bool = false) async {
+    func loadAppleMusic(opening: Bool = false) async {
         let before = appleMusicPart.count
         if opening {
             guard await music.launch() else { return show("The Music app couldn't be opened.") }
@@ -466,7 +476,7 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
         case .appleMusic: { [self] in open(.appleMusic); Task { await loadAppleMusic() } }
         case .spotify: { [self] in open(.spotify); Task { await account.loadPlaylists() } }
         case .source: { [self] in open(.source) }
-        case .extras, .clocks: { [self] in openExtra(item) }
+        case .extras, .clocks, .alarms: { [self] in openExtra(item) }
         case .settings: { [self] in open(.settings) }
         // With nothing to shuffle, Music says how to add songs.
         case .shuffleSongs: { [self] in if library.songs.isEmpty { open(.music) } else { playFiles(library.songs, shuffled: .songs) } }
