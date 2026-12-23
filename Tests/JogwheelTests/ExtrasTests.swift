@@ -211,3 +211,48 @@ func date(_ text: String, _ zone: String = "UTC") -> Date {
         }
     }
 }
+
+@Suite struct StopwatchTests {
+    @Test func timesReadLikeAStopwatch() {
+        #expect([0, 9.96, 61.25, 3723.4].map(Stopwatch.text) == ["00:00.0", "00:09.9", "01:01.2", "1:02:03.4"])
+    }
+    @Test func lapsAndPausesAddUp() {
+        forgetting("stopwatch", "stopwatchSessions") {
+            let watch = Stopwatch(), start = ContinuousClock.now
+            func at(_ seconds: Double) -> ContinuousClock.Instant { start + .seconds(seconds) }
+            #expect(!watch.recordLap(at: at(0)))
+            watch.startOrStop(at: at(0))
+            #expect(watch.recordLap(at: at(10)) && watch.recordLap(at: at(22)))
+            watch.startOrStop(at: at(30))
+            #expect(!watch.isRunning && watch.elapsed(at: at(99)) == 30 && !watch.recordLap(at: at(99)))
+            watch.startOrStop(at: at(100))
+            #expect(watch.lap(at: at(101)) == 9)  // the pause doesn't count
+            watch.startOrStop(at: at(102))
+            #expect(watch.current?.allLaps == [10, 12, 10])
+            #expect(Stopwatch().current == watch.current)  // remembered
+        }
+    }
+    @Test func theMenusFollowTheGuide() throws {
+        try forgetting("stopwatch", "stopwatchSessions") {
+            let model = PlayerModel(), watch = model.extras.stopwatch
+            model.open(.extra(.menu)); try model.choose("Stopwatch")
+            #expect(model.path.screen == .extra(.timer))
+            model.press(.playPause); #expect(watch.isRunning)
+            model.press(.select); #expect(watch.current?.laps.count == 1)
+            model.press(.menu); #expect(watch.isRunning && model.path.screen == .extra(.menu))
+            try model.choose("Stopwatch"); #expect(model.titles == ["Timer", "New Timer"])
+            try model.choose("Timer"); #expect(watch.isRunning)
+            model.press(.playPause); model.press(.menu)
+            #expect(model.titles == ["Resume", "New Timer", "Current Log"])
+            try model.choose("New Timer"); #expect(!watch.isRunning && watch.current == nil && watch.sessions.count == 1)
+            model.press(.playPause); model.press(.playPause); model.press(.menu)
+            #expect(model.titles.count == 4)
+            model.move(to: 3); model.press(.select)
+            #expect(model.titles.prefix(6) == ["Date", "Started", "Total", "Shortest Lap", "Longest Lap", "Average Lap"])
+            model.press(.select); try model.choose("Delete Log")
+            #expect(model.path.screen == .extra(.stopwatch) && watch.sessions.isEmpty && watch.current != nil && model.path.selected == 2)
+            try model.choose("Current Log"); model.press(.select); try model.choose("Clear Logs")
+            #expect(model.titles == ["New Timer"])
+        }
+    }
+}

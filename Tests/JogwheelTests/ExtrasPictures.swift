@@ -74,4 +74,25 @@ nonisolated private let pictures = ProcessInfo.processInfo.environment["SNAPSHOT
         alarms.ring(Alarm(hour: 7, minute: 30, sound: .files("My Files"), label: "Wake up"))
         try await shot("alarms-ringing")
     }
+
+    @Test func stopwatch() async throws {
+        let watch = model.extras.stopwatch, start = ContinuousClock.now - .seconds(754)
+        watch.deleteAll()
+        defer { watch.deleteAll() }
+        try await screen(.timer, "stopwatch-new")
+        for laps in [[61.2, 58.9, 63.4], [240]] {
+            watch.startOrStop(at: start)
+            var time = 0.0
+            for lap in laps { time += lap; _ = watch.recordLap(at: start + .seconds(time)) }
+            watch.startOrStop(at: start + .seconds(time + 20))
+            watch.startOver()
+        }
+        watch.startOrStop(at: start)
+        for lap in [181.0, 366, 547.5, 733] { _ = watch.recordLap(at: start + .seconds(lap)) }
+        try await screen(.timer, "stopwatch-running")
+        watch.startOrStop()
+        try await screen(.stopwatch, "stopwatch")
+        try await screen(.log(watch.current!.id), "stopwatch-log")
+        try await screen(.logMenu(watch.current!.id), "stopwatch-log-menu")
+    }
 }

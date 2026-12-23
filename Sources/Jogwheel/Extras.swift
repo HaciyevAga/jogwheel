@@ -7,6 +7,7 @@ nonisolated enum Extra: Hashable, Sendable {
     /// A clock is named by its time zone; the Mac's own is empty.
     case clocks, clock(String), regions, cities(String)
     case alarms, alarm(UUID), alarmDate(UUID), alarmTime(UUID), alarmRepeat(UUID), alarmSound(UUID), alarmTones(UUID), alarmLabel(UUID), sleepTimer
+    case stopwatch, timer, log(UUID), logMenu(UUID)
 
     var title: String {
         switch self {
@@ -25,6 +26,9 @@ nonisolated enum Extra: Hashable, Sendable {
         case .alarmTones: "Tones"
         case .alarmLabel: "Label"
         case .sleepTimer: "Sleep Timer"
+        case .stopwatch, .timer: "Stopwatch"
+        case .log: "Log"
+        case .logMenu: "Stopwatch"
         }
     }
 
@@ -39,6 +43,7 @@ nonisolated enum Extra: Hashable, Sendable {
 final class Extras {
     let clocks = Clocks()
     let alarms = Alarms()
+    let stopwatch = Stopwatch()
 
     /// True while ExtraCover hides the screen.
     var isCovering: Bool { alarms.ringing != nil }
@@ -46,7 +51,7 @@ final class Extras {
 
 extension MainItem {
     /// In the order of the original's Extras menu.
-    nonisolated static let ofExtras = [clocks, alarms]
+    nonisolated static let ofExtras = [clocks, alarms, stopwatch]
 }
 
 extension PlayerModel {
@@ -54,6 +59,7 @@ extension PlayerModel {
         switch item {
         case .clocks: open(.extra(.clocks))
         case .alarms: open(.extra(.alarms))
+        case .stopwatch: openStopwatch()
         default: open(.extra(.menu))
         }
     }
@@ -62,7 +68,8 @@ extension PlayerModel {
         switch extra {
         case .menu: MainItem.ofExtras.map(row)
         case .dateAndTime, .clocks, .clock, .regions, .cities: clockRows(for: extra)
-        case .alarmDate, .alarmTime: []
+        case .stopwatch, .log, .logMenu: stopwatchRows(for: extra)
+        case .alarmDate, .alarmTime, .timer: []
         default: alarmRows(for: extra)
         }
     }
@@ -80,6 +87,7 @@ extension PlayerModel {
         switch extra {
         case .alarmDate: return dateWheelTakes(button, isTime: false)
         case .alarmTime: return dateWheelTakes(button, isTime: true)
+        case .timer: return timerTakes(button)
         default: return false
         }
     }
@@ -108,6 +116,7 @@ struct ExtraView: View {
         case .clocks: ClocksView(model: model)
         case .alarmDate(let id): DateWheelView(model: model, id: id, isTime: false)
         case .alarmTime(let id): DateWheelView(model: model, id: id, isTime: true)
+        case .timer: StopwatchView(model: model)
         default: MenuView(model: model)
         }
     }
