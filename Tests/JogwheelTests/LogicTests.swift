@@ -835,3 +835,53 @@ final class FakeSpotify {
         #expect(model.account.songs.count == 1)
     }
 }
+
+/// Real folders and bookmarks. Deleting a folder stands in for unplugging its drive.
+@Suite struct MusicFolderTests {
+    @Test(.timeLimit(.minutes(1))) func anUnpluggedFolderSurvivesAddingAnother() async throws {
+        let box = URL(filePath: "/private/tmp").appending(path: "jogwheel-\(UUID())"), drive = box.appending(path: "Drive"), other = box.appending(path: "Other")
+        func plugIn(_ folder: URL) throws { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) }
+        func start() -> MusicLibrary { MusicLibrary(cache: box.appending(path: "library.json")) }
+        func names(_ library: MusicLibrary) -> [String] { library.folders.map(\.lastPathComponent).sorted() }
+        let before = UserDefaults.standard.object(forKey: "folders")
+        defer { UserDefaults.standard.set(before, forKey: "folders"); try? FileManager.default.removeItem(at: box) }
+        UserDefaults.standard.removeObject(forKey: "folders")
+        try plugIn(drive); try plugIn(other)
+        start().add([drive])
+
+        try FileManager.default.removeItem(at: drive)
+        let without = start()
+        #expect(without.restore() == 1 && without.folders.isEmpty)
+        without.add([other])
+        try plugIn(drive)
+        let back = start()
+        #expect(back.restore() == 0 && names(back) == ["Drive", "Other"])
+
+        // Added again by hand, it counts once, and nothing is missing at the next start.
+        try FileManager.default.removeItem(at: drive)
+        let again = start()
+        #expect(again.restore() == 1)
+        try plugIn(drive)
+        again.add([drive])
+        let last = start()
+        #expect(last.restore() == 0 && names(last) == ["Drive", "Other"])
+
+        // Forgetting covers the missing ones too.
+        try FileManager.default.removeItem(at: drive)
+        let forgetful = start()
+        #expect(forgetful.restore() == 1)
+        forgetful.removeAll()
+        #expect(start().restore() == 0)
+
+        // The drive can also go while the app is open.
+        try plugIn(drive)
+        let open = start()
+        open.add([drive])
+        try FileManager.default.removeItem(at: drive)
+        open.add([other])
+        try plugIn(drive)
+        let end = start()
+        #expect(end.restore() == 0 && names(end) == ["Drive", "Other"])
+        while open.isScanning || end.isScanning { try await Task.sleep(for: .milliseconds(10)) }
+    }
+}
