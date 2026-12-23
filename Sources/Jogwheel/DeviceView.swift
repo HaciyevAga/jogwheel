@@ -280,6 +280,7 @@ struct ScreenView: View {
                 TitleBar(model: model)
                 Group {
                     switch model.path.screen {
+                    case .nowPlaying where model.bar == .lyrics: LyricsView(model: model)
                     case .nowPlaying: NowPlayingView(model: model)
                     case .volumeLimit: VolumeLimitView(model: model)
                     default: MenuView(model: model)
@@ -455,7 +456,7 @@ struct NowPlayingView: View {
                     case .volume: volumeBar(model.volume ?? 0, limit: model.active == .files ? model.files.volumeLimit : 100)
                     case .shuffle: shuffleSlider
                     case .rating: RatingBar(rating: model.files.rating)
-                    case .progress, .position: progress(now)
+                    case .progress, .position, .lyrics: progress(now)
                     }
                 }
                 .frame(height: 24)

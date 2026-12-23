@@ -3,7 +3,7 @@ import Observation
 import SwiftUI
 
 /// What the bottom of Now Playing shows, and so what the wheel changes there.
-nonisolated enum Bar: Sendable { case progress, volume, position, shuffle, rating }
+nonisolated enum Bar: Sendable { case progress, volume, position, shuffle, rating, lyrics }
 
 /// Connects the wheel and screen to whichever source is active.
 @Observable final class PlayerModel {
@@ -13,6 +13,7 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle, ratin
     let system = SystemNowPlaying()
     let library = MusicLibrary()
     let covers = SmallCovers()
+    let lyrics = Lyrics()
     let power = BatteryMonitor()
     let headphones = Headphones()
     let account: SpotifyLibrary
@@ -129,6 +130,7 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle, ratin
         music.setActive(active == .appleMusic)
         spotify.setActive(active == .spotify)
         loadArtwork(nowPlaying?.artwork)
+        lyrics.load(active == .files ? files.song?.path : nil) { [weak self] in if self?.bar == .lyrics { self?.show(.progress) } }
     }
 
     private func loadArtwork(_ ref: ArtworkRef?) {
@@ -203,7 +205,8 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle, ratin
         case .select:
             if path.screen == .nowPlaying {
                 // Without a volume, the wheel always moves through the song.
-                let bars: [Bar] = [.progress] + (volume == nil ? [] : [.position]) + (active == .files ? [.shuffle] : []) + (active == .files && files.song != nil ? [.rating] : [])
+                let bars: [Bar] = [.progress] + (volume == nil ? [] : [.position]) + (active == .files ? [.shuffle] : [])
+                    + (active == .files && files.song != nil ? [.rating] : []) + (lyrics.text == nil ? [] : [.lyrics])
                 show(bars[((bars.firstIndex(of: bar) ?? 0) + 1) % bars.count])
             } else if let volume = files.volumeTrial { files.volumeLimit = volume } else { highlighted?.action() }
         case .playPause: if let list = highlighted?.plays { play(list) } else { source.playPause() }
@@ -253,11 +256,11 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle, ratin
         }
     }
 
-    /// Anything but the progress goes away by itself once the wheel rests.
+    /// Anything but the progress and the lyrics goes away by itself once the wheel rests.
     private func show(_ bar: Bar) {
         self.bar = bar
         barTimer?.cancel()
-        guard bar != .progress else { return }
+        guard bar != .progress, bar != .lyrics else { return }
         barTimer = Task { try? await Task.sleep(for: .seconds(bar == .volume ? 2 : 6)); if !Task.isCancelled { self.bar = .progress } }
     }
 
@@ -276,6 +279,8 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle, ratin
             let all = ShuffleMode.allCases, wanted = all.firstIndex(of: files.shuffle)! + steps.signum()
             guard all.indices.contains(wanted) else { return }
             files.shuffle = all[wanted]
+        } else if bar == .lyrics {
+            guard lyrics.scroll(steps) else { return }
         } else if bar == .rating {
             show(.rating)
             let before = files.rating

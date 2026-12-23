@@ -52,6 +52,13 @@ final class Studio {
     static func pitch(_ sound: [Float]) -> Double { Double(zip(sound, sound.dropFirst()).count { $0 < 0 && $1 >= 0 }) * 44_100 / Double(sound.count) }
 }
 
+/// Changes settings of one player only. What it saves is put back at once, because other tests run meanwhile.
+func privately(_ keys: String..., change: () -> Void) {
+    let before = keys.map { UserDefaults.standard.object(forKey: $0) }
+    change()
+    for (key, value) in zip(keys, before) { UserDefaults.standard.set(value, forKey: key) }
+}
+
 /// Everything the player did when it was still an AVAudioPlayer.
 @Suite(.timeLimit(.minutes(1))) struct LocalPlayerTests {
     let studio: Studio, player = LocalPlayer()
@@ -60,12 +67,7 @@ final class Studio {
         try Studio.rehearse(player.sound)
     }
     @discardableResult private func listen(_ seconds: Double) async throws -> [Float] { try await Studio.listen(to: player.sound, for: seconds) }
-    /// Changes a setting on this player only, not for the other tests.
-    private func set(_ repeating: RepeatMode) {
-        let before = UserDefaults.standard.object(forKey: "repeat")
-        player.repeatMode = repeating
-        UserDefaults.standard.set(before, forKey: "repeat")
-    }
+    private func set(_ repeating: RepeatMode) { privately("repeat") { player.repeatMode = repeating } }
 
     @Test func playsPausesAndGoesOnWhereItStopped() async throws {
         player.play([try studio.tone("a.wav", seconds: 5)], startAt: 0)
@@ -154,10 +156,8 @@ final class Studio {
         }
     }
     @Test func volumeIsForThisPlayerOnly() async throws {
-        let before = player.volume!
-        defer { player.setVolume(before) }
         player.play([try studio.tone("a.wav", seconds: 5)], startAt: 0)
-        player.setVolume(50)
+        privately("volume") { player.setVolume(50) }
         #expect(abs(Studio.loudness(try await listen(1).suffix(22_050)) - 0.0354) < 0.002)
     }
     /// macOS stops the engine then, and forgets how far it had played.
@@ -286,13 +286,10 @@ final class Studio {
     let studio: Studio
     init() throws { studio = try Studio() }
     private var cache: URL { studio.folder.appending(path: "loudness.json") }
-    /// With Sound Check on for this player only, not for the other tests.
     private func player(checked: Bool = true) throws -> LocalPlayer {
-        let before = UserDefaults.standard.object(forKey: "soundCheck")
-        defer { UserDefaults.standard.set(before, forKey: "soundCheck") }
         let player = LocalPlayer(check: SoundCheck(cache: cache))
         try Studio.rehearse(player.sound)
-        player.soundCheck = checked
+        privately("soundCheck") { player.soundCheck = checked }
         return player
     }
 
@@ -394,5 +391,66 @@ final class Studio {
         model.choice = .files
         model.files.rating = 3
         #expect(model.files.rating == 0)
+    }
+}
+
+@Suite(.timeLimit(.minutes(1))) struct LyricsTests {
+    /// The block of texts in a FLAC file.
+    private func texts(_ entries: [String]) -> Data {
+        func size(_ n: Int) -> Data { withUnsafeBytes(of: UInt32(n).littleEndian) { Data($0) } }
+        return entries.reduce(size(4) + Data("test".utf8) + size(entries.count)) { $0 + size($1.utf8.count) + Data($1.utf8) }
+    }
+    private func flac(_ entries: [String]) -> Data {
+        let block = texts(entries)
+        // Something else comes first, as in real files.
+        return Data("fLaC".utf8) + [0, 0, 0, 34] + Data(count: 34) + [0x84, UInt8(block.count >> 16), UInt8(block.count >> 8 & 255), UInt8(block.count & 255)] + block
+    }
+
+    @Test func readsTheTextInFLACFiles() async throws {
+        let studio = try Studio(), file = studio.folder.appending(path: "a.flac")
+        try flac(["TITLE=Compass", "Lyrics=Gəmi uzaqda\nx = y"]).write(to: file)
+        #expect(await AudioTags.lyrics(path: file.path) == "Gəmi uzaqda\nx = y")
+        try flac(["TITLE=Compass"]).write(to: file)
+        #expect(await AudioTags.lyrics(path: file.path) == nil)
+    }
+    @Test func brokenFLACFilesAreHarmless() async throws {
+        let whole = flac(["LYRICS=la la la"]), studio = try Studio(), file = studio.folder.appending(path: "a.flac")
+        for length in 0..<whole.count {
+            try whole.prefix(length).write(to: file)
+            #expect(await AudioTags.lyrics(path: file.path) == nil)
+        }
+        #expect(AudioTags.flacLyrics(Data(repeating: 0xFF, count: 64)) == nil)
+    }
+    @Test func timesAndOddLineEndsAreRemoved() {
+        #expect(AudioTags.tidyLyrics("[00:12.34]One\r\n[00:15.00][01:15.00] Two\rThree [live]\n") == "One\nTwo\nThree [live]")
+        #expect(AudioTags.tidyLyrics(" \n") == nil)
+    }
+    @Test func theWheelScrollsThemUntilTheEnd() async throws {
+        let studio = try Studio(), file = studio.folder.appending(path: "a.flac"), model = PlayerModel()
+        try Studio.rehearse(model.files.sound)
+        privately("source") { model.choice = .files }
+        // The sound comes from one file and the lyrics from another, because macOS can't write any.
+        model.files.play([try studio.tone("b.wav"), try studio.tone("c.wav")], startAt: 0, shuffled: .off)
+        try flac(["LYRICS=la\nla"]).write(to: file)
+        try await Task.sleep(for: .milliseconds(50))
+        model.open(.nowPlaying)
+        for _ in 0..<3 { model.press(.select) }
+        #expect(model.bar == .rating)
+        model.press(.select); #expect(model.bar == .progress)  // no lyrics, no such step
+        model.lyrics.load(file.path) {}
+        while model.lyrics.text == nil { try await Task.sleep(for: .milliseconds(5)) }
+        for _ in 0..<4 { model.press(.select) }
+        #expect(model.bar == .lyrics && model.lyrics.text == "la\nla")
+        var clicks = 0
+        model.playClick = { clicks += 1 }
+        model.lyrics.height = 50; model.turn(1); #expect(model.lyrics.top == 0 && clicks == 0)  // all of it is on the screen
+        model.lyrics.height = 283
+        model.turn(1); #expect(model.lyrics.top == model.lyrics.line && clicks == 1)
+        model.turn(99); #expect(abs(model.lyrics.top - 10 * 14.15) < 0.01)  // 20 lines, of which 10 fit
+        model.turn(-99); #expect(model.lyrics.top == 0)
+        // The next song has none.
+        model.files.next()
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(model.bar == .progress && model.lyrics.text == nil)
     }
 }

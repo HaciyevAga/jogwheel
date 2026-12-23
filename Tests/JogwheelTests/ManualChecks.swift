@@ -21,7 +21,7 @@ nonisolated private func folder(_ name: String) -> URL? { ProcessInfo.processInf
             player.play([t], startAt: 0, shuffled: .off)
             try await Task.sleep(for: .milliseconds(400))
             #expect(player.sound.currentTime > 0.2, "\(t.path) doesn't play")
-            print("AUDIO", (t.path as NSString).lastPathComponent, "|", t.title, "|", t.artist, "|", t.album, "|", t.number, "|", clock(t.duration), "| art", await AudioTags.artwork(path: t.path)?.count ?? 0, "| plays", player.nowPlaying?.isPlaying ?? false)
+            print("AUDIO", (t.path as NSString).lastPathComponent, "|", t.title, "|", t.artist, "|", t.album, "|", t.number, "|", clock(t.duration), "| art", await AudioTags.artwork(path: t.path)?.count ?? 0, "| lyrics", await AudioTags.lyrics(path: t.path)?.replacing("\n", with: " / ") ?? "none", "| plays", player.nowPlaying?.isPlaying ?? false)
             player.stop()
         }
     }
@@ -306,6 +306,17 @@ extension ManualChecks {
         try await shot("sound-rating", nil)
         model.press(.menu)
         try await shot("sound-rated", nil)
+        // Not a real song.
+        let verse = "Harbour lights are burning low\nAnd the tide is on its way\nEvery boat that has to go\nLeaves before the break of day\n\n"
+        for (name, words) in [("lyrics", String(repeating: verse, count: 5)), ("lyrics-short", "Dəniz bu gün sakitdir,\nGəmi uzaqda görünür")] {
+            try await Task.sleep(for: .milliseconds(200))  // it first finds out that the song has none
+            model.lyrics.show(words)
+            while model.bar != .lyrics { model.press(.select) }
+            try await shot("sound-\(name)", nil)
+            for _ in 0..<9 { model.turn(1) }
+            try await shot("sound-\(name)-scrolled", nil)
+            model.press(.menu)
+        }
         _ = model.hold(.menu)
     }
 }
