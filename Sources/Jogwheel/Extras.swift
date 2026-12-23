@@ -11,7 +11,7 @@ nonisolated enum Extra: Hashable, Sendable {
     case screenLock, combination(ScreenLock.Step)
     case stopwatch, timer, log(UUID), logMenu(UUID)
     case voiceMemos, recording, memo(URL)
-    case games, solitaire, solitaireMenu, rebound
+    case games, solitaire, solitaireMenu, rebound, quiz
 
     var title: String {
         switch self {
@@ -44,12 +44,13 @@ nonisolated enum Extra: Hashable, Sendable {
         case .games: "Games"
         case .solitaire, .solitaireMenu: "Solitaire"
         case .rebound: "Rebound"
+        case .quiz: "Song Quiz"
         }
     }
 
     var fits: Int {
         switch self {
-        case .clocks: 4
+        case .clocks, .quiz: 4
         default: 8
         }
     }
@@ -57,7 +58,7 @@ nonisolated enum Extra: Hashable, Sendable {
     /// Here Next and Previous do something else than move through a song, also when they are kept down.
     var usesSides: Bool {
         switch self {
-        case .alarmDate, .alarmTime, .month, .combination, .solitaire, .rebound: true
+        case .alarmDate, .alarmTime, .month, .combination, .solitaire, .rebound, .quiz: true
         default: false
         }
     }
@@ -107,6 +108,7 @@ extension PlayerModel {
         case .voiceMemos, .recording, .memo: memoRows(for: extra)
         case .alarmDate, .alarmTime, .timer, .month, .event, .combination, .solitaire, .rebound: []
         case .games, .solitaireMenu: gameRows(for: extra)
+        case .quiz: quizRows()
         default: alarmRows(for: extra)
         }
     }
@@ -117,6 +119,7 @@ extension PlayerModel {
         case .reset: "Your music folders, playlists, ratings and Spotify login stay, and so does everything in Extras."
         case .calendars, .day: calendarNote(for: extra)
         case .voiceMemos: memoNote()
+        case .quiz where extras.games.quiz.question == nil && !extras.games.quiz.isOver: "The quiz is about your own songs, and needs at least four. Add some in the Music menu."
         default: alarmNote(for: extra)
         }
     }
@@ -132,6 +135,7 @@ extension PlayerModel {
         case .recording: return recordingTakes(button)
         case .solitaire: return solitaireTakes(button)
         case .rebound: return reboundTakes(button)
+        case .quiz: return button == .playPause || button == .next || button == .previous  // music would get in the way
         case .combination(let step): return combinationTakes(button, step)
         default: return false
         }
@@ -170,6 +174,7 @@ struct ExtraView: View {
         case .recording: RecordingView(model: model)
         case .solitaire: SolitaireView(model: model)
         case .rebound: ReboundView(model: model)
+        case .quiz: SongQuizView(model: model)
         case .event(let event): EventView(model: model, event: event)
         case .combination(let step): CombinationView(model: model, step: step)
         default: MenuView(model: model)

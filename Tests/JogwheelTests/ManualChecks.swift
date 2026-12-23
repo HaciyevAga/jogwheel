@@ -85,7 +85,7 @@ nonisolated private func folder(_ name: String) -> URL? { ProcessInfo.processInf
     }
 
     /// A silent song with a cover next to it, both made here, so no one else's files are needed.
-    fileprivate func silentSong(in folder: URL) throws -> Track {
+    func silentSong(in folder: URL) throws -> Track {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let format = AVAudioFormat(standardFormatWithSampleRate: 8000, channels: 1)!
         let song = folder.appending(path: "song.wav"), seconds = 213

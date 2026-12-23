@@ -193,4 +193,32 @@ nonisolated private let pictures = ProcessInfo.processInfo.environment["SNAPSHOT
         for _ in 0..<9000 where game.state != .over { if game.state != .playing { game.press() }; game.turn(game.ball.x > 113 ? -9 : 9); game.step(0.02) }
         try await screen(.rebound, "rebound-over")
     }
+
+    @Test(.timeLimit(.minutes(1))) func quiz() async throws {
+        let quiz = model.extras.games.quiz, best = UserDefaults.standard.object(forKey: "quizBest"), folder = FileManager.default.temporaryDirectory.appending(path: "jogwheel-\(UUID())")
+        defer { quiz.stop(); UserDefaults.standard.set(best, forKey: "quizBest"); try? FileManager.default.removeItem(at: folder) }
+        try await screen(.games, row: 2, "games")
+        model.openQuiz()
+        try await shot("quiz-too-few")
+        _ = model.hold(.menu)
+        // A real, silent file, so that there are songs to listen to as well.
+        let file = try ManualChecks().silentSong(in: folder).path
+        let names = [("Harbour Lights", "Mara Quill", "Low Tide"), ("Fog Signal", "The Pilots", "North"), ("Ağ gəmi", "Dəniz", "Xəzər"), ("Puddles", "Lena Voss", "After the Rain"), ("Songs from the Lighthouse at the End of the World", "Orla Finch", "Salt"), ("Last Tram", "Nine Lamps", "City")]
+        model.library.show(names.map { Track(path: file, modified: 0, title: $0.0, artist: $0.1, album: $0.2, number: 1, duration: 213) })
+        quiz.pause = .seconds(60)
+        for wantsClip in [true, false] {
+            for isAnswered in [false, true] {  // closing the window of a picture ends the round
+                model.openQuiz()
+                while (quiz.question?.clip != nil) != wantsClip { quiz.start() }
+                if isAnswered { quiz.answer((quiz.question!.right + 1) % 4) }
+                try await shot("quiz-\(wantsClip ? "listen" : "question")\(isAnswered ? "-wrong" : "")")
+                _ = model.hold(.menu)
+            }
+        }
+        quiz.pause = .zero
+        model.openQuiz()
+        while !quiz.isOver { if let question = quiz.question, quiz.picked == nil { quiz.answer(quiz.number % 4 == 0 ? (question.right + 1) % 4 : question.right) }; try await Task.sleep(for: .milliseconds(1)) }
+        try await shot("quiz-over")
+        _ = model.hold(.menu)
+    }
 }

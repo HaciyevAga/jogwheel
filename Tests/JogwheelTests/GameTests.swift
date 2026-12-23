@@ -138,3 +138,63 @@ nonisolated struct Dice: RandomNumberGenerator {
         }
     }
 }
+
+@Suite(.timeLimit(.minutes(1))) struct SongQuizTests {
+    func song(_ title: String, _ artist: String, _ album: String) -> Track { Track(path: "/gone/\(title)", modified: 0, title: title, artist: artist, album: album, number: 0, duration: 200) }
+    var library: [Track] { (0..<24).map { song("Song \($0)", "Artist \($0 % 6)", "Album \($0 % 8)") } + [song("Song 1", "Artist 5", "Album 7"), song("Loose", "Unknown artist", "Unknown album")] }
+
+    @Test func everyQuestionHasOneRightAnswer() throws {
+        var dice = Dice(seed: 5)
+        for _ in 0..<300 {
+            for kind in SongQuiz.Kind.allCases {
+                guard let question = SongQuiz.make(kind, from: library, using: &dice) else { continue }  // the loose song has no artist
+                #expect(Set(question.answers).count == 4 && !question.answers.contains { $0.hasPrefix("Unknown") })
+                let right = question.answers.map { answer in
+                    switch kind {
+                    case .listen: question.clip?.title == answer
+                    case .artist: library.contains { question.text == "Who made “\($0.title)”?" && $0.artist == answer }
+                    case .album: library.contains { question.text == "Which album has “\($0.title)”?" && $0.album == answer }
+                    case .song: library.contains { question.text == "Which song is by \($0.artist)?" && $0.title == answer }
+                    }
+                }
+                #expect(right.indices.filter { right[$0] } == [question.right], "\(question)")
+            }
+        }
+    }
+    @Test func tooFewSongsAreExplained() {
+        #expect(!SongQuiz.canAsk([]) && !SongQuiz.canAsk([song("a", "x", "1"), song("b", "x", "1"), song("c", "x", "1")]))
+        let model = PlayerModel()
+        model.open(.extra(.games)); model.move(to: 2); model.press(.select)
+        #expect(model.path.screen == .extra(.quiz) && model.rows.isEmpty && model.note?.contains("at least four") == true)
+    }
+    @Test func nobodyThereEndsTheRound() async throws {
+        let quiz = SongQuiz()
+        quiz.pause = .zero
+        quiz.songs = { library }
+        quiz.start()
+        for number in 1...2 { while quiz.number != number || quiz.picked != nil { try await Task.sleep(for: .milliseconds(1)) }; quiz.answer(-1) }
+        while !quiz.isOver { try await Task.sleep(for: .milliseconds(1)) }
+        #expect(quiz.points == 0 && quiz.question == nil)
+    }
+    @Test func aRoundHasTenQuestionsAndKeepsTheBestScore() async throws {
+        func forget() { UserDefaults.standard.removeObject(forKey: "quizBest") }
+        forget(); defer { forget() }
+        let model = PlayerModel(), quiz = model.extras.games.quiz
+        quiz.pause = .zero
+        model.library.show(library)  // files that aren't there, so nothing plays
+        model.open(.extra(.games)); model.move(to: 2); model.press(.select)
+        for number in 1...10 {
+            while quiz.number != number || quiz.picked != nil { try await Task.sleep(for: .milliseconds(1)) }
+            let question = try #require(quiz.question)
+            #expect(question.clip == nil && model.titles == question.answers && model.path.selected == 0)
+            model.move(to: number <= 7 ? question.right : (question.right + 1) % 4)
+            model.press(.select)
+            #expect(model.rows[question.right].detail == "✓" && (number <= 7 || model.rows.contains { $0.detail == "✗" }))
+            model.press(.select)  // a second press changes nothing
+        }
+        while !quiz.isOver { try await Task.sleep(for: .milliseconds(1)) }
+        #expect(quiz.rightAnswers == 7 && quiz.points >= 7 * 50 && quiz.points <= 700 && quiz.best == quiz.points && SongQuiz().best == quiz.points)
+        #expect(model.titles == ["Play Again", "Done"])
+        try model.choose("Done"); #expect(model.path.screen == .extra(.games))
+    }
+}

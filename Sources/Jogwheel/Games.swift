@@ -7,6 +7,7 @@ import SwiftUI
     // ponytail: gone when the app quits. Save it if people miss a game.
     var solitaire = Solitaire()
     let rebound = Rebound()
+    let quiz = SongQuiz()
 }
 
 extension PlayerModel {
@@ -14,7 +15,7 @@ extension PlayerModel {
         let games = extras.games
         switch extra {
         case .games:
-            return [link("Solitaire", to: games.solitaire.isUnderWay ? .solitaireMenu : .solitaire), link("Rebound", to: .rebound)]
+            return [link("Solitaire", to: games.solitaire.isUnderWay ? .solitaireMenu : .solitaire), link("Rebound", to: .rebound), Row(title: "Song Quiz", opens: true) { [self] in openQuiz() }]
         case .solitaireMenu:
             return [link("Resume Game", to: .solitaire), Row(title: "New Game", opens: true) { [self] in games.solitaire = Solitaire(); open(.extra(.solitaire)) }]
         default: return []
