@@ -6,7 +6,8 @@ import Testing
 @testable import Jogwheel
 
 /// Off by default. Set AUDIO_DIR to a folder of tagged songs, SNAPSHOT_DIR to save pictures of the screens,
-/// MUSIC_CHECK=1 to read and quietly play your first Music playlist, WINDOW_CHECK=1 to briefly open the player over your windows.
+/// MUSIC_CHECK=1 to read and quietly play your first Music playlist, WINDOW_CHECK=1 to briefly open the player over your windows,
+/// README_DIR to remake the README's photo and video (see ReadmePictures below).
 nonisolated private func folder(_ name: String) -> URL? { ProcessInfo.processInfo.environment[name].map { URL(fileURLWithPath: $0) } }
 
 @Suite(.serialized) struct ManualChecks {
@@ -84,7 +85,7 @@ nonisolated private func folder(_ name: String) -> URL? { ProcessInfo.processInf
     }
 
     /// A silent song with a cover next to it, both made here, so no one else's files are needed.
-    private func silentSong(in folder: URL) throws -> Track {
+    fileprivate func silentSong(in folder: URL) throws -> Track {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let format = AVAudioFormat(standardFormatWithSampleRate: 8000, channels: 1)!
         let song = folder.appending(path: "song.wav"), seconds = 213
@@ -96,7 +97,7 @@ nonisolated private func folder(_ name: String) -> URL? { ProcessInfo.processInf
         return Track(path: song.path, modified: 0, title: "Harbour Lights", artist: "Mara Quill", album: "Low Tide", number: 1, duration: Double(seconds))
     }
 
-    private func drawCover(sky: [Color], sun: Color, sea: Color, in folder: URL) throws {
+    fileprivate func drawCover(sky: [Color], sun: Color, sea: Color, in folder: URL) throws {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let cover = ImageRenderer(content: ZStack {
             LinearGradient(colors: sky, startPoint: .top, endPoint: .bottom)
@@ -240,5 +241,180 @@ nonisolated private func folder(_ name: String) -> URL? { ProcessInfo.processInf
         model.color = .silver
         model.show("A music folder isn't available. Reconnect its drive, or add it again in Settings.")
         try await shot("message")
+    }
+}
+
+/// Remakes the photo and the silent video in the README, with made-up songs. The player is on the screen for about 20 seconds meanwhile:
+///
+///     README_DIR=/tmp/readme swift test --filter ReadmePictures && cd /tmp/readme
+///     magick photo.png -resize 1300x -quality 88 jogwheel.webp
+///     ffmpeg -i video.mp4 -vf "fps=20,scale=460:-1:flags=lanczos,split[a][b];[a]palettegen=stats_mode=full[p];[b][p]paletteuse=dither=none:diff_mode=rectangle" jogwheel.gif
+///
+/// Then move jogwheel.webp and jogwheel.gif to docs/images.
+@Suite(.serialized, .enabled(if: folder("README_DIR") != nil)) struct ReadmePictures {
+    /// The dot that shows where the wheel is touched.
+    @Observable final class Finger {
+        var place = CGPoint.zero
+        var isDown = false
+    }
+
+    final class Recording: NSObject, SCRecordingOutputDelegate {
+        nonisolated let finished = AsyncStream<Void>.makeStream()
+        nonisolated func recordingOutputDidFinishRecording(_ output: SCRecordingOutput) { finished.continuation.finish() }
+        nonisolated func recordingOutput(_ output: SCRecordingOutput, didFailWithError error: any Error) { finished.continuation.finish() }
+    }
+
+    static let albums: [(name: String, artist: String, song: String, sky: [Color], sun: Color, sea: Color)] = [
+        ("After the Rain", "Lena Voss", "Puddles", [.mint, .teal], .white, .blue), ("City Lamps", "The Pilots", "Last Tram", [.black, .indigo, .purple], .orange, .black),
+        ("Low Tide", "Mara Quill", "Harbour Lights", [.orange, .pink, .indigo], .yellow, .indigo), ("North", "The Pilots", "Fog Signal", [.black, .indigo, .green], .mint, .black),
+        ("Paper Boats", "Lena Voss", "Downstream", [.yellow, .orange], .red, .brown), ("Salt", "Mara Quill", "Drift", [.white, .gray], .red, .black),
+        ("Xəzər", "Dəniz", "Ağ gəmi", [.cyan, .blue], .white, .teal)]
+
+    /// Every album has one real, silent song and a few that are only listed.
+    private func library(in folder: URL) throws -> [Track] {
+        try Self.albums.flatMap { album in
+            let place = folder.appending(path: album.name)
+            var first = try ManualChecks().silentSong(in: place)
+            try ManualChecks().drawCover(sky: album.sky, sun: album.sun, sea: album.sea, in: place)
+            (first.title, first.artist, first.album) = (album.song, album.artist, album.name)
+            return [first] + (2...9).map { Track(path: place.appending(path: "\($0).wav").path, modified: 0, title: "Track \($0)", artist: album.artist, album: album.name, number: $0, duration: 200) }
+        }
+    }
+
+    private func model(_ songs: [Track], _ color: BodyColor, loaded: String) -> PlayerModel {
+        let model = PlayerModel(music: AppleMusicApp(bundleID: "io.github.haciyevaga.not-an-app"))
+        (model.choice, model.typeface, model.color, model.mainMenu) = (.auto, .chicago, color, MainItem.standard)
+        (model.files.shuffle, model.files.repeatMode) = (.off, .off)
+        model.power.battery = Battery([["Type": "InternalBattery", "Current Capacity": 80, "Max Capacity": 100, "Power Source State": "Battery Power"]])
+        model.library.show(songs)
+        model.files.setVolume(50)
+        model.files.play(model.library.songs(on: loaded, by: nil))
+        return model
+    }
+
+    /// A plain window, because the player's own would take the keyboard from whoever is typing.
+    private func open(_ view: some View) -> NSWindow {
+        let content = NSHostingView(rootView: view), size = content.fittingSize
+        let screen = NSScreen.screens.max { $0.backingScaleFactor < $1.backingScaleFactor }!.visibleFrame
+        let window = NSWindow(contentRect: NSRect(x: screen.midX - size.width / 2, y: screen.midY - size.height / 2, width: size.width, height: size.height), styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.isOpaque = false
+        window.backgroundColor = .clear
+        window.level = .floating
+        window.contentView = content
+        window.orderFrontRegardless()
+        return window
+    }
+
+    private func camera(_ window: NSWindow) async throws -> (SCContentFilter, SCStreamConfiguration) {
+        let settings = SCStreamConfiguration()
+        (settings.width, settings.height) = (Int(window.frame.width) * 2, Int(window.frame.height) * 2)
+        settings.showsCursor = false
+        settings.ignoreShadowsSingleWindow = true
+        settings.colorSpaceName = CGColorSpace.sRGB
+        settings.minimumFrameInterval = CMTime(value: 1, timescale: 60)
+        let shown = try await SCShareableContent.currentProcess.windows.first { $0.windowID == CGWindowID(window.windowNumber) }
+        return (SCContentFilter(desktopIndependentWindow: try #require(shown)), settings)
+    }
+
+    /// A temporary music folder, and a way to remove it and put the settings back.
+    private func start() throws -> (songs: [Track], cleanUp: () -> Void) {
+        let temporary = FileManager.default.temporaryDirectory.appending(path: "jogwheel-\(UUID())"), keys = ["source", "typeface", "bodyColor", "mainMenu", "shuffle", "repeat", "volume"]
+        let before = keys.map { UserDefaults.standard.object(forKey: $0) }
+        return (try library(in: temporary), {
+            for (key, value) in zip(keys, before) { UserDefaults.standard.set(value, forKey: key) }
+            try? FileManager.default.removeItem(at: temporary)
+        })
+    }
+
+    @Test func photo() async throws {
+        let (songs, cleanUp) = try start()
+        defer { cleanUp() }
+        let menu = model(songs, .silver, loaded: "Low Tide"), list = model(songs, .black, loaded: "North"), playing = model(songs, .gray, loaded: "Paper Boats")
+        defer { [menu, list, playing].forEach { $0.files.stop() } }
+        list.open(.albums); list.move(to: 2)
+        playing.files.seek(to: 74); playing.open(.nowPlaying)
+        let window = open(HStack(spacing: 26) { DeviceView(model: menu); DeviceView(model: list); DeviceView(model: playing) })
+        defer { window.orderOut(nil) }
+        try await Task.sleep(for: .seconds(1))  // covers load in the background
+        let (filter, settings) = try await camera(window)
+        let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: settings)
+        try NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])!.write(to: folder("README_DIR")!.appending(path: "photo.png"))
+    }
+
+    @Test func video() async throws {
+        let (songs, cleanUp) = try start()
+        defer { cleanUp() }
+        let model = model(songs, .silver, loaded: "Low Tide"), finger = Finger()
+        defer { model.files.stop() }
+        let window = open(DeviceView(model: model)
+            .overlay(alignment: .topLeading) { Dot(finger: finger) }
+            // From a shape behind the player, or its wheel and screen would cast shadows too.
+            .background { RoundedRectangle(cornerRadius: 24, style: .continuous).fill(.black).padding(.top, DeviceView.lip).shadow(color: .black.opacity(0.4), radius: 14, y: 8) }
+            .padding(32).background(Color(hex: 0xF2B632)))
+        defer { window.orderOut(nil) }
+        try await Task.sleep(for: .seconds(1))  // SwiftUI makes the wheel a moment later, and covers load in the background
+        func find(in view: NSView) -> WheelInput.InputView? { view as? WheelInput.InputView ?? view.subviews.lazy.compactMap(find).first }
+        let wheel = try #require(find(in: window.contentView!))
+
+        /// Touches the wheel with real mouse events. Degrees go clockwise from the top; `reach` is a share of the wheel's radius.
+        func touch(_ type: NSEvent.EventType, _ degrees: Double, _ reach: Double) {
+            let a = degrees * .pi / 180, r = wheel.bounds.width / 2 * reach
+            let place = wheel.convert(NSPoint(x: wheel.bounds.midX + sin(a) * r, y: wheel.bounds.midY - cos(a) * r), to: nil)
+            finger.place = CGPoint(x: place.x - 32, y: window.frame.height - place.y - 32)
+            let event = NSEvent.mouseEvent(with: type, location: place, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
+            switch type {
+            case .leftMouseDown: finger.isDown = true; wheel.mouseDown(with: event)
+            case .leftMouseUp: finger.isDown = false; wheel.mouseUp(with: event)
+            default: wheel.mouseDragged(with: event)
+            }
+        }
+        func wait(_ seconds: Double) async throws { try await Task.sleep(for: .seconds(seconds)) }
+        func press(_ degrees: Double, _ reach: Double = 0.82, for seconds: Double = 0.16) async throws {
+            touch(.leftMouseDown, degrees, reach); try await wait(seconds); touch(.leftMouseUp, degrees, reach)
+        }
+        func turn(_ rows: Int, from start: Double, in seconds: Double) async throws {
+            let whole = Double(rows) * 15 + 4, begin = ContinuousClock.now
+            touch(.leftMouseDown, start, 0.7)
+            while true {
+                let share = min(1, (ContinuousClock.now - begin) / .seconds(seconds))
+                touch(.leftMouseDragged, start + whole * share * share * (3 - 2 * share), 0.7)
+                if share == 1 { break }
+                try await wait(1 / 120)
+            }
+            try await wait(0.1)
+            touch(.leftMouseUp, start + whole, 0.7)
+        }
+
+        let (filter, settings) = try await camera(window), file = SCRecordingOutputConfiguration(), recording = Recording()
+        file.outputURL = folder("README_DIR")!.appending(path: "video.mp4")
+        try? FileManager.default.removeItem(at: file.outputURL)
+        let stream = SCStream(filter: filter, configuration: settings, delegate: nil)
+        try stream.addRecordingOutput(SCRecordingOutput(configuration: file, delegate: recording))
+        try await stream.startCapture()
+        try await wait(1.2)
+        try await press(0, 0); try await wait(0.6)  // Music
+        try await turn(2, from: 40, in: 0.6); try await wait(0.3)
+        try await press(0, 0); try await wait(0.8)  // Albums
+        #expect(model.path.screen == .albums)
+        try await turn(4, from: 40, in: 1.2); try await wait(0.5)
+        try await press(180); try await wait(1.6)  // Play
+        #expect(model.path.screen == .nowPlaying && model.nowPlaying?.title == "Downstream" && model.nowPlaying?.isPlaying == true)
+        try await turn(9, from: 20, in: 1.3); try await wait(2.4)  // volume
+        #expect(model.volume == 77)
+        try await press(0, for: 0.75); try await wait(2)  // keep Menu down to go home
+        #expect(model.path.screen == .main)
+        try await stream.stopCapture()
+        for await _ in recording.finished.stream {}
+    }
+
+    private struct Dot: View {
+        let finger: Finger
+        var body: some View {
+            Circle().fill(.black.opacity(0.28)).strokeBorder(.white.opacity(0.9), lineWidth: 1.5).frame(width: 26, height: 26)
+                .scaleEffect(finger.isDown ? 1 : 1.5).opacity(finger.isDown ? 1 : 0)
+                .animation(.easeOut(duration: 0.15), value: finger.isDown)
+                .position(finger.place)
+        }
     }
 }

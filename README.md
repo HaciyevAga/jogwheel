@@ -2,6 +2,8 @@
 
 A small music player that floats on your Mac. You run it with a wheel you turn.
 
+<p align="center"><img src="docs/images/jogwheel.webp" width="650" alt="Three players side by side in silver, black and gray. They show the main menu, a list of albums with covers, and the song that is playing."></p>
+
 - **Remote:** shows and controls what is playing in Apple Music, Spotify, or other apps such as YouTube Music in a browser.
 - **Player:** plays your own MP3, AAC, ALAC, FLAC, WAV and AIFF files.
 - **All your playlists in one list:** Apple Music, Spotify and your own files, together under Playlists. Spotify needs a one-time setup.
@@ -15,6 +17,8 @@ Needs macOS 15 or later. No account, no tracking.
 3. Go to System Settings > Privacy & Security, scroll to Security, and click **Open Anyway**. You do this once per version.
 
 ## Use
+
+<p align="center"><img src="docs/images/jogwheel.gif" width="300" alt="A silent video: turning the wheel moves through the albums, Play starts one, the wheel changes the volume, and keeping Menu pressed goes back to the main menu."></p>
 
 | To | Wheel | Keyboard |
 |---|---|---|
