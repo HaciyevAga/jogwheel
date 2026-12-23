@@ -26,7 +26,7 @@ enum Typeface: String {
     }()
 
     /// Chicago knows only Western European letters. Titles it can't write whole are set in Helvetica, rather than mixing both in one word.
-    static func has(_ font: CTFont, _ text: String) -> Bool {
+    nonisolated static func has(_ font: CTFont, _ text: String) -> Bool {
         let letters = Array(text.utf16)
         var glyphs = [CGGlyph](repeating: 0, count: letters.count)
         return letters.isEmpty || CTFontGetGlyphsForCharacters(font, letters, &glyphs, letters.count)

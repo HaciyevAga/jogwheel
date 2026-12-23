@@ -629,3 +629,53 @@ extension Box {
         _ = box
     }
 }
+
+@Suite(.serialized, .timeLimit(.minutes(1))) struct NotesTests {
+    let font = CTFontCreateWithName("Helvetica" as CFString, 12, nil)
+
+    @Test func linesBreakBetweenWords() {
+        let lines = NoteText.lines(of: "One two three four five six seven\r\n\r\n\tLast", font: font, width: 100)
+        #expect(lines.count > 3 && lines.suffix(2) == ["", "    Last"])
+        #expect(lines.dropLast(2).joined(separator: " ") == "One two three four five six seven")
+        for line in lines { #expect(CTLineGetTypographicBounds(CTLineCreateWithAttributedString(NSAttributedString(string: line, attributes: [.font: font])), nil, nil, nil) <= 100, "\(line)") }
+        // A word longer than the screen is broken too, and nothing is lost.
+        let long = String(repeating: "x", count: 100)
+        #expect(NoteText.lines(of: long, font: font, width: 100).joined() == long)
+    }
+    @Test func readsTheUsualEncodings() throws {
+        let box = try Box(), text = "Çay – 5 ₼, Ağ gəmi"
+        #expect(NoteText.read(try box.file("a.txt", Data(text.utf8))) == text)
+        #expect(NoteText.read(try box.file("b.txt", text.data(using: .utf16)!)) == text)
+        #expect(NoteText.read(try box.file("c.txt", "Café".data(using: .windowsCP1252)!)) == "Café")
+        #expect(NoteText.read(try box.file("d.txt")) == "")
+        #expect(NoteText.read(box.url.appending(path: "gone.txt")) == nil)
+    }
+    @Test func aHugeFileIsCutAtALine() throws {
+        let box = try Box(), file = try box.file("log.txt", Data(String(repeating: "Zeile für Zeile\n", count: 300_000).utf8))
+        let text = try #require(NoteText.read(file))
+        #expect(text.utf8.count <= NoteText.limit && text.utf8.count > NoteText.limit - 100 && text.hasSuffix("Zeile für Zeile"))
+    }
+    @Test func theWheelReadsANote() async throws {
+        let box = try Box(keeping: "notesFolder", "mainMenu", "typeface")
+        try box.file("Notes/Packing.txt", Data((1...40).map { "Line \($0)" }.joined(separator: "\n").utf8))
+        try box.file("Notes/Trips/Short.txt", Data("Bread".utf8))
+        let model = PlayerModel()
+        model.media.notes.pick(box.url.appending(path: "Notes"))
+        try await wait { !model.media.notes.isScanning }
+        func open(_ title: String) throws { model.move(to: try #require(model.rows.firstIndex { $0.title == title }, "\(title)")); model.press(.select) }
+        try open("Extras"); try open("Notes")
+        #expect(model.rows.map(\.title) == ["Trips", "Packing", "Change Folder…", "Forget Folder"])
+        try open("Packing")
+        try await wait { !model.media.note.lines.isEmpty }
+        #expect(model.path.screen.title == "Packing" && model.media.note.lines.count == 40)
+        var clicks = 0
+        model.playClick = { clicks += 1 }
+        model.turn(3); #expect(model.path.selected == 3 && clicks == 1)
+        model.turn(99); #expect(model.path.selected == 40 - NoteView.fits && clicks == 2)  // the last line stays at the bottom
+        model.turn(1); #expect(clicks == 2)
+        model.press(.menu)
+        try open("Trips"); try open("Short")
+        try await wait { model.media.note.lines == ["Bread"] }
+        model.turn(1); #expect(model.path.selected == 0 && clicks == 2)
+    }
+}

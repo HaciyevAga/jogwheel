@@ -374,7 +374,29 @@ extension ManualChecks {
         model.press(.playPause); model.press(.select)
         try await shot("media-slideshow-paused-brightness", nil)
 
-        home(); model.open(.settings); model.move(to: 8)
+        open(.extras)
+        try await shot("media-extras", nil)
+        open(.extras, .notes([]))
+        try await shot("media-notes-none", nil)
+        let list = "Packing for the islands\n\n- Wool socks, two pairs\n- The blue raincoat, and the small umbrella that still works\n- Tickets for the ferry at 7:40\n\n"
+        try box.file("Notes/Packing.txt", Data(String(repeating: list, count: 4).utf8))
+        try box.file("Notes/Gəmilər.txt", Data("Ağ gəmi sabah səhər limandan çıxır.\n\nBiletlər çantadadır.".utf8))
+        try box.file("Notes/Recipes/Soup.txt")
+        model.media.notes.pick(box.url.appending(path: "Notes"))
+        try await wait { !model.media.notes.isScanning }
+        try await shot("media-notes", nil)
+        for name in ["Packing", "Gəmilər"] {
+            open(.extras, .notes([])); try choose(name)
+            try await wait { !model.media.note.lines.isEmpty }
+            if name == "Packing" { model.turn(3) }
+            try await shot("media-note-\(name)", nil)
+        }
+        open(.extras, .notes(["Recipes"])); try choose("Soup")
+        try await shot("media-note-empty", nil)
+
+        home()
+        try await shot("media-main", nil)
+        model.open(.settings); model.move(to: 9)
         try await shot("media-settings", nil)
         open(.brightness)
         try await shot("media-brightness", nil)

@@ -268,7 +268,7 @@ private struct DriftingCover: View {
 }
 
 struct ScreenView: View {
-    static let size = CGSize(width: 226, height: 170)  // 4:3, like the 320 x 240 original
+    nonisolated static let size = CGSize(width: 226, height: 170)  // 4:3, like the 320 x 240 original
     let model: PlayerModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 

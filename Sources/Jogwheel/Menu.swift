@@ -48,8 +48,9 @@ nonisolated enum Screen: Hashable, Sendable {
 
 /// What the main menu can show, in this order. The user picks in Settings > Main Menu.
 nonisolated enum MainItem: String, CaseIterable, Sendable {
-    case music, playlists, artists, albums, songs, videos, photos, appleMusic, spotify, source, settings, shuffleSongs, nowPlaying
-    static let standard: Set = [music, playlists, videos, photos, source, settings, shuffleSongs, nowPlaying]
+    case music, playlists, artists, albums, songs, videos, photos, appleMusic, spotify, source, extras, settings, shuffleSongs, nowPlaying
+    /// As many as fit without scrolling. Source is in Settings.
+    static let standard: Set = [music, playlists, videos, photos, extras, settings, shuffleSongs, nowPlaying]
 
     var title: String {
         switch self {
@@ -60,6 +61,7 @@ nonisolated enum MainItem: String, CaseIterable, Sendable {
         case .songs: "Songs"
         case .videos: "Videos"
         case .photos: "Photos"
+        case .extras: "Extras"
         case .appleMusic: "Apple Music"
         case .spotify: "Spotify"
         case .source: "Source"

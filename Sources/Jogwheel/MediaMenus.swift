@@ -7,6 +7,7 @@ nonisolated enum Media: Hashable, Sendable {
     case video, videoSettings
     /// An album's name, or nil for all photos.
     case photos, album(String?), photo(String?), photoSettings, slideTime, slideMusic, transitions
+    case extras, notes([String]), note(FoundFile)
     case brightness, backlight
 
     var title: String {
@@ -19,6 +20,9 @@ nonisolated enum Media: Hashable, Sendable {
         case .slideMusic: "Music"
         case .transitions: "Transitions"
         case .album(let name), .photo(let name): name ?? "All Photos"
+        case .extras: "Extras"
+        case .notes(let folder): folder.last ?? "Notes"
+        case .note(let file): file.name
         case .brightness: "Brightness"
         case .backlight: "Backlight"
         }
@@ -36,7 +40,7 @@ nonisolated enum Media: Hashable, Sendable {
     var fits: Int {
         switch self {
         case .album: PhotoGrid.columns * PhotoGrid.lines
-        case .photo: 1
+        case .photo, .note: 1
         default: 8
         }
     }
@@ -45,11 +49,12 @@ nonisolated enum Media: Hashable, Sendable {
 
 /// What the media screens show and play.
 @Observable final class MediaCenter {
-    let videos = FileLibrary(.videos), photos = FileLibrary(.photos)
+    let videos = FileLibrary(.videos), photos = FileLibrary(.photos), notes = FileLibrary(.notes)
     let video = VideoPlayback()
     /// Three screens of thumbnails and more: 10 MB. The large ones are as wide as the screen, on a sharp display: 5 MB.
     let thumbnails = PhotoPictures(side: 100, keeping: 300), large = PhotoPictures(side: 452, keeping: 8)
     let show: PhotoShow
+    let note = NoteReader()
 
     private(set) var bar: MediaBar?
     @ObservationIgnored private var barTimer: Task<Void, Never>?
@@ -85,7 +90,7 @@ extension PlayerModel {
 
     func rows(for screen: Media) -> [Row] {
         switch screen {
-        case .video, .brightness, .album, .photo: return []
+        case .video, .brightness, .album, .photo, .note: return []
         case .videos(let folder):
             let (folders, files) = media.videos.contents(of: folder)
             return folders.map { name in Row(title: name, opens: true) { [self] in open(.media(.videos(folder + [name]))) } }
@@ -108,6 +113,12 @@ extension PlayerModel {
         case .slideTime: return PhotoShow.times.map { time in Row(title: "\(time) Seconds", detail: time == media.show.time ? "✓" : "") { [media] in media.show.time = time } }
         case .slideMusic: return slideMusicRows
         case .transitions: return SlideTransition.allCases.map { kind in Row(title: kind.title, detail: kind == media.show.transition ? "✓" : "") { [media] in media.show.transition = kind } }
+        case .extras: return [Row(title: "Notes", opens: true) { [self] in open(.media(.notes([]))); media.notes.refresh() }]
+        case .notes(let folder):
+            let (folders, files) = media.notes.contents(of: folder)
+            return folders.map { name in Row(title: name, opens: true) { [self] in open(.media(.notes(folder + [name]))) } }
+                + files.map { file in Row(title: file.name, opens: true) { [self] in open(.media(.note(file))); media.note.open(file, in: typeface) } }
+                + (!folder.isEmpty ? [] : hasFolder(media.notes) ? folderRows(for: media.notes) : [chooseRow(for: media.notes)])
         case .backlight:
             return Backlight.times.map { time in Row(title: Backlight.title(time), detail: time == backlight.time ? "✓" : "") { [self] in backlight.time = time } }
         }
@@ -115,15 +126,18 @@ extension PlayerModel {
 
     /// The last row of a menu. Without a folder there is nothing to set yet.
     private func settings(for library: FileLibrary, _ screen: Media) -> Row {
-        library.folders.open.isEmpty && library.folders.missing == 0 ? Row(title: "Choose Folder…") { [self] in chooseMediaFolder(library) }
-            : Row(title: "Settings", opens: true) { [self] in open(.media(screen)) }
+        hasFolder(library) ? Row(title: "Settings", opens: true) { [self] in open(.media(screen)) } : chooseRow(for: library)
     }
+    private func hasFolder(_ library: FileLibrary) -> Bool { !library.folders.open.isEmpty || library.folders.missing > 0 }
+    private func chooseRow(for library: FileLibrary) -> Row { Row(title: "Choose Folder…") { [self] in chooseMediaFolder(library) } }
 
     private func folderRows(for library: FileLibrary) -> [Row] {
         [Row(title: "Change Folder…") { [self] in chooseMediaFolder(library) },
          Row(title: "Forget Folder") { [self] in
             library.forget()
-            back()
+            // Notes have no settings to go back from.
+            if library.kind != .notes { back() }
+            move(to: 0)
             show("Folder forgotten. Your files weren't touched.")
          }]
     }
@@ -134,11 +148,12 @@ extension PlayerModel {
         case .videos([]) where media.videos.files.isEmpty: note(for: media.videos, "Choose a folder of videos to watch them here.")
         case .photos where media.photos.albums.isEmpty: note(for: media.photos, "Choose a folder of photos to see them here. Folders inside it become albums.")
         case .transitions where NSWorkspace.shared.accessibilityDisplayShouldReduceMotion: "Reduce Motion is on in System Settings, so they all fade."
+        case .notes([]) where media.notes.files.isEmpty: note(for: media.notes, "Choose a folder of text files (.txt) to read them here.")
         default: nil
         }
     }
     private func note(for library: FileLibrary, _ hint: String) -> String {
-        library.folders.missing > 0 ? "Your folder isn't available. Reconnect its drive, or change the folder in Settings."
+        library.folders.missing > 0 ? "Your folder isn't available. Reconnect its drive, or change the folder\(library.kind == .notes ? "" : " in Settings")."
             : library.folders.open.isEmpty ? hint : library.isScanning ? "Looking for your \(library.kind)…" : "No \(library.kind) found in your folder."
     }
 
@@ -198,6 +213,12 @@ extension PlayerModel {
             return true
         default: return nil
         }
+    }
+
+    /// What the wheel moves through, if that isn't rows.
+    var mediaCount: Int? {
+        if case .media(.note) = path.screen { return max(1, media.note.lines.count - NoteView.fits + 1) }
+        return album?.photos.count
     }
 
     // MARK: Photos
@@ -287,6 +308,7 @@ struct MediaView: View {
         case .video: VideoView(model: model)
         case .album: if let album = model.album { PhotoGrid(model: model, album: album) }
         case .photo: if let album = model.album { PhotoView(model: model, album: album) }
+        case .note: NoteView(model: model)
         case .brightness: BrightnessView(model: model)
         default: MenuView(model: model)
         }

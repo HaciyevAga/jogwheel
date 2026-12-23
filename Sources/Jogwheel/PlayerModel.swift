@@ -262,7 +262,7 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
     }
 
     /// What the wheel moves through. Thousands of photos aren't worth thousands of rows.
-    var count: Int { album?.photos.count ?? rows.count }
+    var count: Int { mediaCount ?? rows.count }
 
     var highlighted: Row? {
         let rows = rows
@@ -407,7 +407,7 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
         case .color:
             return BodyColor.allCases.map { c in Row(title: c.title, detail: c == color ? "✓" : "") { [self] in color = c } }
         case .settings:
-            var rows = [link("About", .about), link("Color", .color, detail: color.title), row(.appleMusic), row(.spotify),
+            var rows = [link("About", .about), link("Color", .color, detail: color.title), row(.appleMusic), row(.spotify), row(.source),
                         Row(title: "Shuffle", detail: files.shuffle.title) { [self] in files.shuffle = files.shuffle.following },
                         Row(title: "Repeat", detail: files.repeatMode.title) { [self] in files.repeatMode = files.repeatMode.following },
                         link("Main Menu", .mainMenu),
@@ -496,6 +496,7 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
         case .songs: { [self] in open(.songs) }
         case .videos: { [self] in open(.media(.videos([]))); media.videos.refresh() }
         case .photos: { [self] in open(.media(.photos)); media.photos.refresh() }
+        case .extras: { [self] in open(.media(.extras)) }
         case .appleMusic: { [self] in open(.appleMusic); Task { await loadAppleMusic() } }
         case .spotify: { [self] in open(.spotify); Task { await account.loadPlaylists() } }
         case .source: { [self] in open(.source) }
