@@ -129,7 +129,7 @@ import Testing
     }
     @Test func mainMenuFitsWithoutScrolling() {
         let model = PlayerModel()
-        #expect(model.rows.map(\.title) == ["Music", "Playlists", "Source", "Settings", "Shuffle Songs", "Now Playing"])
+        #expect(model.rows.map(\.title) == ["Music", "Playlists", "Videos", "Source", "Settings", "Shuffle Songs", "Now Playing"])
         #expect(model.rows.count <= model.path.fits)
     }
     @Test func mainMenuItemsCanBeAddedAndRemoved() {
@@ -142,7 +142,7 @@ import Testing
         model.open(.mainMenu)
         #expect(!model.rows.contains { $0.title == "Settings" })
         choose("Spotify"); choose("Source")
-        #expect(PlayerModel().rows.map(\.title) == ["Music", "Playlists", "Spotify", "Settings", "Shuffle Songs", "Now Playing"])  // remembered
+        #expect(PlayerModel().rows.map(\.title) == ["Music", "Playlists", "Videos", "Spotify", "Settings", "Shuffle Songs", "Now Playing"])  // remembered
     }
     @Test func theServicesAreInSettings() {
         let model = PlayerModel(music: AppleMusicApp(bundleID: "io.github.haciyevaga.not-an-app"))

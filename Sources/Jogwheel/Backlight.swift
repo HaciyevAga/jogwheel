@@ -65,6 +65,7 @@ import SwiftUI
 extension PlayerModel {
     func switchOff() {
         _ = pauseMusic()
+        media.video.pause()
         backlight.switchOff()
         AccessibilityNotification.Announcement("Switched off. Press any button to go on.").post()
     }

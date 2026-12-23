@@ -50,9 +50,15 @@ import Observation
         add([folder])
     }
 
-    func removeAll() {
+    /// Their drive has gone. `restore` opens them again once it is back.
+    func close() {
+        missing += open.count
         open.forEach { $0.stopAccessingSecurityScopedResource() }
         open = []
+    }
+
+    func removeAll() {
+        close()
         missing = 0
         UserDefaults.standard.removeObject(forKey: key)
     }

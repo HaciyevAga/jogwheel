@@ -16,9 +16,10 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
     let power = BatteryMonitor()
     let headphones = Headphones()
     let backlight = Backlight()
+    let media = MediaCenter()
     let account: SpotifyLibrary
 
-    private(set) var path = MenuPath()
+    private(set) var path = MenuPath() { didSet { mediaMoved() } }
     private(set) var goingBack = false
     private(set) var active = SourceKind.system
     private(set) var artwork: NSImage?
@@ -56,6 +57,7 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
     @ObservationIgnored var onKeepOnTop: (Bool) -> Void = { _ in }
     @ObservationIgnored var playClick: () -> Void = {}
     @ObservationIgnored var chooseFolder: () -> Void = {}
+    @ObservationIgnored var chooseMediaFolder: (FileLibrary) -> Void = { _ in }
     @ObservationIgnored var showConnect: () -> Void = {}
     @ObservationIgnored private var artworkRef: ArtworkRef?
     @ObservationIgnored private var speed = WheelSpeed()
@@ -73,7 +75,8 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
         music.onChange = { [weak self] in self?.update() }
         system.onChange = { [weak self] in self?.update() }
         files.onProblem = { [weak self] in self?.show($0) }
-        headphones.onGone = { [files] in files.pause() }
+        headphones.onGone = { [files, media] in files.pause(); media.video.pause() }
+        connectMedia()
     }
 
     func start() {
@@ -90,7 +93,7 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
     // MARK: Sources
 
     /// The app's own controls when they work, otherwise the general route.
-    private var source: any PlaybackSource {
+    var source: any PlaybackSource {
         switch active {
         case .files: files
         case .system: system
@@ -122,6 +125,8 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
     private static func allow(_ name: String) -> String { "Allow Jogwheel to control \(name) in System Settings, Privacy & Security, Automation." }
 
     private func update() {
+        // Someone pressed a media key on the keyboard.
+        if files.nowPlaying?.isPlaying == true { media.video.pause() }
         let picked = pickSource(choice: choice, current: active, filesLoaded: files.nowPlaying != nil,
                             filesPlaying: files.nowPlaying?.isPlaying ?? false,
                             systemApp: system.nowPlaying?.appID, systemPlaying: system.nowPlaying?.isPlaying ?? false)
@@ -207,9 +212,10 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
         guard !isLocked else { return show("Hold is on. Click the switch on the top edge to turn it off.") }
         if backlight.wakes() { return }
         backlight.light()
+        if mediaTakes(button) { return }
         switch button {
         case .menu:
-            if bar == .position || bar == .shuffle { show(.progress) } else { goingBack = true; show(.progress); path.back() }
+            if bar == .position || bar == .shuffle { show(.progress) } else { back() }
         case .select:
             if path.screen == .nowPlaying {
                 // Without a volume, the wheel always moves through the song.
@@ -222,10 +228,13 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
         }
     }
 
+    func back() { goingBack = true; show(.progress); path.back() }
+
     /// A button that is kept down. Menu goes to the main menu; Next and Previous move through the song, Play switches off. Says whether it did anything.
     func hold(_ button: WheelButton) -> Bool {
         guard !isLocked, !backlight.isOff else { return false }
         backlight.light()
+        if let didSomething = mediaHolds(button) { return didSomething }
         switch button {
         case .menu where path.screen != .main:
             goingBack = true
@@ -474,6 +483,7 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
         case .artists: { [self] in open(.artists) }
         case .albums: { [self] in open(.albums) }
         case .songs: { [self] in open(.songs) }
+        case .videos: { [self] in open(.media(.videos([]))); media.videos.refresh() }
         case .appleMusic: { [self] in open(.appleMusic); Task { await loadAppleMusic() } }
         case .spotify: { [self] in open(.spotify); Task { await account.loadPlaylists() } }
         case .source: { [self] in open(.source) }
@@ -500,6 +510,7 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
         case .spotify: account.playlistsLoad.problem ?? (account.playlistsLoad.isLoading ? "Loading…" : nil)
         case .liked, .playlist:
             account.songsLoad.problem ?? (account.songsLoad.isLoading ? "Loading…" : account.songs.isEmpty ? "Spotify only lists songs from playlists you made." : nil)
+        case .media(let screen): note(for: screen)
         case .source where choice == .auto: "Follows whichever app is playing."
         default: nil
         }

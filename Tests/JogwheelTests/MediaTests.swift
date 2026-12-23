@@ -109,9 +109,6 @@ extension Box {
         #expect(model.path.screen == .settings)
     }
 
-    /// Waits until something is true, for two seconds at most.
-    func wait(until isTrue: () -> Bool) async throws { for _ in 0..<200 where !isTrue() { try await Task.sleep(for: .milliseconds(10)) } }
-
     @Test func itGoesDarkAfterTheChosenTimeAndLightsUpAgain() async throws {
         let box = try Box(keeping: "backlight")
         defer { _ = box }
@@ -178,5 +175,183 @@ extension Box {
         model.isLocked = true
         model.press(.select)
         #expect(model.backlight.isOff && model.message != nil)
+    }
+}
+
+/// Waits until something is true, for two seconds at most.
+func wait(until isTrue: () -> Bool) async throws { for _ in 0..<200 where !isTrue() { try await Task.sleep(for: .milliseconds(10)) } }
+
+@Suite struct FileLibraryTests {
+    @Test func findsFilesInFoldersInOrder() throws {
+        let box = try Box()
+        for name in ["b10.mp4", "b9.MOV", "Trips/Rome/walk.m4v", "Trips/sea.mp4", "notes.txt", ".hidden.mp4", "Library.photoslibrary/inside.mov", "Empty/readme.md"] { try box.file(name) }
+        let found = try #require(FileLibrary.scan(box.url, for: FileKind.videos.extensions))
+        #expect(found.map(\.name) == ["b9", "b10", "walk", "sea"])
+        #expect(found.map(\.folders) == [[], [], ["Trips", "Rome"], ["Trips"]])
+        #expect(FileLibrary.scan(box.url.appending(path: "Gone"), for: ["mp4"]) == nil)
+    }
+    @Test(.timeLimit(.minutes(1))) func aDriveThatComesAndGoesIsNotForgotten() async throws {
+        let box = try Box(keeping: "notesFolder"), drive = try box.folder("Drive")
+        try box.file("Drive/one.txt")
+        let library = FileLibrary(.notes)
+        library.pick(drive)
+        try await wait { !library.isScanning }
+        #expect(library.files.map(\.name) == ["one"])
+        try FileManager.default.removeItem(at: drive)
+        library.refresh(); try await wait { !library.isScanning }
+        #expect(library.files.isEmpty && library.folders.missing == 1)
+        library.refresh()
+        #expect(library.folders.missing == 1 && !library.isScanning)
+        try box.file("Drive/one.txt"); try box.file("Drive/two.txt")
+        library.refresh(); try await wait { !library.isScanning }
+        #expect(library.files.map(\.name) == ["one", "two"] && library.folders.missing == 0)
+        library.forget()
+        #expect(library.files.isEmpty && library.folders.open.isEmpty)
+    }
+}
+
+extension Box {
+    /// A short film of one color, twice as wide as it is high.
+    func film(_ path: String, seconds: Double = 2, color: NSColor = .systemTeal, width: Int = 320, height: Int = 160) async throws {
+        let place = url.appending(path: path)
+        try FileManager.default.createDirectory(at: place.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let writer = try AVAssetWriter(outputURL: place, fileType: .mp4)
+        let input = AVAssetWriterInput(mediaType: .video, outputSettings: [AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: width, AVVideoHeightKey: height])
+        let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA])
+        writer.add(input)
+        #expect(writer.startWriting())
+        writer.startSession(atSourceTime: .zero)
+        var picture: CVPixelBuffer?
+        CVPixelBufferCreate(nil, width, height, kCVPixelFormatType_32BGRA, [kCVPixelBufferCGBitmapContextCompatibilityKey: true] as CFDictionary, &picture)
+        let buffer = try #require(picture)
+        CVPixelBufferLockBaseAddress(buffer, [])
+        let canvas = CGContext(data: CVPixelBufferGetBaseAddress(buffer), width: width, height: height, bitsPerComponent: 8, bytesPerRow: CVPixelBufferGetBytesPerRow(buffer),
+                               space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)!
+        canvas.setFillColor(color.cgColor)
+        canvas.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        canvas.setFillColor(.white)
+        canvas.fillEllipse(in: CGRect(x: width / 2 - height / 4, y: height / 4, width: height / 2, height: height / 2))
+        CVPixelBufferUnlockBaseAddress(buffer, [])
+        let rate = seconds > 5 ? 1.0 : 10.0
+        for i in 0...Int(seconds * rate) {
+            while !input.isReadyForMoreMediaData { try await Task.sleep(for: .milliseconds(2)) }
+            #expect(adaptor.append(buffer, withPresentationTime: CMTime(value: CMTimeValue(i), timescale: CMTimeScale(rate))))
+        }
+        input.markAsFinished()
+        await writer.finishWriting()
+    }
+}
+
+@Suite(.serialized, .timeLimit(.minutes(1))) struct VideoTests {
+    /// Holding on to the box keeps its folder.
+    func videos(_ paths: String..., seconds: Double = 60) async throws -> (box: Box, model: PlayerModel) {
+        let box = try Box(keeping: "videosFolder", "source", "volume", "mainMenu", "fitToScreen", "brightness")
+        for path in paths { try await box.film("Films/\(path)", seconds: seconds) }
+        let model = PlayerModel()
+        model.files.setVolume(0)
+        model.media.videos.pick(box.url.appending(path: "Films"))
+        try await wait { !model.media.videos.isScanning }
+        return (box, model)
+    }
+    func open(_ title: String, _ model: PlayerModel) throws {
+        model.move(to: try #require(model.rows.firstIndex { $0.title == title }, "\(title)"))
+        model.press(.select)
+    }
+
+    @Test func theUserPicksAFolderFirst() throws {
+        let box = try Box(keeping: "videosFolder", "mainMenu"), model = PlayerModel()
+        var asked: FileKind?
+        model.chooseMediaFolder = { asked = $0.kind }
+        try open("Videos", model)
+        #expect(model.rows.map(\.title) == ["Choose Folder…"] && model.note != nil)
+        model.press(.select)
+        #expect(asked == .videos)
+        _ = box
+    }
+    @Test func foldersAreBrowsedAndPlayStartsTheHighlightedVideo() async throws {
+        let (box, model) = try await videos("Trips/Rome.mp4", "Trips/Sea.mp4", "Dog.mp4", seconds: 1)
+        try open("Videos", model)
+        #expect(model.rows.map(\.title) == ["Trips", "Dog", "Settings"] && model.rows.map(\.opens) == [true, false, true])
+        try open("Trips", model)
+        #expect(model.path.screen.title == "Trips" && model.rows.map(\.title) == ["Rome", "Sea"])
+        model.turn(1); model.press(.playPause)
+        #expect(model.path.screen == .media(.video) && model.media.video.file?.name == "Sea" && model.media.video.isPlaying)
+        model.press(.previous); #expect(model.media.video.file?.name == "Rome")
+        model.press(.next); model.press(.next); #expect(model.media.video.file?.name == "Sea")
+        model.press(.playPause); #expect(!model.media.video.isPlaying)
+        model.press(.menu)
+        #expect(model.path.screen == .media(.videos(["Trips"])) && model.media.video.file == nil && model.path.selected == 1)
+        _ = box
+    }
+    @Test func theCentreButtonChangesWhatTheWheelDoes() async throws {
+        let (box, model) = try await videos("Film.mp4")
+        try open("Videos", model); try open("Film", model)
+        try await wait { model.media.video.duration > 0 }
+        model.press(.playPause)
+        model.turn(2); #expect(model.media.bar == .volume && model.files.volume == 6 && model.media.video.player.volume == 0.06)
+        model.press(.select); #expect(model.media.bar == .position)
+        model.turn(2)
+        #expect(model.media.video.position >= 9.9 && model.media.video.position < 12)
+        model.turn(99); #expect(abs(model.media.video.position - model.media.video.duration + 1) < 0.1)
+        var clicks = 0
+        model.playClick = { clicks += 1 }
+        model.turn(1); #expect(clicks == 0)  // already at the end
+        model.press(.select); model.turn(-2)
+        #expect(model.media.bar == .brightness && model.backlight.brightness == 90 && clicks == 1)
+        model.press(.select); #expect(model.media.bar == nil)
+        #expect(model.hold(.previous) && model.media.bar == .position)
+        _ = box
+    }
+    @Test func musicPausesWhileAVideoPlays() async throws {
+        let (box, model) = try await videos("Film.mp4")
+        defer { model.files.stop() }
+        model.files.play([try box.silence()])
+        try open("Videos", model); try open("Film", model)
+        #expect(model.files.nowPlaying?.isPlaying == false && model.media.video.isPlaying)
+        // A media key starts the music again: then the video waits.
+        model.files.playPause()
+        #expect(!model.media.video.isPlaying)
+        model.files.pause()
+        #expect(model.hold(.menu) && model.path.screen == .main)
+        #expect(model.files.nowPlaying?.isPlaying == true && model.media.video.file == nil)
+        // Music that was paused stays paused.
+        model.files.pause()
+        try open("Videos", model); try open("Film", model); model.press(.menu)
+        #expect(model.files.nowPlaying?.isPlaying == false)
+    }
+    @Test func switchingOffPausesTheVideo() async throws {
+        let (box, model) = try await videos("Film.mp4")
+        try open("Videos", model); try open("Film", model)
+        #expect(model.hold(.playPause) && !model.media.video.isPlaying)
+        model.press(.playPause)
+        #expect(!model.backlight.isOff && !model.media.video.isPlaying && model.path.screen == .media(.video))
+        _ = box
+    }
+    @Test func theEndLeadsBackEvenOnHold() async throws {
+        let (box, model) = try await videos("Film.mp4", seconds: 0.4)
+        try open("Videos", model); try open("Film", model)
+        model.isLocked = true
+        try await wait { model.path.screen != .media(.video) }
+        #expect(model.path.screen == .media(.videos([])) && !model.media.video.isPlaying)
+        _ = box
+    }
+    @Test func aBrokenVideoSaysSo() async throws {
+        let (box, model) = try await videos()
+        try box.file("Films/Broken.mp4", Data("no film".utf8))
+        model.media.videos.pick(box.url.appending(path: "Films"))
+        try await wait { !model.media.videos.isScanning }
+        try open("Videos", model); try open("Broken", model)
+        try await wait { model.message != nil }
+        #expect(model.message == "This video won't play." && model.path.screen == .media(.videos([])))
+    }
+    @Test func fitToScreenIsRemembered() async throws {
+        let (box, model) = try await videos("Film.mp4", seconds: 1)
+        try open("Videos", model); try open("Settings", model)
+        #expect(model.rows.map(\.title) == ["Fit to Screen", "Change Folder…", "Forget Folder"] && model.rows[0].detail == "Off")
+        model.press(.select)
+        #expect(model.rows[0].detail == "On" && PlayerModel().media.video.fitsToScreen)
+        try open("Forget Folder", model)
+        #expect(model.path.screen == .media(.videos([])) && model.rows.map(\.title) == ["Choose Folder…"])
+        _ = box
     }
 }

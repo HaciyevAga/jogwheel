@@ -278,7 +278,7 @@ struct ScreenView: View {
     var body: some View {
         HStack(spacing: 0) {
             VStack(spacing: 0) {
-                TitleBar(model: model)
+                if !model.path.screen.isFullScreen { TitleBar(model: model) }
                 Group {
                     if model.path.screen == .nowPlaying { NowPlayingView(model: model) }
                     else if case .media(let screen) = model.path.screen { MediaView(model: model, screen: screen) }
