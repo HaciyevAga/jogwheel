@@ -152,7 +152,7 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
     }
 
     /// Plays all of an album or playlist.
-    private func play(_ list: Playable) {
+    func play(_ list: Playable) {
         switch list {
         case .files(let tracks): playFiles(tracks)
         case .appleMusic(let id): playAppleMusic(id)
@@ -163,7 +163,7 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
     private func playFiles(_ tracks: [Track], at index: Int? = nil, shuffled: ShuffleMode? = nil) {
         makeWay(for: .files)
         files.play(tracks, startAt: index, shuffled: shuffled)
-        open(.nowPlaying)
+        if !media.show.isOn { open(.nowPlaying) }
     }
 
     /// One player at a time: hush the others first, and let go of a source fixed elsewhere.
@@ -184,13 +184,14 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
 
     private func play(in kind: SourceKind, _ app: ScriptedApp, _ name: String, _ start: @escaping () async -> Bool) {
         makeWay(for: kind)
+        let isForSlides = media.show.isOn
         show("Starting in \(name)…")
         Task {
             if await start() {
                 message = nil
                 active = kind
                 update()
-                open(.nowPlaying)
+                if !isForSlides { open(.nowPlaying) }
             } else {
                 show(app.isDenied ? Self.allow(name) : !app.isRunning ? "\(name) couldn't be opened. Is it installed?"
                     : app.trouble == .noAnswer ? Self.silent(name) : "\(name) couldn't play that.")
@@ -321,7 +322,7 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
         path.select(row, of: count)
         guard path.selected > count - 10 else { return }
         switch path.screen {
-        case .spotify, .playlists: Task { await account.loadMorePlaylists() }
+        case .spotify, .playlists, .media(.slideMusic): Task { await account.loadMorePlaylists() }
         case .liked, .playlist: Task { await account.loadMoreSongs() }
         default: break
         }
@@ -378,9 +379,7 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
         case .music:
             guard !library.songs.isEmpty else { return [row(.playlists)] + (library.isScanning ? [] : [addFolder]) }
             return [MainItem.playlists, .artists, .albums, .songs].map(row) + [addFolder]
-        case .playlists:
-            // Spotify comes last, because its list grows at the end while you scroll.
-            return (library.songs.isEmpty ? [] : [link("My Files", .songs, plays: .files(library.songs))]) + appleMusicPart + spotifyPart
+        case .playlists: return playlistRows
         case .artists: return library.artists.map { link($0, .artist($0)) }
         case .artist(let name): return library.albums(by: name).map { album($0, by: name) }
         case .albums: return library.albums.map { album($0) }
@@ -443,6 +442,15 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
 
     // MARK: Playlists
 
+    /// Spotify comes last, because its list grows at the end while you scroll.
+    var playlistRows: [Row] {
+        (library.songs.isEmpty ? [] : [Row(title: "My Files", opens: true, plays: .files(library.songs)) { [self] in open(.songs) }]) + appleMusicPart + spotifyPart
+    }
+    func loadPlaylists() {
+        Task { await loadAppleMusic() }
+        Task { await account.loadPlaylists() }
+    }
+
     private var appleMusicFailed: Bool { music.isDenied || (music.problem != nil && music.playlists.isEmpty) }
     /// Asking a closed app for its playlists would open it, so the user decides.
     private var openAppleMusic: Row { Row(title: "Open Apple Music") { [self] in show("Opening Apple Music…"); Task { await loadAppleMusic(opening: true) } } }
@@ -482,7 +490,7 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
     private func row(_ item: MainItem) -> Row {
         let action: () -> Void = switch item {
         case .music: { [self] in open(.music) }
-        case .playlists: { [self] in open(.playlists); Task { await loadAppleMusic() }; Task { await account.loadPlaylists() } }
+        case .playlists: { [self] in open(.playlists); loadPlaylists() }
         case .artists: { [self] in open(.artists) }
         case .albums: { [self] in open(.albums) }
         case .songs: { [self] in open(.songs) }

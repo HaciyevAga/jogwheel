@@ -6,7 +6,7 @@ nonisolated enum Media: Hashable, Sendable {
     case videos([String])
     case video, videoSettings
     /// An album's name, or nil for all photos.
-    case photos, album(String?), photo(String?), photoSettings
+    case photos, album(String?), photo(String?), photoSettings, slideTime, slideMusic, transitions
     case brightness, backlight
 
     var title: String {
@@ -15,6 +15,9 @@ nonisolated enum Media: Hashable, Sendable {
         case .video: "Video"
         case .videoSettings, .photoSettings: "Settings"
         case .photos: "Photos"
+        case .slideTime: "Time Per Slide"
+        case .slideMusic: "Music"
+        case .transitions: "Transitions"
         case .album(let name), .photo(let name): name ?? "All Photos"
         case .brightness: "Brightness"
         case .backlight: "Backlight"
@@ -46,11 +49,14 @@ nonisolated enum Media: Hashable, Sendable {
     let video = VideoPlayback()
     /// Three screens of thumbnails and more: 10 MB. The large ones are as wide as the screen, on a sharp display: 5 MB.
     let thumbnails = PhotoPictures(side: 100, keeping: 300), large = PhotoPictures(side: 452, keeping: 8)
+    let show: PhotoShow
 
     private(set) var bar: MediaBar?
     @ObservationIgnored private var barTimer: Task<Void, Never>?
     /// Music that goes on after the video.
     @ObservationIgnored var musicWaits = false
+
+    init() { show = PhotoShow(pictures: large) }
 
     /// Goes away by itself once the wheel rests.
     func show(_ bar: MediaBar?) {
@@ -64,9 +70,15 @@ nonisolated enum Media: Hashable, Sendable {
 extension PlayerModel {
     /// Called once, by init.
     func connectMedia() {
-        media.video.onEnd = { [weak self] in self?.leave(.video) }
+        media.video.onEnd = { [weak self] in
+            self?.leave(.video)
+            // A slideshow waited for it.
+            if self?.media.show.isPlaying == true { self?.media.show.step(1) }
+        }
         media.video.onProblem = { [weak self] in self?.leave(.video); self?.show("This video won't play.") }
-        backlight.isNeeded = { [media] in media.video.isPlaying }
+        media.show.onMove = { [weak self] in self?.move(to: $0) }
+        media.show.onEnd = { [weak self] in self?.leavePhoto() }
+        backlight.isNeeded = { [media] in media.video.isPlaying || media.show.isPlaying }
     }
 
     // MARK: Menus
@@ -86,7 +98,16 @@ extension PlayerModel {
                 Row(title: album.name ?? "All Photos", detail: album.photos.count.formatted(), opens: true) { [self] in open(.media(.album(album.name))) }
             }
             return albums.prefix(1) + [settings(for: media.photos, .photoSettings)] + albums.dropFirst()
-        case .photoSettings: return folderRows(for: media.photos)
+        case .photoSettings:
+            let show = media.show
+            return [Row(title: "Time Per Slide", detail: "\(show.time) Seconds", opens: true) { [self] in open(.media(.slideTime)) },
+                    Row(title: "Music", detail: show.music.title, opens: true) { [self] in open(.media(.slideMusic)); loadPlaylists() },
+                    Row(title: "Repeat", detail: show.repeats ? "On" : "Off") { show.repeats.toggle() },
+                    Row(title: "Shuffle Photos", detail: show.shuffles ? "On" : "Off") { show.shuffles.toggle() },
+                    Row(title: "Transitions", detail: show.transition.title, opens: true) { [self] in open(.media(.transitions)) }] + folderRows(for: media.photos)
+        case .slideTime: return PhotoShow.times.map { time in Row(title: "\(time) Seconds", detail: time == media.show.time ? "✓" : "") { [media] in media.show.time = time } }
+        case .slideMusic: return slideMusicRows
+        case .transitions: return SlideTransition.allCases.map { kind in Row(title: kind.title, detail: kind == media.show.transition ? "✓" : "") { [media] in media.show.transition = kind } }
         case .backlight:
             return Backlight.times.map { time in Row(title: Backlight.title(time), detail: time == backlight.time ? "✓" : "") { [self] in backlight.time = time } }
         }
@@ -112,6 +133,7 @@ extension PlayerModel {
         switch screen {
         case .videos([]) where media.videos.files.isEmpty: note(for: media.videos, "Choose a folder of videos to watch them here.")
         case .photos where media.photos.albums.isEmpty: note(for: media.photos, "Choose a folder of photos to see them here. Folders inside it become albums.")
+        case .transitions where NSWorkspace.shared.accessibilityDisplayShouldReduceMotion: "Reduce Motion is on in System Settings, so they all fade."
         default: nil
         }
     }
@@ -136,13 +158,19 @@ extension PlayerModel {
             let i = path.selected
             open(.media(.photo(name)))
             move(to: i)
-        case (.photo, .menu):
-            let i = path.selected
-            back()
-            move(to: i)
+        case (.photo, .menu): leavePhoto()
+        case (.photo, .select) where media.show.isOn: media.show(media.bar == .brightness ? nil : .brightness)
         case (.photo, .select), (.photo, .playPause), (.album, .playPause):
-            guard let photo, photo.isVideo else { return false }
-            play(photo, among: [photo])
+            if let photo, photo.isVideo { play(photo, among: [photo]) }
+            else if media.show.isOn { toggleShow() }
+            else if let album { startShow(of: album.name, at: path.selected) }
+        case (.photos, .playPause):
+            // Settings stands between all photos and the albums.
+            let i = path.selected, albums = media.photos.albums
+            guard i != 1, albums.indices.contains(max(0, i - 1)) else { return false }
+            startShow(of: albums[max(0, i - 1)].name, at: nil)
+        case (.photo, .next) where media.show.isOn: media.show.step(1)
+        case (.photo, .previous) where media.show.isOn: media.show.step(-1)
         case (.album, .next), (.photo, .next): move(to: path.selected + path.fits)
         case (.album, .previous), (.photo, .previous): move(to: path.selected - path.fits)
         case (.videos(let folder), .playPause):
@@ -161,6 +189,7 @@ extension PlayerModel {
         case (.media(.video), .next), (.media(.video), .previous):
             media.show(.position)
             return media.video.scrub(button == .next ? 1 : -1)
+        case (.media(.photo), .next) where media.show.isOn, (.media(.photo), .previous) where media.show.isOn: return false
         case (.media(.album), .next), (.media(.photo), .next):
             move(to: count - 1)
             return true
@@ -183,14 +212,25 @@ extension PlayerModel {
     /// The photo on the screen, or the highlighted one.
     var photo: FoundFile? { album.flatMap { $0.photos.indices.contains(path.selected) ? $0.photos[path.selected] : nil } }
 
+    /// Back to the thumbnails, with the photo just seen highlighted.
+    private func leavePhoto() {
+        guard case .media(.photo) = path.screen else { return }
+        let i = path.selected
+        back()
+        if case .media(.album) = path.screen { move(to: i) }
+    }
+
     // MARK: Wheel
 
     /// Whether the wheel changed something, or nil if it moves through a list here.
     func mediaTurns(_ steps: Int) -> Bool? {
         switch path.screen {
         case .media(.brightness): return backlight.turn(steps)
-        case .media(.video):
+        case .media(.photo) where !media.show.isOn: return nil
+        case .media(.video), .media(.photo):
             let bar = media.bar ?? .volume
+            // Not every app that plays music has a volume here.
+            if bar == .volume, mediaVolume == nil { return false }
             media.show(bar)
             return switch bar {
             case .volume: turnVolume(steps)
@@ -229,6 +269,11 @@ extension PlayerModel {
             media.video.stop()
             media.show(nil)
             if media.musicWaits { media.musicWaits = false; resumeMusic() }
+            backlight.light()
+        }
+        if media.show.isOn, !path.stack.contains(where: { if case .media(.photo) = $0 { true } else { false } }) {
+            media.show.stop()
+            media.show(nil)
             backlight.light()
         }
     }

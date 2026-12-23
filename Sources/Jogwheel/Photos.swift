@@ -158,20 +158,31 @@ struct PhotoView: View {
     let model: PlayerModel, album: PhotoAlbum
 
     var body: some View {
+        let show = model.media.show
         ZStack {
             Color.black
-            if let photo = model.photo {
-                PhotoPicture(photo: photo, pictures: model.media.large, small: model.media.thumbnails, delay: 30).aspectRatio(contentMode: .fit)
-                    .overlay { if photo.isVideo { PlaySign() } }
-                    .id(photo)
-                    .accessibilityElement().accessibilityLabel(photo.name)
-            }
+            if let before = show.before { slide(before).id(before).transition(.identity).accessibilityHidden(true) }
+            if let photo = model.photo { slide(photo).id(photo).transition(show.effect.arrival) }
         }
+        .animation(show.isOn && show.effect != .off ? .easeInOut(duration: 0.6) : nil, value: model.photo)
+        .clipped()
+        .overlay(alignment: .topTrailing) {
+            if show.isOn, !show.isPlaying { Image(systemName: "pause.fill").font(.system(size: 11)).foregroundStyle(.white).shadow(color: .black, radius: 2).padding(6).accessibilityLabel("Paused") }
+        }
+        .overlay(alignment: .bottom) { MediaBarView(model: model) }
         .task(id: model.path.selected) {
             // The neighbours, so that the next one is there at once.
             try? await Task.sleep(for: .milliseconds(150))
             for i in [model.path.selected + 1, model.path.selected - 1] where album.photos.indices.contains(i) && !Task.isCancelled { _ = await model.media.large.load(album.photos[i]) }
         }
+    }
+
+    private func slide(_ photo: FoundFile) -> some View {
+        PhotoPicture(photo: photo, pictures: model.media.large, small: model.media.thumbnails, delay: 30).aspectRatio(contentMode: .fit)
+            .overlay { if photo.isVideo { PlaySign() } }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(.black)
+            .accessibilityElement().accessibilityLabel(photo.name)
     }
 
     /// On videos: Play starts them.

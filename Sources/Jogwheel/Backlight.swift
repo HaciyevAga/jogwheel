@@ -52,7 +52,7 @@ import SwiftUI
     }
 
     /// How much black lies over the screen. The lowest brightness can still be read, and even the dark screen shows a trace of itself.
-    var shade: Double { isOff ? 1 : isLit ? 0.8 * (1 - Double(brightness) / 100) : 0.9 }
+    var shade: Double { isOff ? 1 : isLit ? 0.7 * (1 - Double(brightness) / 100) : 0.9 }
 
     /// The wheel. Says whether anything changed.
     func turn(_ steps: Int) -> Bool {
@@ -64,6 +64,7 @@ import SwiftUI
 
 extension PlayerModel {
     func switchOff() {
+        pauseShow()
         _ = pauseMusic()
         media.video.pause()
         backlight.switchOff()

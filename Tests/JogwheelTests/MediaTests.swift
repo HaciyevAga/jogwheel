@@ -212,7 +212,7 @@ func wait(until isTrue: () -> Bool) async throws { for _ in 0..<200 where !isTru
 
 extension Box {
     /// A short film of one color, twice as wide as it is high.
-    func film(_ path: String, seconds: Double = 2, color: NSColor = .systemTeal, width: Int = 320, height: Int = 160) async throws {
+    func film(_ path: String, seconds: Double = 2, color: NSColor = .systemTeal, width: Int = 320, height: Int = 160, rate: Double? = nil) async throws {
         let place = url.appending(path: path)
         try FileManager.default.createDirectory(at: place.deletingLastPathComponent(), withIntermediateDirectories: true)
         let writer = try AVAssetWriter(outputURL: place, fileType: .mp4)
@@ -232,7 +232,7 @@ extension Box {
         canvas.setFillColor(.white)
         canvas.fillEllipse(in: CGRect(x: width / 2 - height / 4, y: height / 4, width: height / 2, height: height / 2))
         CVPixelBufferUnlockBaseAddress(buffer, [])
-        let rate = seconds > 5 ? 1.0 : 10.0
+        let rate = rate ?? (seconds > 5 ? 1 : 10)
         for i in 0...Int(seconds * rate) {
             while !input.isReadyForMoreMediaData { try await Task.sleep(for: .milliseconds(2)) }
             #expect(adaptor.append(buffer, withPresentationTime: CMTime(value: CMTimeValue(i), timescale: CMTimeScale(rate))))
@@ -477,5 +477,155 @@ extension Box {
         let small = try #require(await PhotoPictures(side: 100, keeping: 10).load(FoundFile(path: file.path, folders: [])))
         let middle = try #require(NSBitmapImageRep(cgImage: small).colorAt(x: small.width / 2, y: small.height / 2))
         #expect(middle.brightnessComponent > 0.9 && small.width == 100 && small.height < 70)
+    }
+}
+
+@Suite(.serialized, .timeLimit(.minutes(1))) struct SlideshowTests {
+    func model(_ names: [String] = ["a.jpg", "b.jpg", "c.jpg"]) throws -> (box: Box, model: PlayerModel) {
+        let box = try Box(keeping: "photosFolder", "source", "volume", "slideTime", "slideRepeat", "slideShuffle", "slideTransition", "slideMusic", "brightness")
+        let model = PlayerModel()
+        model.files.setVolume(0)
+        model.media.photos.show(try names.map { FoundFile(path: try box.photo("Pictures/Sea/\($0)").path, folders: ["Sea"]) })
+        return (box, model)
+    }
+    func name(_ model: PlayerModel) -> String? { model.photo?.name }
+
+    @Test func playOnAnAlbumShowsAllOfItAndLeadsBack() async throws {
+        let (box, model) = try model()
+        model.media.show.second = .milliseconds(20)
+        model.media.show.time = 2
+        model.open(.media(.photos))
+        model.turn(1); model.press(.playPause)
+        #expect(!model.media.show.isOn)  // on Settings, Play is the music's
+        model.turn(1); model.press(.playPause)
+        #expect(model.path.screen == .media(.photo("Sea")) && model.media.show.isPlaying && name(model) == "a")
+        var seen: [String] = []
+        try await wait { if let name = name(model), seen.last != name, model.media.show.isOn { seen.append(name) }; return !model.media.show.isOn }
+        #expect(seen == ["a", "b", "c"] && model.path.screen == .media(.photos) && model.path.selected == 2)
+        _ = box
+    }
+    @Test func repeatStartsOver() async throws {
+        let (box, model) = try model()
+        model.media.show.repeats = true
+        model.open(.media(.album("Sea"))); model.move(to: 2); model.press(.playPause)
+        #expect(name(model) == "c")
+        model.press(.next); #expect(name(model) == "a")
+        model.press(.previous); #expect(name(model) == "c")
+        model.press(.menu)
+        #expect(model.path.screen == .media(.album("Sea")) && model.path.selected == 2 && !model.media.show.isOn)
+        _ = box
+    }
+    @Test func shuffleShowsEveryPhotoOnceStartingWithTheChosenOne() throws {
+        let (box, model) = try model((0..<9).map { "\($0).jpg" })
+        model.media.show.shuffles = true
+        model.open(.media(.album(nil))); model.move(to: 4); model.press(.playPause)
+        var seen = [name(model)!]
+        for _ in 0..<8 { model.press(.next); seen.append(name(model)!) }
+        #expect(seen[0] == "4" && Set(seen).count == 9 && seen != seen.sorted())
+        model.press(.next)
+        #expect(!model.media.show.isOn && model.path.screen == .media(.album(nil)))
+        _ = box
+    }
+    @Test func theWheelChangesVolumeAndBrightnessOnly() throws {
+        let (box, model) = try model()
+        model.choice = .files
+        model.open(.media(.album(nil))); model.press(.select)
+        #expect(!model.media.show.isOn)
+        model.press(.select)  // on a full-screen photo, the centre button starts the slideshow
+        #expect(model.media.show.isPlaying && name(model) == "a")
+        model.turn(2); #expect(model.media.bar == .volume && model.volume == 6 && name(model) == "a")
+        model.press(.select); model.turn(-3)
+        #expect(model.media.bar == .brightness && model.backlight.brightness == 85 && model.volume == 6)
+        model.press(.select); #expect(model.media.bar == nil && model.media.show.isPlaying)
+        _ = box
+    }
+    @Test func pausingAlsoPausesTheMusic() throws {
+        let (box, model) = try model()
+        defer { model.files.stop() }
+        model.files.play([try box.silence()])
+        model.open(.media(.album(nil))); model.press(.playPause)
+        #expect(model.media.show.isPlaying && model.nowPlaying?.isPlaying == true)
+        model.press(.playPause)
+        #expect(model.media.show.isOn && !model.media.show.isPlaying && model.nowPlaying?.isPlaying == false)
+        model.press(.next); #expect(name(model) == "b" && !model.media.show.isPlaying)
+        model.press(.playPause)
+        #expect(model.media.show.isPlaying && model.nowPlaying?.isPlaying == true)
+        model.press(.menu)
+        #expect(model.nowPlaying?.isPlaying == true)
+        // Paused by hand before, it stays that way.
+        model.files.pause()
+        model.press(.playPause); model.press(.playPause); model.press(.playPause)
+        #expect(model.media.show.isPlaying && model.nowPlaying?.isPlaying == false)
+    }
+    @Test func itWaitsAtAVideo() async throws {
+        let (box, model) = try model(["a.jpg", "c.jpg"])
+        defer { model.files.stop() }
+        try await box.film("Pictures/Sea/b.mp4", seconds: 60)
+        let files = ["a.jpg", "b.mp4", "c.jpg"].map { FoundFile(path: box.url.appending(path: "Pictures/Sea/\($0)").path, folders: ["Sea"]) }
+        model.media.photos.show(files)
+        model.files.play([try box.silence()])
+        model.media.show.second = .milliseconds(10)
+        model.open(.media(.album(nil))); model.press(.playPause)
+        try await wait { name(model) == "b" }
+        try await Task.sleep(for: .milliseconds(120))
+        #expect(name(model) == "b" && model.nowPlaying?.isPlaying == true)
+        model.press(.playPause)
+        #expect(model.path.screen == .media(.video) && model.media.video.isPlaying && model.nowPlaying?.isPlaying == false)
+        model.press(.menu)
+        #expect(name(model) == "b" && model.media.show.isOn && model.nowPlaying?.isPlaying == true)
+        model.media.show.second = .seconds(1)
+        model.press(.next); #expect(name(model) == "c" && model.media.show.isPlaying)
+    }
+    @Test func itGoesOnAfterAVideo() async throws {
+        let (box, model) = try model(["a.jpg", "c.jpg"])
+        try await box.film("Pictures/Sea/b.mp4", seconds: 1)
+        model.media.photos.show(["a.jpg", "b.mp4", "c.jpg"].map { FoundFile(path: box.url.appending(path: "Pictures/Sea/\($0)").path, folders: ["Sea"]) })
+        model.media.show.second = .seconds(60)
+        model.open(.media(.album(nil))); model.press(.playPause)
+        model.press(.next); model.press(.playPause)
+        #expect(model.path.screen == .media(.video))
+        try await wait { model.path.screen == .media(.photo(nil)) }
+        #expect(name(model) == "c" && model.media.show.isPlaying)
+    }
+    @Test func itsMusicStartsWithoutLeavingThePhotos() throws {
+        let (box, model) = try model()
+        defer { model.files.stop() }
+        let song = try box.silence()
+        model.library.show([song])
+        model.open(.media(.photoSettings))
+        #expect(model.rows.map(\.title) == ["Time Per Slide", "Music", "Repeat", "Shuffle Photos", "Transitions", "Change Folder…", "Forget Folder"])
+        #expect(model.rows.map(\.detail) == ["3 Seconds", "Now Playing", "Off", "Off", "Cross Fade", "", ""])
+        model.open(.media(.slideMusic))
+        #expect(model.rows.map(\.title).starts(with: ["Now Playing", "Off", "My Files"]) && model.rows[0].detail == "✓")
+        model.move(to: 2); model.press(.select)
+        #expect(model.rows[2].detail == "✓" && PlayerModel().media.show.music == .files("My Files"))
+        model.open(.media(.album(nil))); model.press(.playPause)
+        #expect(model.path.screen == .media(.photo(nil)) && model.media.show.isPlaying)
+        #expect(model.files.nowPlaying?.title == "Silence" && model.files.nowPlaying?.isPlaying == true)
+        model.press(.menu)
+        // Off means quiet.
+        model.media.show.music = .off
+        model.press(.playPause)
+        #expect(model.media.show.isPlaying && model.files.nowPlaying?.isPlaying == false)
+    }
+    @Test func settingsAreRemembered() throws {
+        let (box, model) = try model()
+        func pick(_ row: Int) { model.move(to: row); model.press(.select) }
+        model.open(.media(.photoSettings))
+        pick(0); pick(3); model.press(.menu)
+        pick(2); pick(3)
+        pick(4); pick(4); model.press(.menu)
+        #expect(model.rows.prefix(5).map(\.detail) == ["10 Seconds", "Now Playing", "On", "On", "Wipe"])
+        let again = PlayerModel().media.show
+        #expect(again.time == 10 && again.repeats && again.shuffles && again.transition == .wipe)
+        _ = box
+    }
+    @Test func switchingOffPausesIt() throws {
+        let (box, model) = try model()
+        model.open(.media(.album(nil))); model.press(.playPause)
+        #expect(model.hold(.playPause) && !model.media.show.isPlaying)
+        model.press(.playPause)
+        #expect(!model.backlight.isOff && model.media.show.isOn && !model.media.show.isPlaying)
+        _ = box
     }
 }
