@@ -276,7 +276,7 @@ nonisolated private func folder(_ name: String) -> URL? { ProcessInfo.processInf
 extension ManualChecks {
     /// The equalizer, the volume limit and so on. A song from a file is loaded.
     private func soundPictures(of model: PlayerModel, _ shot: (String, NSColor?) async throws -> Void) async throws {
-        let keys = ["equalizer", "volumeLimit", "ratings", "soundCheck"], before = keys.map { UserDefaults.standard.object(forKey: $0) }
+        let keys = ["equalizer", "volumeLimit", "ratings", "soundCheck", "bookPlaces", "bookSpeed"], before = keys.map { UserDefaults.standard.object(forKey: $0) }
         defer { for (key, value) in zip(keys, before) { UserDefaults.standard.set(value, forKey: key) } }
         model.files.equalizer = .rock
         model.files.volumeLimit = 100
@@ -317,6 +317,29 @@ extension ManualChecks {
             try await shot("sound-\(name)-scrolled", nil)
             model.press(.menu)
         }
+        _ = model.hold(.menu)
+
+        let music = model.library.songs
+        defer { model.library.show(music) }
+        model.open(.audiobooks)
+        try await shot("sound-books-none", nil)
+        let book = AudiobookTests.book
+        model.library.show(music + [book] + ["A Map of Small Islands", "Gəmilər və limanlar", "Night Ferry", "Twenty Letters to a Lighthouse Keeper"].map {
+            Track(path: "/\($0).m4b", modified: 0, title: $0, artist: "Mara Quill", album: $0, number: 0, duration: 30_000)
+        })
+        _ = model.hold(.menu); model.open(.music); model.move(to: 4)
+        try await shot("sound-books-in-menu", nil)
+        model.press(.select); model.move(to: 3)
+        try await shot("sound-books", nil)
+        await model.files.chapterList.load(book)
+        model.files.bookPlaces = [book.key: 17]; model.files.bookSpeed = .faster
+        model.open(.audiobook(book))
+        try await shot("sound-book-chapters", nil)
+        model.press(.select)  // Resume
+        model.files.pause()
+        try await shot("sound-book-playing", nil)
+        _ = model.hold(.menu); model.bookSpeedRow.action()
+        try await shot("sound-book-speed", nil)
         _ = model.hold(.menu)
     }
 }

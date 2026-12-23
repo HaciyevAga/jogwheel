@@ -462,7 +462,7 @@ struct NowPlayingView: View {
                 .frame(height: 24)
             }
             .padding(.horizontal, 7).padding(.bottom, 8)
-            .overlay(alignment: .topTrailing) { if model.active == .files { modes } }
+            .overlay(alignment: .topTrailing) { if model.active == .files, model.files.song?.isBook != true { modes } }
         } else {
             VStack(alignment: .leading, spacing: 5) {
                 model.label("Nothing playing")

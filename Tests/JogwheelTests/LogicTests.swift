@@ -241,7 +241,7 @@ import Testing
         let spotify = FakeSpotify(), model = spotify.model(music: music(["Road Trip", "Focus"]))
         model.library.show([song])
         model.open(.music)
-        #expect(model.rows.map(\.title) == ["Playlists", "Artists", "Albums", "Songs", "Add Music…"])
+        #expect(model.rows.map(\.title) == ["Playlists", "Artists", "Albums", "Songs", "Audiobooks", "Add Music…"])
         model.open(.playlists)
         let load = await spotify.start { await model.account.loadPlaylists() }
         #expect(model.note == "Loading…")

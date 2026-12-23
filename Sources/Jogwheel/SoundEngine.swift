@@ -6,6 +6,11 @@ final class SoundEngine {
     lazy var engine = AVAudioEngine()
     private let node = AVAudioPlayerNode()
     private lazy var filter = AVAudioUnitEQ(numberOfBands: Equalizer.frequencies.count)
+    /// Only in the way of audiobooks. Songs don't need it, and it takes no more than two channels.
+    private let stretch = AVAudioUnitTimePitch()
+    private var stretches = false
+    /// What the nodes are connected for.
+    private var route: (format: AVAudioFormat, stretches: Bool)?
     /// Keeps songs that Sound Check makes louder from distorting.
     private let limiter = AVAudioUnitEffect(audioComponentDescription: AudioComponentDescription(
         componentType: kAudioUnitType_Effect, componentSubType: kAudioUnitSubType_PeakLimiter, componentManufacturer: kAudioUnitManufacturer_Apple, componentFlags: 0, componentFlagsMask: 0))
@@ -14,6 +19,8 @@ final class SoundEngine {
     private var place = 0.0
     /// The last known position. macOS forgets it when the sound output changes.
     private var seen = (place: 0.0, at: 0.0)
+    /// The last moment that was played before this start. Until there is a newer one, macOS answers with the time of the song before.
+    private var stale: AVAudioFramePosition?
     /// Counts starts, so that the end of an earlier one is ignored.
     private var start = 0
     private var watching = false
@@ -26,6 +33,8 @@ final class SoundEngine {
     /// The sound output changed, and playing went on or had to stop.
     var onOutputChange: () -> Void = {}
     var equalizer = Equalizer.off { didSet { if watching { filter.use(equalizer) } } }
+    /// How fast it plays, without changing the voice. Only for files opened with `changesSpeed`.
+    var rate = 1.0 { didSet { stretch.rate = Float(rate) } }
     /// Decibels for the current file. Nil leaves it as it is.
     var gain: Double? { didSet { if watching { level() } } }
     var volume: Float = 1 { didSet { if watching { engine.mainMixerNode.outputVolume = volume } } }
@@ -36,19 +45,20 @@ final class SoundEngine {
         guard isPlaying else { return place }
         let now = ProcessInfo.processInfo.systemUptime
         // Asking about a time that isn't valid yet would crash.
-        if let rendered = node.lastRenderTime, rendered.isSampleTimeValid, let time = node.playerTime(forNodeTime: rendered) {
+        if let rendered = node.lastRenderTime, rendered.isSampleTimeValid, rendered.sampleTime != stale, let time = node.playerTime(forNodeTime: rendered) {
             seen = (place + max(0, Double(time.sampleTime) / time.sampleRate), now)
             return min(duration, seen.place)
         }
-        return min(duration, seen.place + now - seen.at)
+        return min(duration, seen.place + (now - seen.at) * (stretches ? rate : 1))
     }
 
     /// Loads a file, ready at its start. If it won't open, whatever was loaded stays.
-    func open(_ url: URL) -> Bool {
+    func open(_ url: URL, changesSpeed: Bool = false) -> Bool {
         guard let new = try? AVAudioFile(forReading: url), new.length > 0 else { return false }
         halt()
         file = new
         place = 0
+        stretches = changesSpeed && new.processingFormat.channelCount <= 2
         return true
     }
 
@@ -93,16 +103,24 @@ final class SoundEngine {
             engine.attach(filter)
             filter.use(equalizer)
             engine.attach(limiter)
+            engine.attach(stretch)
             engine.mainMixerNode.outputVolume = volume
             NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated { self?.outputChanged() }
             }
         }
-        if node.outputFormat(forBus: 0) != file.processingFormat || engine.outputConnectionPoints(for: node, outputBus: 0).isEmpty {
+        if route?.format != file.processingFormat || route?.stretches != stretches {
+            route = (file.processingFormat, stretches)
             // Without both, a song starts late or stays silent after one with a lower sample rate.
             engine.stop()
             engine.reset()
-            engine.connect(node, to: engine.mainMixerNode, format: file.processingFormat)
+            engine.disconnectNodeInput(engine.mainMixerNode)
+            if stretches {
+                engine.connect(node, to: stretch, format: file.processingFormat)
+                engine.connect(stretch, to: engine.mainMixerNode, fromBus: 0, toBus: 0, format: file.processingFormat)
+            } else {
+                engine.connect(node, to: engine.mainMixerNode, fromBus: 0, toBus: 0, format: file.processingFormat)
+            }
         }
         if !engine.isRunning {
             // The output may have changed since. A headset on a call has only one channel.
@@ -140,6 +158,7 @@ final class SoundEngine {
         }
         seen = (place, ProcessInfo.processInfo.systemUptime)
         level()
+        stale = node.lastRenderTime.flatMap { $0.isSampleTimeValid ? $0.sampleTime : nil }
         node.play()
         isPlaying = true
     }

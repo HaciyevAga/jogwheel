@@ -105,6 +105,14 @@ func privately(_ keys: String..., change: () -> Void) {
         player.playPause()
         #expect(player.nowPlaying?.isPlaying == true)
     }
+    @Test func theNextSongStartsAtZeroWhateverItsSampleRate() async throws {
+        player.play([try studio.tone("a.wav", seconds: 3), try studio.tone("b.wav", seconds: 9, rate: 22_050), try studio.tone("c.wav", seconds: 9, rate: 96_000)], startAt: 0, shuffled: .off)
+        for _ in 0..<2 {
+            try await listen(1)
+            player.next()
+            #expect(player.nowPlaying!.elapsed < 0.05)
+        }
+    }
     @Test func repeatsOneOrAll() async throws {
         let songs = [try studio.tone("a.wav", seconds: 0.6), try studio.tone("b.wav", seconds: 0.6)]
         player.play(songs, startAt: 1, shuffled: .off)
@@ -230,8 +238,8 @@ func privately(_ keys: String..., change: () -> Void) {
 @Suite(.timeLimit(.minutes(1))) struct VolumeLimitTests {
     /// A player with its own settings, and a way to put the shared ones back.
     private func start() -> (PlayerModel, () -> Void) {
-        let keys = ["volume", "volumeLimit", "source"], before = keys.map { UserDefaults.standard.object(forKey: $0) }, model = PlayerModel()
-        model.choice = .files
+        let keys = ["volume", "volumeLimit"], before = keys.map { UserDefaults.standard.object(forKey: $0) }, model = PlayerModel()
+        privately("source") { model.choice = .files }
         model.files.volumeLimit = 100
         model.files.setVolume(50)
         return (model, { for (key, value) in zip(keys, before) { UserDefaults.standard.set(value, forKey: key) } })
@@ -358,10 +366,10 @@ func privately(_ keys: String..., change: () -> Void) {
     private func song(_ path: String) -> Track { Track(path: path, modified: 0, title: "", artist: "", album: "", number: 0, duration: 1) }
 
     @Test func theCentreButtonLeadsToTheStarsAndTheWheelSetsThem() async throws {
-        let keys = ["ratings", "source"], before = keys.map { UserDefaults.standard.object(forKey: $0) }, studio = try Studio(), model = PlayerModel()
-        defer { for (key, value) in zip(keys, before) { UserDefaults.standard.set(value, forKey: key) } }
+        let before = UserDefaults.standard.object(forKey: "ratings"), studio = try Studio(), model = PlayerModel()
+        defer { UserDefaults.standard.set(before, forKey: "ratings") }
         try Studio.rehearse(model.files.sound)
-        model.choice = .files
+        privately("source") { model.choice = .files }
         model.files.ratings = [:]
         model.files.play([try studio.tone("a.wav"), try studio.tone("b.wav")], startAt: 0, shuffled: .off)
         model.open(.nowPlaying)
@@ -452,5 +460,158 @@ func privately(_ keys: String..., change: () -> Void) {
         model.files.next()
         try await Task.sleep(for: .milliseconds(100))
         #expect(model.bar == .progress && model.lyrics.text == nil)
+    }
+}
+
+@Suite(.timeLimit(.minutes(1))) struct AudiobookTests {
+    /// 40 seconds in three chapters, which start at 0, 10 and 25 and sound like 300, 500 and 800 hertz.
+    static let book = AudioTags.track(at: URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appending(path: "Files/book.m4b"), modified: 0)!
+    let book = Self.book, studio: Studio, model = PlayerModel()
+    var player: LocalPlayer { model.files }
+
+    init() throws {
+        studio = try Studio()
+        try Studio.rehearse(model.files.sound)
+        let player = model.files
+        privately("source") { [model] in model.choice = .files }
+        privately("bookPlaces", "bookSpeed", "repeat", "shuffle") { (player.bookPlaces, player.bookSpeed, player.repeatMode, player.shuffle) = ([:], .normal, .off, .off) }
+    }
+    /// Plays the book, and waits until its chapters are known.
+    private func start(from place: Double? = nil) async throws {
+        player.play([book], from: place)
+        while player.nowPlaying?.sequence == "" { try await Task.sleep(for: .milliseconds(5)) }
+    }
+    @discardableResult private func listen(_ seconds: Double) async throws -> [Float] { try await Studio.listen(to: player.sound, for: seconds) }
+
+    @Test func readsTheChapters() async throws {
+        let chapters = await AudioTags.chapters(path: book.path)
+        #expect(book.title == "The Lighthouse" && chapters.map(\.title) == ["Opening", "Gəmi uzaqda", "The Last Lamp"])
+        #expect(zip(chapters, [0, 10, 25]).allSatisfy { abs($0.start - $1) < 0.1 })
+        #expect(await AudioTags.chapters(path: try studio.tone("a.m4b").path).isEmpty)
+        #expect(await AudioTags.chapters(path: "/nowhere.m4b").isEmpty)
+    }
+    @Test func booksStayOutOfTheMusic() throws {
+        model.library.show([book]); #expect(!model.library.isEmpty && model.library.songs.isEmpty)
+        let song = try studio.tone("song.wav")
+        model.library.show([book, song])
+        #expect(model.library.songs == [song] && model.library.books == [book] && model.library.albums.flatMap(\.songs) == [song] && model.library.artists.count == 1)
+    }
+    @Test func theLibraryRemembersThem() async throws {
+        let cache = studio.folder.appending(path: "library.json"), library = MusicLibrary(cache: cache)
+        try studio.tone("a.m4b"); try studio.tone("b.wav")
+        privately("folders") { library.add([studio.folder]) }
+        while library.isScanning { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(library.books.map(\.title) == ["a"] && library.songs.map(\.title) == ["b"])
+        #expect(try JSONDecoder().decode([Track].self, from: Data(contentsOf: cache)).count == 2)
+    }
+    @Test(arguments: BookSpeed.allCases) func speedChangesTheTimeButNotTheVoice(speed: BookSpeed) async throws {
+        for channels in [1, 2] as [AVAudioChannelCount] {
+            player.play([try studio.tone("a\(channels).m4b", seconds: 9, rate: 22_050, channels: channels)])
+            privately("bookSpeed") { player.bookSpeed = speed }
+            let length = 3 + Double(channels), heard = try await listen(length)
+            #expect(abs(Studio.pitch(Array(heard.suffix(88_200))) - 440) < 6)
+            #expect(abs(Studio.loudness(Array(heard.suffix(88_200))) - 0.0707) < 0.007)
+            #expect(abs(player.sound.currentTime - length * speed.rate) < 0.25)
+        }
+    }
+    @Test func changingTheSpeedKeepsThePlace() async throws {
+        try await start(from: 12)
+        try await listen(1)
+        let before = player.sound.currentTime
+        privately("bookSpeed") { player.bookSpeed = .faster }
+        #expect(abs(player.sound.currentTime - before) < 0.05 && player.nowPlaying?.rate == 1.25)
+        let now = player.nowPlaying!
+        #expect(abs(now.position(at: now.asOf + 4) - now.elapsed - 5) < 0.01)
+        // Songs play as fast as ever.
+        player.play([try studio.tone("song.wav", seconds: 5)])
+        try await listen(2)
+        #expect(abs(player.sound.currentTime - 2) < 0.15 && player.nowPlaying?.rate == 1)
+    }
+    @Test func goesOnWhereItStopped() async throws {
+        try await start(from: 12)
+        #expect(abs(Studio.pitch(Array(try await listen(2).suffix(44_100))) - 500) < 8)
+        let place = player.sound.currentTime
+        player.play([try studio.tone("song.wav", seconds: 5)])  // something else in between
+        try await listen(1)
+        #expect(abs(try #require(player.bookPlaces[book.key]) - place) < 0.01 && player.bookPlaces.count == 1)
+        player.play([book])
+        #expect(abs(player.nowPlaying!.elapsed - place) < 0.01)
+        player.stop(); #expect(player.bookPlaces.count == 1)
+        player.bookPlaces["other"] = 3; #expect(LocalPlayer().bookPlaces == player.bookPlaces)
+    }
+    @Test func aMissingFileKeepsItsPlace() async throws {
+        let gone = Track(path: "/Volumes/Unplugged/Books/Gone.m4b", modified: 0, title: "Gone", artist: "", album: "", number: 0, duration: 900)
+        player.bookPlaces[gone.key] = 500
+        player.play([try studio.tone("song.wav", seconds: 5)])
+        try await listen(3)
+        player.play([gone])
+        #expect(player.nowPlaying == nil && player.bookPlaces[gone.key] == 500)
+    }
+    @Test func startsOverAfterItsEnd() async throws {
+        privately("repeat") { player.repeatMode = .all }
+        try await start(from: 38)
+        #expect(player.bookPlaces[book.key] != nil)
+        try await listen(3)
+        #expect(player.nowPlaying?.isPlaying == false && player.nowPlaying?.elapsed == 0 && player.bookPlaces.isEmpty)
+    }
+    @Test func nextAndPreviousGoByChapter() async throws {
+        try await start(from: 0)
+        #expect(player.nowPlaying?.title == "The Lighthouse" && player.nowPlaying?.album == "Opening" && player.nowPlaying?.sequence == "1 of 3")
+        func place() -> Int { Int(player.sound.currentTime.rounded()) }
+        player.next(); #expect(place() == 10 && player.nowPlaying?.album == "Gəmi uzaqda" && player.nowPlaying?.sequence == "2 of 3")
+        player.next(); #expect(place() == 25)
+        player.next(); #expect(place() == 25 && player.nowPlaying?.isPlaying == true)  // the last one
+        player.previous(); #expect(place() == 10)
+        player.seek(to: 14); player.previous(); #expect(place() == 10)  // first back to its start
+        player.previous(); player.previous(); #expect(place() == 0)
+        // Without chapters, Previous goes to the start.
+        player.play([try studio.tone("a.m4b", seconds: 9)], from: 5)
+        player.next(); #expect(place() == 5)
+        player.previous(); #expect(place() == 0)
+    }
+    @Test func theChapterChangesWhileItPlays() async throws {
+        await player.chapterList.load(book)
+        player.play([book], from: 9.7)
+        #expect(player.nowPlaying?.sequence == "1 of 3")
+        try await listen(1)
+        while player.nowPlaying?.sequence != "2 of 3" { try await Task.sleep(for: .milliseconds(20)) }
+    }
+    @Test func shuffleLeavesBooksAlone() async throws {
+        try await start()
+        privately("shuffle") { player.shuffle = .albums }
+        #expect(player.nowPlaying?.title == "The Lighthouse")
+        player.play([book]); player.next()
+        #expect(player.song == book)
+        model.open(.nowPlaying)
+        let bars = (0..<3).map { _ in model.press(.select); return model.bar }
+        #expect(bars == [.position, .rating, .progress])
+    }
+    @Test func theMenuListsBooksAndChapters() async throws {
+        model.open(.audiobooks); #expect(model.rows.isEmpty && model.note != nil)
+        model.library.show([book])
+        #expect(model.rows.map(\.title) == ["The Lighthouse"] && model.note == nil)
+        model.press(.select)
+        #expect(model.path.screen == .audiobook(book) && model.note == "Loading…")
+        while model.rows.isEmpty { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(model.rows.map(\.title) == ["Opening", "Gəmi uzaqda", "The Last Lamp"] && model.rows.map(\.detail) == ["0:10", "0:15", "0:15"] && model.note == nil)
+        model.move(to: 1); model.press(.select)
+        #expect(model.path.screen == .nowPlaying && abs(player.sound.currentTime - 10) < 0.1)
+        model.press(.menu)
+        #expect(model.rows.first?.title == "Resume" && model.rows.first?.detail == "0:10" && model.rows.count == 4)
+        player.seek(to: 30); model.move(to: 0); model.press(.select)
+        #expect(abs(player.sound.currentTime - 30) < 0.1)
+        // A book without chapters.
+        let plain = try studio.tone("a.m4b", seconds: 9)
+        await player.chapterList.load(plain)
+        #expect(model.chapterRows(of: plain).map(\.title) == ["Play from the Start"])
+    }
+    @Test func theSpeedIsASetting() {
+        model.open(.settings)
+        let row = model.rows.first { $0.title == "Audiobooks" }!
+        #expect(row.detail == "Normal")
+        row.action(); #expect(model.path.screen == .bookSpeed && model.path.selected == 1)
+        model.move(to: 2)
+        privately("bookSpeed") { model.press(.select) }
+        #expect(player.bookSpeed == .faster && model.rows.map(\.detail) == ["", "", "✓"])
     }
 }

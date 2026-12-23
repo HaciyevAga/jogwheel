@@ -86,7 +86,7 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle, ratin
         update()
     }
 
-    func stop() { power.stop(); system.stop(); music.setActive(false); spotify.setActive(false) }
+    func stop() { files.savePlace(); power.stop(); system.stop(); music.setActive(false); spotify.setActive(false) }
 
     // MARK: Sources
 
@@ -157,9 +157,9 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle, ratin
         }
     }
 
-    private func playFiles(_ tracks: [Track], at index: Int? = nil, shuffled: ShuffleMode? = nil) {
+    func playFiles(_ tracks: [Track], at index: Int? = nil, shuffled: ShuffleMode? = nil, from start: Double? = nil) {
         makeWay(for: .files)
-        files.play(tracks, startAt: index, shuffled: shuffled)
+        files.play(tracks, startAt: index, shuffled: shuffled, from: start)
         open(.nowPlaying)
     }
 
@@ -205,7 +205,7 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle, ratin
         case .select:
             if path.screen == .nowPlaying {
                 // Without a volume, the wheel always moves through the song.
-                let bars: [Bar] = [.progress] + (volume == nil ? [] : [.position]) + (active == .files ? [.shuffle] : [])
+                let bars: [Bar] = [.progress] + (volume == nil ? [] : [.position]) + (active == .files && files.song?.isBook != true ? [.shuffle] : [])
                     + (active == .files && files.song != nil ? [.rating] : []) + (lyrics.text == nil ? [] : [.lyrics])
                 show(bars[((bars.firstIndex(of: bar) ?? 0) + 1) % bars.count])
             } else if let volume = files.volumeTrial { files.volumeLimit = volume } else { highlighted?.action() }
@@ -294,7 +294,8 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle, ratin
         } else {
             if bar == .position { show(.position) }
             let before = scrubTarget
-            guard scrub(steps), scrubTarget != before else { return }
+            // Otherwise it would take a hundred turns to get through a long book.
+            guard scrub(steps, by: files.song?.isBook == true && active == .files ? max(5, files.sound.duration / 240) : 5), scrubTarget != before else { return }
         }
         if clicks { playClick() }
     }
@@ -310,9 +311,9 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle, ratin
         }
     }
 
-    private func scrub(_ steps: Int) -> Bool {
+    private func scrub(_ steps: Int, by seconds: Double = 5) -> Bool {
         guard let now = nowPlaying, now.duration > 0 else { return false }
-        scrubTarget = max(0, min(now.duration - 1, (scrubTarget ?? now.position(at: .now)) + Double(steps) * 5))
+        scrubTarget = max(0, min(now.duration - 1, (scrubTarget ?? now.position(at: .now)) + Double(steps) * seconds))
         scrubCommit?.cancel()
         scrubCommit = Task {
             try? await Task.sleep(for: .milliseconds(350))
@@ -359,8 +360,8 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle, ratin
         case .nowPlaying, .volumeLimit: return []
         case .main: return MainItem.allCases.filter(mainMenu.contains).map(row)
         case .music:
-            guard !library.songs.isEmpty else { return [row(.playlists)] + (library.isScanning ? [] : [addFolder]) }
-            return [MainItem.playlists, .artists, .albums, .songs].map(row) + [addFolder]
+            guard !library.isEmpty else { return [row(.playlists)] + (library.isScanning ? [] : [addFolder]) }
+            return [MainItem.playlists, .artists, .albums, .songs, .audiobooks].map(row) + [addFolder]
         case .playlists:
             // Spotify comes last, because its list grows at the end while you scroll.
             return (library.songs.isEmpty ? [] : [link("My Files", .songs, plays: .files(library.songs))]) + appleMusicPart + spotifyPart
@@ -394,7 +395,7 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle, ratin
             var rows = [link("About", .about), link("Color", .color, detail: color.title), row(.appleMusic), row(.spotify),
                         Row(title: "Shuffle", detail: files.shuffle.title) { [self] in files.shuffle = files.shuffle.following },
                         Row(title: "Repeat", detail: files.repeatMode.title) { [self] in files.repeatMode = files.repeatMode.following },
-                        link("Main Menu", .mainMenu), volumeLimitRow, equalizerRow,
+                        link("Main Menu", .mainMenu), volumeLimitRow, bookSpeedRow, equalizerRow,
                         Row(title: "Sound Check", detail: files.soundCheck ? "On" : "Off") { [self] in files.soundCheck.toggle() },
                         Row(title: "Clicker", detail: clicks ? "On" : "Off") { [self] in clicks.toggle() },
                         Row(title: "Font", detail: typeface.title) { [self] in typeface = typeface.other },
@@ -417,6 +418,9 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle, ratin
                 Row(title: item.title, detail: mainMenu.contains(item) ? "✓" : "") { [self] in mainMenu.formSymmetricDifference([item]) }
             }
         case .equalizer: return equalizerRows
+        case .audiobooks: return bookRows
+        case .audiobook(let book): return chapterRows(of: book)
+        case .bookSpeed: return bookSpeedRows
         case .about:
             let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
             return [("Songs", library.songs.count), ("Albums", library.albums.count), ("Artists", library.artists.count)].map { Row(title: $0, detail: $1.formatted()) {} }
@@ -469,6 +473,7 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle, ratin
         case .artists: { [self] in open(.artists) }
         case .albums: { [self] in open(.albums) }
         case .songs: { [self] in open(.songs) }
+        case .audiobooks: { [self] in open(.audiobooks) }
         case .appleMusic: { [self] in open(.appleMusic); Task { await loadAppleMusic() } }
         case .spotify: { [self] in open(.spotify); Task { await account.loadPlaylists() } }
         case .source: { [self] in open(.source) }
@@ -483,8 +488,10 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle, ratin
     /// Text shown under a short or empty list.
     var note: String? {
         switch path.screen {
-        case .music where library.songs.isEmpty:
+        case .music where library.isEmpty:
             library.isScanning ? "Reading your music…" : library.folders.isEmpty ? "Choose a folder of songs to play them here." : "No songs found in your folder."
+        case .audiobooks where library.books.isEmpty: "The .m4b files in your music folder appear here."
+        case .audiobook(let book) where files.chapterList.of[book] == nil: "Loading…"
         case .playlists: music.isLoading || account.playlistsLoad.isLoading ? "Loading…" : nil
         case .appleMusic where music.isDenied: Self.allow("Music")
         case .appleMusic where !music.isRunning: "Open the Music app to see your playlists here."

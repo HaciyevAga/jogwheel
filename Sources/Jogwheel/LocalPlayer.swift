@@ -72,7 +72,7 @@ nonisolated struct PlayQueue: Sendable {
     private(set) var nowPlaying: NowPlaying?
     private(set) var volume: Int? = UserDefaults.standard.object(forKey: "volume") as? Int ?? 70
     var shuffle = ShuffleMode(saved: UserDefaults.standard.object(forKey: "shuffle")) {
-        didSet { UserDefaults.standard.set(shuffle.rawValue, forKey: "shuffle"); if queue != nil { queue!.setShuffle(shuffle, albums: albums()); publish() } }
+        didSet { UserDefaults.standard.set(shuffle.rawValue, forKey: "shuffle"); if let song, !song.isBook { queue!.setShuffle(shuffle, albums: albums()); publish() } }
     }
     var repeatMode = RepeatMode(rawValue: UserDefaults.standard.string(forKey: "repeat") ?? "") ?? .off {
         didSet { UserDefaults.standard.set(repeatMode.rawValue, forKey: "repeat") }
@@ -90,6 +90,14 @@ nonisolated struct PlayQueue: Sendable {
     var soundCheck = UserDefaults.standard.bool(forKey: "soundCheck") {
         didSet { UserDefaults.standard.set(soundCheck, forKey: "soundCheck"); level() }
     }
+    var bookSpeed = BookSpeed(rawValue: UserDefaults.standard.string(forKey: "bookSpeed") ?? "") ?? .normal {
+        didSet { UserDefaults.standard.set(bookSpeed.rawValue, forKey: "bookSpeed"); sound.rate = bookSpeed.rate; if queue != nil { publish() } }
+    }
+    /// Where each book goes on, in seconds, by `Track.key`.
+    var bookPlaces = UserDefaults.standard.dictionary(forKey: "bookPlaces") as? [String: Double] ?? [:] {
+        didSet { if bookPlaces != oldValue { UserDefaults.standard.set(bookPlaces, forKey: "bookPlaces") } }
+    }
+    let chapterList = BookChapters()
     /// Stars by `Track.key`.
     var ratings = UserDefaults.standard.dictionary(forKey: "ratings") as? [String: Int] ?? [:] {
         didSet { UserDefaults.standard.set(ratings, forKey: "ratings") }
@@ -104,41 +112,52 @@ nonisolated struct PlayQueue: Sendable {
     @ObservationIgnored private var measuring: Task<Void, Never>?
     @ObservationIgnored private var queue: PlayQueue?
     @ObservationIgnored private var remoteReady = false
+    @ObservationIgnored private var following: Task<Void, Never>?
 
     init(check: SoundCheck = SoundCheck()) {
         self.check = check
         sound.volume = loudness
         sound.equalizer = equalizer
+        sound.rate = bookSpeed.rate
         sound.onEnd = { [weak self] in self?.finished() }
         sound.onOutputChange = { [weak self] in self?.publish() }
     }
 
-    func play(_ tracks: [Track], startAt index: Int? = nil, shuffled: ShuffleMode? = nil) {
+    /// A book goes on where it stopped, unless `start` says otherwise.
+    func play(_ tracks: [Track], startAt index: Int? = nil, shuffled: ShuffleMode? = nil, from start: Double? = nil) {
+        savePlace()
         if let shuffled, shuffled != shuffle { shuffle = shuffled }
-        queue = PlayQueue(tracks, startAt: index, shuffle: shuffle, albums: albums())
-        load(play: true)
+        queue = PlayQueue(tracks, startAt: index, shuffle: tracks.first?.isBook == true ? .off : shuffle, albums: albums())
+        load(play: true, from: start)
     }
 
     /// Loads the current song, moving past files that won't open.
-    private func load(play: Bool) {
+    private func load(play: Bool, from start: Double? = nil) {
         guard queue != nil else { return }
         var skipped = 0
         while let track = queue?.current {
-            if sound.open(URL(fileURLWithPath: track.path)) {
+            if sound.open(URL(fileURLWithPath: track.path), changesSpeed: track.isBook) {
                 level()
+                if track.isBook {
+                    sound.seek(to: start ?? bookPlaces[track.key] ?? 0)
+                    Task { await chapterList.load(track); if song == track { publish() } }
+                }
                 if play { sound.play() }
                 if skipped > 0 { onProblem(skipped == 1 ? "Skipped a file that won't open" : "Skipped \(skipped) files that won't open") }
                 connectMediaKeys()
                 return publish()
             }
             skipped += 1
-            if skipped >= queue!.tracks.count || !queue!.advance(repeatMode == .one ? .off : repeatMode, pressed: true) { break }
+            if skipped >= queue!.tracks.count || !advance(pressed: true, isBroken: true) { break }
         }
+        // The sound may still have the file from before. Its place isn't this book's.
+        queue = nil
         stop()
         onProblem("These files won't open. Is the music folder still there?")
     }
 
     func stop() {
+        savePlace()
         sound.close()
         queue = nil
         publish()
@@ -163,12 +182,36 @@ nonisolated struct PlayQueue: Sendable {
                                     elapsed: sound.currentTime, asOf: .now, isPlaying: sound.isPlaying,
                                     appID: Bundle.main.bundleIdentifier, artwork: .file(track.path),
                                     sequence: "\(queue!.index + 1) of \(queue!.tracks.count)")
+            if track.isBook {
+                nowPlaying!.rate = bookSpeed.rate
+                nowPlaying!.sequence = ""
+                if let chapter { (nowPlaying!.album, nowPlaying!.sequence) = (chapters[chapter].title, "\(chapter + 1) of \(chapters.count)") }
+            }
         } else { nowPlaying = nil }
+        followBook()
         publishToSystem()
         onChange()
     }
 
+    /// While a book plays, this comes back at the next chapter, and at least every ten seconds to save the place.
+    private func followBook() {
+        following?.cancel()
+        savePlace()
+        guard sound.isPlaying, song?.isBook == true else { return }
+        let next = chapter.flatMap { $0 + 1 < chapters.count ? (chapters[$0 + 1].start - sound.currentTime) / bookSpeed.rate : nil } ?? 10
+        following = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(max(0.1, min(10, next))))
+            if !Task.isCancelled { self?.publish() }
+        }
+    }
+
     // MARK: Controls
+
+    /// False when the queue is finished. Repeat is for songs: a book just ends. And a file that won't open isn't tried again.
+    private func advance(pressed: Bool, isBroken: Bool = false) -> Bool {
+        let mode = song?.isBook == true || isBroken && repeatMode == .one ? .off : repeatMode
+        return queue?.advance(mode, pressed: pressed) == true
+    }
 
     func playPause() {
         guard queue != nil else { return }
@@ -179,12 +222,14 @@ nonisolated struct PlayQueue: Sendable {
     func pause() { if sound.isPlaying { playPause() } }
 
     func next() {
+        if skipChapter(1) { return }
         let playing = sound.isPlaying
-        guard queue?.advance(repeatMode, pressed: true) == true else { return }
+        guard advance(pressed: true) else { return }
         load(play: playing)
     }
 
     func previous() {
+        if skipChapter(-1) { return }
         if sound.currentTime > 3 || queue?.index == 0 { return seek(to: 0) }
         let playing = sound.isPlaying
         queue?.goBack()
@@ -204,7 +249,7 @@ nonisolated struct PlayQueue: Sendable {
     }
 
     private func finished() {
-        if queue?.advance(repeatMode, pressed: false) == true { load(play: true) } else { publish() }
+        if advance(pressed: false) { load(play: true) } else { publish() }
     }
 
     // MARK: Media keys and Control Center
@@ -238,7 +283,7 @@ nonisolated struct PlayQueue: Sendable {
         center.nowPlayingInfo = [
             MPMediaItemPropertyTitle: now.title, MPMediaItemPropertyArtist: now.artist, MPMediaItemPropertyAlbumTitle: now.album,
             MPMediaItemPropertyPlaybackDuration: now.duration, MPNowPlayingInfoPropertyElapsedPlaybackTime: now.elapsed,
-            MPNowPlayingInfoPropertyPlaybackRate: now.isPlaying ? 1.0 : 0.0,
+            MPNowPlayingInfoPropertyPlaybackRate: now.isPlaying ? now.rate : 0.0,
         ]
         center.playbackState = now.isPlaying ? .playing : .paused
     }
