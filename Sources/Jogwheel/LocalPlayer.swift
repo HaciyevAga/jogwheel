@@ -75,6 +75,9 @@ nonisolated struct PlayQueue: Sendable {
     var repeatMode = RepeatMode(rawValue: UserDefaults.standard.string(forKey: "repeat") ?? "") ?? .off {
         didSet { UserDefaults.standard.set(repeatMode.rawValue, forKey: "repeat") }
     }
+    var equalizer = Equalizer(rawValue: UserDefaults.standard.string(forKey: "equalizer") ?? "") ?? .off {
+        didSet { UserDefaults.standard.set(equalizer.rawValue, forKey: "equalizer"); sound.equalizer = equalizer }
+    }
     /// The whole library, for shuffling albums.
     @ObservationIgnored var albums: () -> [Album] = { [] }
     @ObservationIgnored var onChange: () -> Void = {}
@@ -85,6 +88,7 @@ nonisolated struct PlayQueue: Sendable {
 
     init() {
         sound.volume = Float(volume ?? 70) / 100
+        sound.equalizer = equalizer
         sound.onEnd = { [weak self] in self?.finished() }
         sound.onOutputChange = { [weak self] in self?.publish() }
     }

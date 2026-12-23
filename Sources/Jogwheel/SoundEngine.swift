@@ -5,6 +5,7 @@ final class SoundEngine {
     /// Made when something plays for the first time, because that wakes the Mac's sound system.
     lazy var engine = AVAudioEngine()
     private let node = AVAudioPlayerNode()
+    private lazy var filter = AVAudioUnitEQ(numberOfBands: Equalizer.frequencies.count)
     private var file: AVAudioFile?
     /// Where in the file `node` started, or where it was paused.
     private var place = 0.0
@@ -21,6 +22,7 @@ final class SoundEngine {
     var onEnd: () -> Void = {}
     /// The sound output changed, and playing went on or had to stop.
     var onOutputChange: () -> Void = {}
+    var equalizer = Equalizer.off { didSet { if watching { filter.use(equalizer) } } }
     var volume: Float = 1 { didSet { if watching { engine.mainMixerNode.outputVolume = volume } } }
 
     var duration: Double { file.map { Double($0.length) / $0.processingFormat.sampleRate } ?? 0 }
@@ -83,6 +85,8 @@ final class SoundEngine {
         if !watching {
             watching = true
             engine.attach(node)
+            engine.attach(filter)
+            filter.use(equalizer)
             engine.mainMixerNode.outputVolume = volume
             NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated { self?.outputChanged() }
@@ -98,7 +102,10 @@ final class SoundEngine {
             // The output may have changed since. A headset on a call has only one channel.
             let output = engine.outputNode.outputFormat(forBus: 0)
             guard output.sampleRate > 0, output.channelCount > 0 else { return false }
-            engine.connect(engine.mainMixerNode, to: engine.outputNode, format: AVAudioFormat(standardFormatWithSampleRate: output.sampleRate, channels: min(2, output.channelCount)))
+            // The mixer comes first, so that everything after it works at one sample rate, whatever the file has.
+            let format = AVAudioFormat(standardFormatWithSampleRate: output.sampleRate, channels: min(2, output.channelCount))
+            engine.connect(engine.mainMixerNode, to: filter, format: format)
+            engine.connect(filter, to: engine.outputNode, format: format)
             try? engine.start()
         }
         return engine.isRunning

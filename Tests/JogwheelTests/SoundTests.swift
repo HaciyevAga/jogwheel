@@ -190,3 +190,39 @@ final class Studio {
         #expect(model.files.nowPlaying?.isPlaying == true)
     }
 }
+
+@Suite(.timeLimit(.minutes(1))) struct EqualizerTests {
+    /// How much each preset changes a low, a middle and a high tone, in decibels. On an iPod these are the same to within 1 dB.
+    @Test func presetsSoundLikeTheIPods() async throws {
+        let studio = try Studio(), expected: [(Equalizer, [Float])] = [(.off, [0, 0, 0]), (.flat, [0, 0, 0]), (.bassBooster, [-0.4, -6.3, -6]), (.trebleBooster, [-6, -5.3, -0.3]),
+                                                                       (.vocalBooster, [-8.3, 0, -5.6]), (.spokenWord, [-6.2, -0.3, -2.2]), (.loudness, [-1.8, -6.4, -1.7])]
+        let sound = SoundEngine()
+        try Studio.rehearse(sound)
+        for (i, hertz) in [64.0, 1000, 8000].enumerated() {
+            #expect(sound.open(URL(filePath: try studio.tone("\(hertz).wav", hertz, seconds: 9).path)))
+            sound.play()
+            for (preset, decibels) in expected {
+                sound.equalizer = preset
+                let heard = try await Studio.listen(to: sound, for: 1).suffix(22_050)
+                #expect(abs(20 * log10(Studio.loudness(Array(heard)) / 0.0707) - decibels[i]) < 1, "\(preset) at \(hertz) Hz")
+            }
+        }
+    }
+    @Test func theLastPresetOpensHighlightedAndIsRemembered() throws {
+        let before = UserDefaults.standard.object(forKey: "equalizer")
+        defer { UserDefaults.standard.set(before, forKey: "equalizer") }
+        let model = PlayerModel()
+        model.files.equalizer = .off
+        model.open(.settings)
+        model.move(to: try #require(model.rows.firstIndex { $0.title == "EQ" }))
+        model.press(.select)
+        #expect(model.path.screen == .equalizer && model.rows.count == 23 && model.highlighted?.title == "Off")
+        model.move(to: 17); model.press(.select)
+        #expect(model.files.equalizer == .rock && model.highlighted?.title == "Rock" && model.highlighted?.detail == "✓")
+        model.press(.menu)
+        #expect(model.highlighted?.title == "EQ" && model.highlighted?.detail == "Rock")
+        model.press(.select)
+        #expect(model.highlighted?.title == "Rock")
+        #expect(LocalPlayer().equalizer == .rock && LocalPlayer().sound.equalizer == .rock)
+    }
+}

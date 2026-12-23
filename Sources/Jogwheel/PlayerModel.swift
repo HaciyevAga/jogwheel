@@ -380,7 +380,7 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
             var rows = [link("About", .about), link("Color", .color, detail: color.title), row(.appleMusic), row(.spotify),
                         Row(title: "Shuffle", detail: files.shuffle.title) { [self] in files.shuffle = files.shuffle.following },
                         Row(title: "Repeat", detail: files.repeatMode.title) { [self] in files.repeatMode = files.repeatMode.following },
-                        link("Main Menu", .mainMenu),
+                        link("Main Menu", .mainMenu), equalizerRow,
                         Row(title: "Clicker", detail: clicks ? "On" : "Off") { [self] in clicks.toggle() },
                         Row(title: "Font", detail: typeface.title) { [self] in typeface = typeface.other },
                         Row(title: "Keep on Top", detail: keepOnTop ? "On" : "Off") { [self] in keepOnTop.toggle() },
@@ -401,6 +401,7 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
             return MainItem.allCases.filter { $0 != .settings }.map { item in
                 Row(title: item.title, detail: mainMenu.contains(item) ? "✓" : "") { [self] in mainMenu.formSymmetricDifference([item]) }
             }
+        case .equalizer: return equalizerRows
         case .about:
             let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
             return [("Songs", library.songs.count), ("Albums", library.albums.count), ("Artists", library.artists.count)].map { Row(title: $0, detail: $1.formatted()) {} }
