@@ -135,7 +135,8 @@ nonisolated private func folder(_ name: String) -> URL? { ProcessInfo.processInf
             try drawCover(sky: sky, sun: sun, sea: sea, in: temporary.appending(path: album))
         }
         model.library.show([song] + names.enumerated().map { i, n in
-            Track(path: temporary.appending(path: "\(n.2)/\(i).mp3").path, modified: 0, title: n.0, artist: n.1, album: n.2, number: i + 2, duration: 200)
+            Track(path: temporary.appending(path: "\(n.2)/\(i).mp3").path, modified: 0, title: n.0, artist: n.1, album: n.2, number: i + 2, duration: 200,
+                  genre: ["Folk", "Electronic", "Pop"][i % 3], composer: i < 5 ? "Mara Quill" : "")
         })
         var count = 0
         /// With a desktop color, the player is pictured in front of a plain window of that color.
@@ -193,6 +194,37 @@ nonisolated private func folder(_ name: String) -> URL? { ProcessInfo.processInf
         try await screen(.album("Low Tide", by: nil), row: 1, "album")
         try await screen(.songs, row: 5, "songs")
         try await screen(.songs, row: 0, "songs-long-title")
+        model.open(.browse(.coverFlow))
+        try await shot("cover-flow-first")
+        model.move(to: 2)
+        try await shot("cover-flow")
+        model.press(.next); model.press(.select); model.turn(1)
+        try await shot("cover-flow-turned")
+        model.press(.menu); model.press(.menu)
+        try await screen(.browse(.genres), row: 1, "genres")
+        try await screen(.browse(.artists(Part(genre: "Folk"))), row: 1, "genre")
+        try await screen(.browse(.albums(Part(composer: "Mara Quill"))), row: 1, "composer")
+        try await screen(.browse(.compilations), "compilations-none")
+        try await screen(.browse(.musicMenu), row: 99, "music-menu-choices")
+        try await screen(.browse(.onTheGo), "on-the-go-empty")
+        model.onTheGo.add(Array(model.library.songs.prefix(3)))
+        try await screen(.browse(.onTheGo), row: 3, "on-the-go")
+        model.open(.browse(.onTheGo)); model.move(to: 99); model.press(.select)
+        try await shot("on-the-go-clear")
+        model.press(.menu); model.press(.menu)
+        model.open(.songs); model.move(to: 2); #expect(model.hold(.select)); model.turn(1)
+        try await shot("hold-centre")
+        model.press(.menu); model.press(.menu)
+        model.openSearch()
+        try await shot("search-empty")
+        model.search.add("lo"); model.turn(9)
+        try await shot("search-typing")
+        model.press(.menu)
+        try await shot("search-results")
+        model.press(.menu)
+        model.openSearch(); model.search.add("zzz")
+        try await shot("search-nothing")
+        model.press(.menu); model.press(.menu)
         try await screen(.appleMusic, "apple-music")
         try await screen(.spotify, "spotify")
         try await screen(.source, "source")
@@ -241,6 +273,8 @@ nonisolated private func folder(_ name: String) -> URL? { ProcessInfo.processInf
         model.color = .silver
         model.show("A music folder isn't available. Reconnect its drive, or add it again in Settings.")
         try await shot("message")
+        model.open(.albums); #expect(model.hold(.select)); model.press(.select)
+        try await shot("message-added")
     }
 }
 
@@ -394,7 +428,7 @@ nonisolated private func folder(_ name: String) -> URL? { ProcessInfo.processInf
         try await stream.startCapture()
         try await wait(1.2)
         try await press(0, 0); try await wait(0.6)  // Music
-        try await turn(2, from: 40, in: 0.6); try await wait(0.3)
+        try await turn(3, from: 40, in: 0.6); try await wait(0.3)
         try await press(0, 0); try await wait(0.8)  // Albums
         #expect(model.path.screen == .albums)
         try await turn(4, from: 40, in: 1.2); try await wait(0.5)
