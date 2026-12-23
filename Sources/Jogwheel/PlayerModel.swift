@@ -15,6 +15,7 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
     let covers = SmallCovers()
     let power = BatteryMonitor()
     let headphones = Headphones()
+    let backlight = Backlight()
     let account: SpotifyLibrary
 
     private(set) var path = MenuPath()
@@ -262,7 +263,9 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
     func turn(_ steps: Int) {
         guard !isLocked else { return }
         // At the end of a list or a bar nothing moves, so nothing clicks.
-        if path.screen != .nowPlaying {
+        if let moved = mediaTurns(steps) {
+            guard moved else { return }
+        } else if path.screen != .nowPlaying {
             let before = path.selected
             move(to: before + steps)
             if path.selected == before { return }
@@ -342,7 +345,7 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
         let addFolder = Row(title: "Add Music…") { [self] in chooseFolder() }
 
         switch path.screen {
-        case .nowPlaying: return []
+        case .nowPlaying, .media(.brightness): return []
         case .main: return MainItem.allCases.filter(mainMenu.contains).map(row)
         case .music:
             guard !library.songs.isEmpty else { return [row(.playlists)] + (library.isScanning ? [] : [addFolder]) }
@@ -381,6 +384,7 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
                         Row(title: "Shuffle", detail: files.shuffle.title) { [self] in files.shuffle = files.shuffle.following },
                         Row(title: "Repeat", detail: files.repeatMode.title) { [self] in files.repeatMode = files.repeatMode.following },
                         link("Main Menu", .mainMenu),
+                        link("Brightness", .media(.brightness)),
                         Row(title: "Clicker", detail: clicks ? "On" : "Off") { [self] in clicks.toggle() },
                         Row(title: "Font", detail: typeface.title) { [self] in typeface = typeface.other },
                         Row(title: "Keep on Top", detail: keepOnTop ? "On" : "Off") { [self] in keepOnTop.toggle() },

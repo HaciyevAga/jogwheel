@@ -10,7 +10,7 @@ import SwiftUI
 
 extension PlayerModel {
     /// Text on the screen, in the typeface the user picked. `size` and `weight` count for Helvetica only.
-    fileprivate func label(_ text: String, _ size: CGFloat = 12, _ weight: Font.Weight = .bold) -> Text { Text(text).font(typeface.font(size, weight, for: text)) }
+    func label(_ text: String, _ size: CGFloat = 12, _ weight: Font.Weight = .bold) -> Text { Text(text).font(typeface.font(size, weight, for: text)) }
 }
 
 private func vertical(_ colors: [Color]) -> LinearGradient { LinearGradient(colors: colors, startPoint: .top, endPoint: .bottom) }
@@ -279,7 +279,9 @@ struct ScreenView: View {
             VStack(spacing: 0) {
                 TitleBar(model: model)
                 Group {
-                    if model.path.screen == .nowPlaying { NowPlayingView(model: model) } else { MenuView(model: model) }
+                    if model.path.screen == .nowPlaying { NowPlayingView(model: model) }
+                    else if case .media(let screen) = model.path.screen { MediaView(model: model, screen: screen) }
+                    else { MenuView(model: model) }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                 .id(model.path.stack)
@@ -305,6 +307,7 @@ struct ScreenView: View {
                     .accessibilityHidden(true)
             }
         }
+        .overlay { ScreenShade(model: model) }
         .overlay(alignment: .bottom) {
             if let message = model.message {
                 model.label(message, 11).foregroundStyle(.white).multilineTextAlignment(.leading)

@@ -76,3 +76,25 @@ nonisolated final class Box {
         #expect(next.open.isEmpty && next.missing == 0 && UserDefaults.standard.object(forKey: "testFolders3") == nil)
     }
 }
+
+/// Brightness, the backlight timer, and switching off.
+@Suite(.serialized) struct BacklightTests {
+    @Test func theWheelSetsTheBrightness() throws {
+        let box = try Box(keeping: "brightness")
+        defer { _ = box }
+        let model = PlayerModel()
+        #expect(model.backlight.brightness == 100 && model.backlight.shade == 0)
+        var clicks = 0
+        model.playClick = { clicks += 1 }
+        model.open(.settings)
+        model.rows.first { $0.title == "Brightness" }!.action()
+        #expect(model.path.screen == .media(.brightness))
+        model.spin(1); #expect(model.backlight.brightness == 100 && clicks == 0)  // already at the end
+        model.spin(-4); #expect(model.backlight.brightness == 80 && clicks == 1 && model.backlight.shade > 0)
+        #expect(PlayerModel().backlight.brightness == 80)
+        model.spin(-99)
+        #expect(model.backlight.brightness == 0 && model.backlight.shade < 0.85)  // never too dark to find the way back
+        model.press(.menu)
+        #expect(model.path.screen == .settings)
+    }
+}
