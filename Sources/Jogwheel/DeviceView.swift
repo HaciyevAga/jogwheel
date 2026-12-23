@@ -232,41 +232,6 @@ struct CoverView: View {
     }
 }
 
-/// The main menu's cover. It is wider than its half of the screen, so it drifts slowly across.
-private struct DriftingCover: View {
-    let image: NSImage?
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        Group { if let image, !reduceMotion { Drift(image: image) } else { CoverView(image: image) } }
-            .frame(width: ScreenView.size.width / 2, height: ScreenView.size.height).clipped()
-    }
-
-    /// Core Animation moves the picture, so the app does no work per frame. SwiftUI's own animation took a whole processor core.
-    private struct Drift: NSViewRepresentable {
-        let image: NSImage
-
-        func makeNSView(context: Context) -> NSView {
-            let view = NSView(), picture = CALayer(), side = ScreenView.size.height, half = side / 2
-            view.wantsLayer = true
-            picture.contents = image
-            picture.contentsGravity = .resizeAspectFill
-            picture.minificationFilter = .trilinear
-            picture.masksToBounds = true
-            picture.frame = CGRect(x: ScreenView.size.width / 2 - side, y: 0, width: side, height: side)
-            // ponytail: one pass, then rest, so an idle player costs nothing. Repeat it if people want it to keep going.
-            let drift = CABasicAnimation(keyPath: "position.x")
-            drift.fromValue = half
-            drift.duration = 16
-            drift.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-            picture.add(drift, forKey: "drift")
-            view.layer?.addSublayer(picture)
-            return view
-        }
-        func updateNSView(_ view: NSView, context: Context) {}
-    }
-}
-
 struct ScreenView: View {
     static let size = CGSize(width: 226, height: 170)  // 4:3, like the 320 x 240 original
     let model: PlayerModel
@@ -290,7 +255,7 @@ struct ScreenView: View {
                 .clipped()
             }
             if isSplit {
-                DriftingCover(image: model.artwork).id(model.artwork)
+                MenuCover(model: model)
                     // The menu sits above the cover and casts a shadow on it.
                     .overlay(alignment: .leading) { LinearGradient(colors: [.black.opacity(0.45), .clear], startPoint: .leading, endPoint: .trailing).frame(width: 9) }
                     .accessibilityHidden(true)

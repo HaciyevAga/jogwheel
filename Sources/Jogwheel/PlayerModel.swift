@@ -14,6 +14,7 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
     let library = MusicLibrary()
     let covers = SmallCovers()
     let flowCovers = FlowCovers()
+    let slideshow = Slideshow()
     let power = BatteryMonitor()
     let headphones = Headphones()
     let account: SpotifyLibrary
