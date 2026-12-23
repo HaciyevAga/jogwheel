@@ -157,7 +157,6 @@ nonisolated private let pictures = ProcessInfo.processInfo.environment["SNAPSHOT
     @Test func solitaire() async throws {
         var dice = Dice(seed: 11), game = Solitaire(deck: Card.deck.shuffled(using: &dice))
         model.extras.games.solitaire = game
-        try await screen(.games, "games")
         try await screen(.solitaire, "solitaire-new")
         // Plays sensibly for a while: whatever can move moves, otherwise a card from the stock.
         for turn in 0..<260 {
@@ -180,5 +179,18 @@ nonisolated private let pictures = ProcessInfo.processInfo.environment["SNAPSHOT
         model.extras.games.solitaire = game
         try await screen(.solitaire, "solitaire")
         try await screen(.solitaireMenu, "solitaire-menu")
+    }
+
+    @Test func rebound() async throws {
+        let game = model.extras.games.rebound, best = UserDefaults.standard.object(forKey: "reboundBest")
+        defer { UserDefaults.standard.set(best, forKey: "reboundBest") }
+        try await screen(.rebound, "rebound-start")
+        game.press()
+        for _ in 0..<1500 { game.turn(game.ball.x > game.paddle + 5 ? 1 : game.ball.x < game.paddle - 5 ? -1 : 0); game.step(0.02) }
+        try await screen(.rebound, "rebound")
+        game.pause()
+        try await screen(.rebound, "rebound-paused")
+        for _ in 0..<9000 where game.state != .over { if game.state != .playing { game.press() }; game.turn(game.ball.x > 113 ? -9 : 9); game.step(0.02) }
+        try await screen(.rebound, "rebound-over")
     }
 }

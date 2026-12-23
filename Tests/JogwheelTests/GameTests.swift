@@ -90,3 +90,51 @@ nonisolated struct Dice: RandomNumberGenerator {
         #expect(!model.hold(.next) && model.hold(.menu) && model.path.screen == .main)
     }
 }
+
+@Suite struct ReboundTests {
+    @Test func theBallWaitsOnThePaddle() {
+        let game = Rebound()
+        game.turn(3); game.step(1)
+        #expect(game.state == .ready && game.paddle == Rebound.size.width / 2 + 27 && game.ball.x == game.paddle)
+        game.turn(99); #expect(game.paddle == Double(Rebound.size.width - Rebound.paddleSize.width / 2))
+        game.press(); game.step(0.05)
+        #expect(game.state == .playing && game.ball.y < Rebound.paddleY - 5 && game.way.dx < 0)  // away from the wall
+        game.press(); let still = game.ball
+        game.step(0.05); game.turn(-5); #expect(game.state == .paused && game.ball == still)
+    }
+    @Test func bricksBreakAndTheBallTurnsBack() {
+        let game = Rebound()
+        game.press()
+        for _ in 0..<200 where game.bricks.count == 45 { game.step(0.02) }
+        #expect(game.bricks.count == 44 && game.score == 10 && game.way.dy > 0)  // the lowest row is worth the least
+    }
+    /// Follows the ball for a long time: it must stay inside, keep its pace, and get through every wall.
+    @Test func aPerfectPlayerNeverLosesTheBall() {
+        forgetting("reboundBest") {
+            let game = Rebound()
+            var dice = Dice(seed: 3), frames = 0
+            while game.level < 3, frames < 60_000 {
+                frames += 1
+                if game.state == .ready { game.press() }
+                // Aims for a random part of the paddle, or the ball could go round in circles.
+                let aim = game.ball.x + Double.random(in: -15...15, using: &dice)
+                if game.way.dy > 0, abs(aim - game.paddle) > 5 { game.turn(aim > game.paddle ? 1 : -1) }
+                game.step(1 / 60)
+                #expect(game.ball.x >= 0 && game.ball.x <= Rebound.size.width && game.ball.y >= 0 && abs(hypot(game.way.dx, game.way.dy) - 1) < 1e-6)
+                if game.lives < 3 { break }
+            }
+            #expect(game.level == 3 && game.lives == 3 && game.score == 2 * 9 * 150)
+        }
+    }
+    @Test func threeMissesEndTheGameAndTheBestScoreStays() {
+        forgetting("reboundBest") {
+            let game = Rebound()
+            for _ in 0..<3 {
+                game.press()
+                for _ in 0..<2000 where game.state == .playing { game.turn(game.ball.x > 113 ? -5 : 5); game.step(0.02) }
+            }
+            #expect(game.state == .over && game.lives == 0 && game.score > 0 && Rebound().best == game.score)
+            game.press(); #expect(game.state == .ready && game.lives == 3 && game.score == 0 && game.bricks.count == 45)
+        }
+    }
+}

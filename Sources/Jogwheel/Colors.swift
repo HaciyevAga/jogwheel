@@ -75,6 +75,9 @@ enum ScreenColor {
     static let cardFront = [Color.white, Color(hex: 0xECEEF0)]
     static let cardBack = [Color(hex: 0x4C7FC4), Color(hex: 0x1F4A8A)]
     static let redSuit = Color(hex: 0xC8241B)
+    static let night = [Color(hex: 0x101A33), Color(hex: 0x27375F)]
+    static let bricks = [[Color(hex: 0xF2766B), Color(hex: 0xC93A2E)], [Color(hex: 0xF9B25E), Color(hex: 0xE07F17)], [Color(hex: 0xF7DF6A), Color(hex: 0xD9B31A)],
+                         [Color(hex: 0x8FD67A), Color(hex: 0x4B9E37)], [Color(hex: 0x74B9F2), Color(hex: 0x2E7CC6)]]  // from the top row down
     static let pick = Color(hex: 0xFFC21A)  // around the card the wheel is on
 }
 

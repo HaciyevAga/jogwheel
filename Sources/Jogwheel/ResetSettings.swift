@@ -4,7 +4,7 @@ import Foundation
 nonisolated enum ResetSettings {
     /// Everything it clears. A new setting belongs here and in `resetSettings`; a test finds those that are missing.
     static let keys: Set = ["source", "bodyColor", "keepOnTop", "clicks", "typeface", "mainMenu", "shuffle", "repeat", "hour24", "timeInTitle", "memoQualityHigh"]
-    static let kept: Set = ["folders", "spotifyClientID", "spotifyConnected", "volume", "clocks", "alarms", "alarmsChecked", "stopwatch", "stopwatchSessions", "combination", "screenLocked"]
+    static let kept: Set = ["folders", "spotifyClientID", "spotifyConnected", "volume", "clocks", "alarms", "alarmsChecked", "stopwatch", "stopwatchSessions", "combination", "screenLocked", "reboundBest"]
 }
 
 extension PlayerModel {

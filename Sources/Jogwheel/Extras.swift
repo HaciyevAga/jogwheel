@@ -11,7 +11,7 @@ nonisolated enum Extra: Hashable, Sendable {
     case screenLock, combination(ScreenLock.Step)
     case stopwatch, timer, log(UUID), logMenu(UUID)
     case voiceMemos, recording, memo(URL)
-    case games, solitaire, solitaireMenu
+    case games, solitaire, solitaireMenu, rebound
 
     var title: String {
         switch self {
@@ -43,6 +43,7 @@ nonisolated enum Extra: Hashable, Sendable {
         case .memo: "Voice Memo"
         case .games: "Games"
         case .solitaire, .solitaireMenu: "Solitaire"
+        case .rebound: "Rebound"
         }
     }
 
@@ -56,7 +57,7 @@ nonisolated enum Extra: Hashable, Sendable {
     /// Here Next and Previous do something else than move through a song, also when they are kept down.
     var usesSides: Bool {
         switch self {
-        case .alarmDate, .alarmTime, .month, .combination, .solitaire: true
+        case .alarmDate, .alarmTime, .month, .combination, .solitaire, .rebound: true
         default: false
         }
     }
@@ -104,7 +105,7 @@ extension PlayerModel {
         case .calendars, .day: calendarRows(for: extra)
         case .screenLock: lockRows()
         case .voiceMemos, .recording, .memo: memoRows(for: extra)
-        case .alarmDate, .alarmTime, .timer, .month, .event, .combination, .solitaire: []
+        case .alarmDate, .alarmTime, .timer, .month, .event, .combination, .solitaire, .rebound: []
         case .games, .solitaireMenu: gameRows(for: extra)
         default: alarmRows(for: extra)
         }
@@ -130,6 +131,7 @@ extension PlayerModel {
         case .month: return monthTakes(button)
         case .recording: return recordingTakes(button)
         case .solitaire: return solitaireTakes(button)
+        case .rebound: return reboundTakes(button)
         case .combination(let step): return combinationTakes(button, step)
         default: return false
         }
@@ -143,6 +145,7 @@ extension PlayerModel {
         case .month: extras.calendars.move(.day, by: steps); return true
         case .combination: extras.lock.turn(steps); return true
         case .solitaire: return extras.games.solitaire.turn(steps)
+        case .rebound: extras.games.rebound.turn(steps); return false  // a paddle doesn't click
         default: return nil
         }
     }
@@ -166,6 +169,7 @@ struct ExtraView: View {
         case .month: MonthView(model: model)
         case .recording: RecordingView(model: model)
         case .solitaire: SolitaireView(model: model)
+        case .rebound: ReboundView(model: model)
         case .event(let event): EventView(model: model, event: event)
         case .combination(let step): CombinationView(model: model, step: step)
         default: MenuView(model: model)
