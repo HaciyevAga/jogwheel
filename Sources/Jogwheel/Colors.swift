@@ -55,6 +55,7 @@ enum ScreenColor {
     static let playIcon = [Color(hex: 0x4DD7FB), Color(hex: 0x1F6FAE)]  // from the middle outward
     static let scrollTrack = Color(white: 0.9)
     static let rowLine = Color(white: 0.85)  // between albums
+    static let rowIcon = [Color(hex: 0xF4F8FB), Color(hex: 0xE3ECF3), Color(hex: 0xA3BDD2)]  // behind the symbol, and the symbol
     static let bar = [Color(hex: 0xFFFFFF), Color(hex: 0xF0F0F0), Color(hex: 0xE3E3E3), Color(hex: 0xF0F0F0)]
     static let barLine = Color(hex: 0xBFBFBF)
     static let barFill = [Color(hex: 0x87ABFF), Color(hex: 0x6AA0F8), Color(hex: 0x3D89EB), Color(hex: 0x5CBBFF)]

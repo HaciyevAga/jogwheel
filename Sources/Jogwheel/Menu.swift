@@ -4,6 +4,7 @@ nonisolated enum Screen: Hashable, Sendable {
     case main, nowPlaying, music, playlists, artists, artist(String), albums, album(String, by: String?), songs
     case appleMusic, applePlaylist(id: String, name: String)
     case spotify, liked, playlist(id: String, name: String, uri: String), source, settings, about, color, mainMenu
+    case browse(Browse)
 
     var title: String {
         switch self {
@@ -26,6 +27,7 @@ nonisolated enum Screen: Hashable, Sendable {
         case .about: "About"
         case .color: "Color"
         case .mainMenu: "Main Menu"
+        case .browse(let screen): screen.title
         }
     }
 
@@ -33,6 +35,7 @@ nonisolated enum Screen: Hashable, Sendable {
     var fits: Int {
         switch self {
         case .albums, .artist: 4
+        case .browse(let screen): screen.fits
         default: 8
         }
     }
@@ -69,8 +72,11 @@ struct Row {
     var opens = false
     /// What Play starts while this row is highlighted. Without it, Play pauses and resumes.
     var plays: Playable?
-    /// The song whose cover stands beside this row. Such a row shows its detail below the title.
+    /// The song whose cover stands beside this row. Such a row is tall and shows its detail below the title.
     var cover: Track?
+    /// A symbol in place of the cover.
+    var icon: String?
+    var isTall: Bool { cover != nil || icon != nil }
     var action: () -> Void
 }
 

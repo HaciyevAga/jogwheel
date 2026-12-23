@@ -153,7 +153,7 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
         }
     }
 
-    private func playFiles(_ tracks: [Track], at index: Int? = nil, shuffled: ShuffleMode? = nil) {
+    func playFiles(_ tracks: [Track], at index: Int? = nil, shuffled: ShuffleMode? = nil) {
         makeWay(for: .files)
         files.play(tracks, startAt: index, shuffled: shuffled)
         open(.nowPlaying)
@@ -331,9 +331,6 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
         func link(_ title: String, _ screen: Screen, detail: String = "", plays: Playable? = nil) -> Row {
             Row(title: title, detail: detail, opens: true, plays: plays) { [self] in open(screen) }
         }
-        func songs(_ tracks: [Track], showArtist: Bool) -> [Row] {
-            tracks.enumerated().map { i, t in Row(title: t.title, detail: showArtist ? t.artist : clock(t.duration)) { [self] in playFiles(tracks, at: i) } }
-        }
         func album(_ album: Album, by artist: String? = nil) -> Row {
             let count = album.songs.count
             return Row(title: album.name, detail: artist == nil ? album.artist : count == 1 ? "1 Song" : "\(count) Songs", opens: true,
@@ -351,10 +348,11 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
             // Spotify comes last, because its list grows at the end while you scroll.
             return (library.songs.isEmpty ? [] : [link("My Files", .songs, plays: .files(library.songs))]) + appleMusicPart + spotifyPart
         case .artists: return library.artists.map { link($0, .artist($0)) }
-        case .artist(let name): return library.albums(by: name).map { album($0, by: name) }
+        case .artist(let name): return [allSongs(Part(artist: name))] + library.albums(by: name).map { album($0, by: name) }
         case .albums: return library.albums.map { album($0) }
-        case .album(let album, let artist): return songs(library.songs(on: album, by: artist), showArtist: false)
-        case .songs: return songs(library.songs, showArtist: true)
+        case .album(let album, let artist): return songRows(library.songs(on: album, by: artist), showArtist: false)
+        case .songs: return songRows(library.songs, showArtist: true)
+        case .browse(let screen): return rows(for: screen)
         case .appleMusic:
             if appleMusicFailed { return [Row(title: "Try Again") { [self] in Task { await loadAppleMusic() } }] }
             return music.isRunning ? applePlaylists() : [openAppleMusic]

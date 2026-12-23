@@ -29,7 +29,7 @@ nonisolated struct Album: Hashable, Sendable {
 
     /// Sorted by name.
     static func all(in songs: some Sequence<Track>) -> [Album] {
-        Dictionary(grouping: songs, by: \.album).map(Album.init).sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        byName(Dictionary(grouping: songs, by: \.album).map(Album.init), \.name)
     }
 }
 
@@ -191,8 +191,8 @@ nonisolated enum AudioTags {
     }
 
     func show(_ tracks: [Track]) {
-        songs = tracks.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
-        artists = Set(tracks.lazy.map(\.artist)).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+        songs = byName(tracks, \.title)
+        artists = byName(Set(tracks.lazy.map(\.artist)), \.self)
         albums = Album.all(in: tracks)
     }
 

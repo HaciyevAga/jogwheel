@@ -204,7 +204,9 @@ import Testing
         #expect(model.rows.map(\.title) == ["Low Tide", "Solo"] && model.rows.map(\.detail) == ["Various Artists", "Mara"])
         #expect(model.rows.map { $0.cover?.number } == [1, 1])  // the album's first song has its cover
         model.open(.artist("Mara"))
-        #expect(model.rows.map(\.title) == ["Low Tide", "Solo"] && model.rows.map(\.detail) == ["2 Songs", "1 Song"])
+        #expect(model.rows.map(\.title) == ["All Songs", "Low Tide", "Solo"] && model.rows.map(\.detail) == ["", "2 Songs", "1 Song"])
+        model.press(.select)
+        #expect(model.path.screen.title == "Mara" && model.rows.count == 3)
         model.open(.artists)
         #expect(model.rows.allSatisfy { $0.cover == nil })
     }
@@ -305,7 +307,7 @@ import Testing
         model.open(.albums)
         #expect(model.rows.map(titles) == [["Compass", "Undertow", "Duet"], ["Knots"]])
         model.open(.artist("Mara"))
-        #expect(model.rows.map(titles) == [["Compass", "Undertow"]])  // what the album's screen lists, too
+        #expect(model.rows.map(titles) == [["Compass", "Undertow"], ["Compass", "Undertow"]])  // all songs, then the album
     }
     @Test func playlistsPlayWhateverServiceTheyAreFrom() async {
         let spotify = FakeSpotify(), model = model(spotify)

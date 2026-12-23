@@ -356,27 +356,39 @@ private struct RowCover: View {
     }
 }
 
+/// A pale symbol where other rows have a cover, as in the iPod's search results.
+private struct RowIcon: View {
+    let name: String
+
+    var body: some View {
+        vertical(ScreenColor.rowIcon[0], ScreenColor.rowIcon[1]).frame(width: MenuView.albumHeight, height: MenuView.albumHeight)
+            .overlay { Image(systemName: name).font(.system(size: 18, weight: .medium)).foregroundStyle(ScreenColor.rowIcon[2]) }
+            .accessibilityHidden(true)
+    }
+}
+
 struct MenuView: View {
     static let rowHeight = 19.0, albumHeight = 38.5  // 55 of the original's pixels, so that four fill the screen
     let model: PlayerModel
 
     var body: some View {
-        let rows = model.rows, selected = model.path.selected, fits = model.path.fits, height = rows.first?.cover == nil ? Self.rowHeight : Self.albumHeight
+        let rows = model.rows, selected = model.path.selected, fits = model.path.fits, height = rows.first?.isTall == true ? Self.albumHeight : Self.rowHeight
         let first = model.path.top(of: rows.count)
         VStack(alignment: .leading, spacing: 0) {
             ForEach(first..<min(first + fits, rows.count), id: \.self) { i in
                 let row = rows[i], on = i == selected
                 HStack(spacing: 0) {
-                    if let song = row.cover {
-                        RowCover(song: song, covers: model.covers).padding(.leading, -5).padding(.trailing, 7)
+                    if row.isTall {
+                        Group { if let song = row.cover { RowCover(song: song, covers: model.covers) } else { RowIcon(name: row.icon!) } }
+                            .padding(.leading, -5).padding(.trailing, 7)
                         VStack(alignment: .leading, spacing: 0) {
                             model.label(row.title)
-                            model.label(row.detail, 11, .regular).opacity(on ? 1 : 0.6)
+                            if !row.detail.isEmpty { model.label(row.detail, 11, .regular).opacity(on ? 1 : 0.6) }
                         }
                         .lineLimit(1)
                     } else { model.label(row.title).lineLimit(1).layoutPriority(1) }
                     Spacer(minLength: 5)
-                    if !row.detail.isEmpty, row.cover == nil {
+                    if !row.detail.isEmpty, !row.isTall {
                         // Short ones stay whole next to a long title, rather than shrink to "S…".
                         let short = row.detail.count < 12
                         model.label(row.detail, 11).lineLimit(1).fixedSize(horizontal: short, vertical: false)
@@ -393,7 +405,7 @@ struct MenuView: View {
                         vertical(ScreenColor.highlight)
                             .overlay(alignment: .top) { ScreenColor.highlightLines[0].frame(height: 0.5) }
                             .overlay(alignment: .bottom) { ScreenColor.highlightLines[1].frame(height: 0.5) }
-                    } else if row.cover != nil {
+                    } else if row.isTall {
                         Color.clear.overlay(alignment: .bottom) { ScreenColor.rowLine.frame(height: 0.5) }
                     }
                 }
