@@ -413,6 +413,7 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle }
             if account.state == .connected {
                 rows.append(Row(title: "Disconnect Spotify") { [self] in account.disconnect(); show("Spotify login deleted from this Mac.") })
             }
+            rows.append(link("Reset Settings", .extra(.reset)))
             return rows.map { row in
                 // The list can get shorter under the selection.
                 Row(title: row.title, detail: row.detail, opens: row.opens) { [self] in row.action(); path.move(by: 0, of: self.rows.count) }

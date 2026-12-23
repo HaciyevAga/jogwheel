@@ -15,7 +15,7 @@ import SwiftUI
         didSet { UserDefaults.standard.set(inTitle, forKey: "timeInTitle") }
     }
 
-    private static var macUses24Hours: Bool { [.zeroToTwentyThree, .oneToTwentyFour].contains(Locale.current.hourCycle) }
+    static var macUses24Hours: Bool { [.zeroToTwentyThree, .oneToTwentyFour].contains(Locale.current.hourCycle) }
 
     func time(_ date: Date, in zone: TimeZone = .autoupdatingCurrent) -> String { Self.time(date, in: zone, hour24: hour24) }
 

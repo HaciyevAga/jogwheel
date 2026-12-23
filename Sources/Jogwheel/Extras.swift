@@ -3,7 +3,7 @@ import SwiftUI
 // The Extras menu, after pages 41 to 46 of Apple's guide. Every part has a file of its own; this one connects them to the menus and the screen.
 
 nonisolated enum Extra: Hashable, Sendable {
-    case menu, dateAndTime
+    case menu, dateAndTime, reset
     /// A clock is named by its time zone; the Mac's own is empty.
     case clocks, clock(String), regions, cities(String)
     case alarms, alarm(UUID), alarmDate(UUID), alarmTime(UUID), alarmRepeat(UUID), alarmSound(UUID), alarmTones(UUID), alarmLabel(UUID), sleepTimer
@@ -16,6 +16,7 @@ nonisolated enum Extra: Hashable, Sendable {
         switch self {
         case .menu: "Extras"
         case .dateAndTime: "Date & Time"
+        case .reset: "Reset Settings"
         case .clocks: "Clocks"
         case .clock(let zone): Cities.name(zone)
         case .regions: "Region"
@@ -84,6 +85,7 @@ extension PlayerModel {
     func rows(for extra: Extra) -> [Row] {
         switch extra {
         case .menu: MainItem.ofExtras.map(row)
+        case .reset: resetRows()
         case .dateAndTime, .clocks, .clock, .regions, .cities: clockRows(for: extra)
         case .stopwatch, .log, .logMenu: stopwatchRows(for: extra)
         case .calendars, .day: calendarRows(for: extra)
@@ -97,6 +99,7 @@ extension PlayerModel {
     func note(for extra: Extra) -> String? {
         switch extra {
         case .dateAndTime: "The date, time and time zone come from your Mac."
+        case .reset: "Your music folders, playlists, ratings and Spotify login stay, and so does everything in Extras."
         case .calendars, .day: calendarNote(for: extra)
         case .voiceMemos: memoNote()
         default: alarmNote(for: extra)

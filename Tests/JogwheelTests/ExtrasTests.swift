@@ -478,3 +478,49 @@ extension VoiceMemos {
         #expect(PlayQueue([song("memo", "Voice Memos")], shuffle: .albums, albums: library)?.tracks.count == 1)
     }
 }
+
+@Suite struct ResetTests {
+    /// Every key the app saves something under, read from its source.
+    func savedKeys() throws -> Set<String> {
+        let folder = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../Sources/Jogwheel").standardized
+        var keys: Set<String> = []
+        for file in try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil) where file.pathExtension == "swift" {
+            // Animations have a forKey too.
+            let text = try String(contentsOf: file, encoding: .utf8).split(separator: "\n").filter { $0.contains("UserDefaults") || !$0.contains("forKey") }.joined(separator: "\n")
+            for match in text.matches(of: /forKey: "(\w+)"|Saved\.(?:load|save)\((?:\w+, )?"(\w+)"|AppStorage\("(\w+)"/) { keys.insert(String(match.1 ?? match.2 ?? match.3 ?? "")) }
+        }
+        return keys
+    }
+
+    /// Fails when someone adds a setting without deciding what Reset Settings does with it.
+    @Test func noSettingIsForgotten() throws {
+        let keys = try savedKeys()
+        #expect(keys.count > 15 && ResetSettings.keys.isDisjoint(with: ResetSettings.kept))
+        #expect(keys.subtracting(ResetSettings.keys).subtracting(ResetSettings.kept).isEmpty, "Add these to ResetSettings")
+    }
+    @Test func everySettingGoesBackAndTheRestStays() throws {
+        let defaults = UserDefaults.standard, all = ResetSettings.keys.union(ResetSettings.kept), before = all.map { ($0, defaults.object(forKey: $0)) }
+        defer { for (key, value) in before { defaults.set(value, forKey: key) } }
+        all.forEach(defaults.removeObject)
+        func settings(_ model: PlayerModel) -> [String] {
+            ["\(model.choice)", "\(model.color)", "\(model.keepOnTop)", "\(model.clicks)", "\(model.typeface)", "\(model.mainMenu.map(\.rawValue).sorted())", "\(model.files.shuffle)", "\(model.files.repeatMode)",
+             "\(model.extras.clocks.hour24)", "\(model.extras.clocks.inTitle)", "\(model.extras.memos.isHighQuality)"]
+        }
+        let model = PlayerModel(), fresh = settings(model)
+        #expect(fresh.count == ResetSettings.keys.count)
+        (model.choice, model.color, model.keepOnTop, model.clicks, model.typeface, model.mainMenu) = (.files, .black, false, false, .helvetica, [.settings, .music])
+        (model.files.shuffle, model.files.repeatMode) = (.songs, .one)
+        model.extras.clocks.hour24.toggle(); model.extras.clocks.inTitle = true; model.extras.memos.isHighQuality = false
+        #expect(zip(fresh, settings(model)).allSatisfy { $0 != $1 } && ResetSettings.keys.allSatisfy { defaults.object(forKey: $0) != nil })
+        model.extras.clocks.zones = ["Asia/Tokyo"]
+        defaults.set([Data([1])], forKey: "folders"); defaults.set("id", forKey: "spotifyClientID"); defaults.set(true, forKey: "spotifyConnected")
+
+        model.open(.settings); try model.choose("Reset Settings")
+        #expect(model.titles == ["Cancel", "Reset"])  // so that one press too many does nothing
+        model.press(.select); #expect(model.path.screen == .settings && model.color == .black)
+        try model.choose("Reset Settings"); try model.choose("Reset")
+        #expect(settings(model) == fresh && settings(PlayerModel()) == fresh && ResetSettings.keys.allSatisfy { defaults.object(forKey: $0) == nil })
+        #expect(defaults.array(forKey: "folders")?.count == 1 && defaults.string(forKey: "spotifyClientID") == "id" && defaults.bool(forKey: "spotifyConnected") && model.extras.clocks.zones == ["Asia/Tokyo"])
+        #expect(model.path.screen == .settings)
+    }
+}

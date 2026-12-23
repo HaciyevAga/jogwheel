@@ -41,6 +41,8 @@ nonisolated private let pictures = ProcessInfo.processInfo.environment["SNAPSHOT
         let clocks = model.extras.clocks, before = (clocks.zones, clocks.hour24, clocks.inTitle)
         defer { (clocks.zones, clocks.hour24, clocks.inTitle) = before }
         try await screen(.menu, "menu")
+        try await screen(.reset, row: 1, "reset")
+        model.open(.settings); model.move(to: 99); try await shot("settings-end"); _ = model.hold(.menu)
         (clocks.zones, clocks.hour24) = (["America/New_York", "Asia/Tokyo", "Europe/London", "America/Argentina/Buenos_Aires", "Australia/Sydney"], false)
         try await screen(.clocks, row: 1, "clocks")
         try await screen(.clocks, row: 5, "clocks-end")
