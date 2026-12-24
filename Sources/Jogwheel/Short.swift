@@ -10,7 +10,7 @@ import SwiftUI
 // black  the photo above and https://commons.wikimedia.org/wiki/File:3G_Ipod_nano_package.jpg
 // blue   https://www.flickr.com/photos/49503056657@N01/8598986522
 // green  https://www.flickr.com/photos/12568296@N06/1690036226 (its orange light hides the red part, which is from Apple's own picture)
-// pink   https://live.staticflickr.com/2033/2288772376_51d956ffba_b.jpg
+// pink   https://www.flickr.com/photos/alisea3/2288772376/
 // red    https://www.flickr.com/photos/36565036@N00/1395633009 and https://www.flickr.com/photos/69009517@N00/1355967725
 
 extension Player {
