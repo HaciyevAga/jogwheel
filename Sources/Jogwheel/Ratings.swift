@@ -29,12 +29,13 @@ struct RatingStars: View {
 
 /// What the wheel changes: five bullets, of which the first turn into stars.
 struct RatingBar: View {
+    @Environment(\.screenStyle) private var style
     let rating: Int
 
     var body: some View {
         HStack(spacing: 12) {
             ForEach(1...5, id: \.self) { i in
-                if i <= rating { Image(systemName: "star.fill").font(.system(size: 15)).foregroundStyle(glass(ScreenColor.barFill)) }
+                if i <= rating { Image(systemName: "star.fill").font(.system(size: 15)).foregroundStyle(glass(style.barFill)) }
                 else { Circle().fill(ScreenColor.barLine).frame(width: 5, height: 5) }
             }
             .frame(width: 17)

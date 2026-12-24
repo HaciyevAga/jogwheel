@@ -11,6 +11,7 @@ nonisolated private let pictures = ProcessInfo.processInfo.environment["SNAPSHOT
     let model: PlayerModel = {
         let model = PlayerModel(music: AppleMusicApp(bundleID: "io.github.haciyevaga.not-an-app"))
         model.typeface = ProcessInfo.processInfo.environment["FONT"].flatMap(Typeface.init) ?? .chicago
+        model.player = .named(ProcessInfo.processInfo.environment["PLAYER"])
         model.power.battery = Battery([["Type": "InternalBattery", "Current Capacity": 80, "Max Capacity": 100, "Power Source State": "Battery Power"]])
         return model
     }()

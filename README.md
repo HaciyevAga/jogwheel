@@ -45,9 +45,11 @@ No account, no tracking, no third-party code. Free and open source.
   </tr>
 </table>
 
-It comes in silver, black and gray:
+There are two players. The **Classic** comes in silver, black and gray:
 
 <p align="center"><img src="docs/images/jogwheel.webp" width="650" alt="Three players side by side in silver, black and gray. They show the main menu, a list of albums with covers, and the song that is playing."></p>
+
+The **Short** is a smaller player with the same screen. It comes in silver, black, blue, green, pink and red. Switch between them in **Settings > Player**.
 
 ### What works with what
 
@@ -84,7 +86,7 @@ Needs macOS 15 or later, on a Mac with Apple silicon or Intel.
 | See more commands | Keep the centre button pressed | |
 | Switch off | Keep the bottom of the ring pressed | |
 
-Spin the wheel faster to speed through long lists; in your own music, a large letter shows where you are. Your albums show their covers, four to a screen. Turn the clicking sound off with **Clicker** in Settings. **Color** in Settings changes the body to silver, black or gray.
+Spin the wheel faster to speed through long lists; in your own music, a large letter shows where you are. Your albums show their covers, four to a screen. Turn the clicking sound off with **Clicker** in Settings. **Player** in Settings switches to the other player, and **Color** changes its body. Each player remembers its own color.
 
 ## Guide
 
@@ -99,7 +101,7 @@ On Now Playing, the wheel changes the volume. Press the centre button to move th
 
 With your own files, the centre button goes on to the stars, where the wheel rates the song, and to the lyrics, if the file has any.
 
-Click the **Hold** switch on the top edge to switch the wheel and buttons off, so nothing happens by accident. Drag the body to move the player. Show, hide and quit are in the menu bar.
+Click the **Hold** switch on the top edge, or on the bottom edge of the Short, to switch the wheel and buttons off, so nothing happens by accident. Drag the body to move the player. Show, hide and quit are in the menu bar.
 
 Choose what the main menu shows in **Settings > Main Menu**. Everything under Extras, such as Games or Calendars, can have a place of its own there too. The lettering is Chicago, from the first iPods; **Font** in Settings changes it to Helvetica, as on the iPod classic. The battery in the title bar is your Mac's.
 
@@ -179,7 +181,7 @@ These are in Settings, and change how your own files sound. Videos follow only t
 - **Voice Memos** records with your Mac's microphone. You can pause, play, delete, and show a recording in Finder. Switching Jogwheel off saves the recording and ends it.
 - **Games** has Solitaire, Rebound, a brick game where the wheel moves the paddle, and Song Quiz, which asks about the songs in your own files.
 
-**Settings > Reset Settings** puts every setting back to how it was at first. Your folders, playlists, ratings, places in audiobooks, Spotify login and whatever you saved in Extras stay.
+**Settings > Reset Settings** puts every setting back to how it was at first, and brings back the Classic. Your folders, playlists, ratings, places in audiobooks, Spotify login and whatever you saved in Extras stay.
 
 </details>
 

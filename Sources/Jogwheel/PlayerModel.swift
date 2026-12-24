@@ -47,8 +47,16 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle, ratin
     var choice = SourceChoice(rawValue: UserDefaults.standard.string(forKey: "source") ?? "") ?? .auto {
         didSet { UserDefaults.standard.set(choice.rawValue, forKey: "source"); update() }
     }
-    var color = BodyColor(rawValue: UserDefaults.standard.string(forKey: "bodyColor") ?? "") ?? .silver {
-        didSet { UserDefaults.standard.set(color.rawValue, forKey: "bodyColor") }
+    var player = Player.named(UserDefaults.standard.string(forKey: "player")) {
+        didSet { UserDefaults.standard.set(player.id, forKey: "player"); onPlayer() }
+    }
+    /// Every player's own color. Up to 0.5 there was only the classic, and its color was saved alone.
+    var colors = UserDefaults.standard.dictionary(forKey: "bodyColor") as? [String: String] ?? UserDefaults.standard.string(forKey: "bodyColor").map { ["classic": $0] } ?? [:] {
+        didSet { UserDefaults.standard.set(colors, forKey: "bodyColor") }
+    }
+    var color: BodyColor {
+        get { player.color(colors[player.id]) }
+        set { colors[player.id] = newValue.id }
     }
     var keepOnTop = UserDefaults.standard.object(forKey: "keepOnTop") as? Bool ?? true {
         didSet { UserDefaults.standard.set(keepOnTop, forKey: "keepOnTop"); onKeepOnTop(keepOnTop) }
@@ -74,6 +82,8 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle, ratin
     }
 
     @ObservationIgnored var onKeepOnTop: (Bool) -> Void = { _ in }
+    /// Fits the window to the player that was picked.
+    @ObservationIgnored var onPlayer: () -> Void = {}
     @ObservationIgnored var playClick: () -> Void = {}
     @ObservationIgnored var chooseFolder: () -> Void = {}
     @ObservationIgnored var chooseMediaFolder: (FileLibrary) -> Void = { _ in }
@@ -243,7 +253,7 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle, ratin
 
     func press(_ button: WheelButton) {
         if stopsAlarm(button) { return }
-        guard !isLocked else { return show("Hold is on. Click the switch on the top edge to turn it off.") }
+        guard !isLocked else { return show("Hold is on. Click the switch on the \(player.hold == .top ? "top" : "bottom") edge to turn it off.") }
         if backlight.wakes() { return }
         backlight.light()
         if lockTakes(button) || popupTakes(button) || searchTakes(button) || coverFlowTakes(button) || mediaTakes(button) || extraTakes(button) { return }
@@ -455,9 +465,11 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle, ratin
         case .source:
             return SourceChoice.allCases.map { c in Row(title: c.title, detail: c == choice ? "✓" : "") { [self] in choice = c } }
         case .color:
-            return BodyColor.allCases.map { c in Row(title: c.title, detail: c == color ? "✓" : "") { [self] in color = c } }
+            return player.colors.map { c in choice(c.title, c.id == color.id) { [self] in color = c } }
+        case .player:
+            return Player.all.map { p in choice(p.title, p.id == player.id) { [self] in player = p } }
         case .settings:
-            var rows = [link("About", .about), link("Color", .color, detail: color.title), row(.appleMusic), row(.spotify), row(.source),
+            var rows = [link("About", .about), link("Player", .player, detail: player.title), link("Color", .color, detail: color.title), row(.appleMusic), row(.spotify), row(.source),
                         Row(title: "Shuffle", detail: files.shuffle.title) { [self] in files.shuffle = files.shuffle.following },
                         Row(title: "Repeat", detail: files.repeatMode.title) { [self] in files.repeatMode = files.repeatMode.following },
                         link("Main Menu", .mainMenu), link("Music Menu", .browse(.musicMenu)), volumeLimitRow,
