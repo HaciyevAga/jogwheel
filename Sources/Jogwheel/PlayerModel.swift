@@ -29,10 +29,13 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle, ratin
         didSet {
             if path.screen != oldValue.screen { files.volumeTrial = path.screen == .volumeLimit ? files.volume : nil }
             mediaMoved()
+            if (path.layout == .side) != (oldValue.layout == .side) { onTurn() }
         }
     }
     /// How the screen is laid out right now.
     var layout: ScreenLayout { path.layout }
+    /// Of the player as it stands or lies.
+    var windowSize: CGSize { layout == .side ? CGSize(width: player.size.height, height: player.size.width) : player.size }
     /// Without a title above it. The Tall's Now Playing brings its own.
     var isFullScreen: Bool { path.screen.isFullScreen || layout.isTall && path.screen == .nowPlaying && nowPlaying != nil }
     var popup: Popup?
@@ -93,6 +96,8 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle, ratin
     @ObservationIgnored var onKeepOnTop: (Bool) -> Void = { _ in }
     /// Fits the window to the player that was picked.
     @ObservationIgnored var onPlayer: () -> Void = {}
+    /// Lays the player on its side, or stands it up again.
+    @ObservationIgnored var onTurn: () -> Void = {}
     @ObservationIgnored var playClick: () -> Void = {}
     @ObservationIgnored var chooseFolder: () -> Void = {}
     @ObservationIgnored var chooseMediaFolder: (FileLibrary) -> Void = { _ in }

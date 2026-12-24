@@ -5,6 +5,8 @@ nonisolated enum ScreenLayout: Hashable, Sendable {
     case classic
     /// The Tall, with or without the preview panel below its main menu.
     case tall(panel: Bool)
+    /// The Tall on its side. That is almost the classic's screen, so it shows the classic's layouts.
+    case side
 
     static let panel = 55.0
 
@@ -12,6 +14,7 @@ nonisolated enum ScreenLayout: Hashable, Sendable {
         switch self {
         case .classic: CGSize(width: 226, height: 170)
         case .tall: CGSize(width: 168, height: 263)
+        case .side: CGSize(width: 263, height: 168)
         }
     }
     var isTall: Bool { if case .tall = self { true } else { false } }

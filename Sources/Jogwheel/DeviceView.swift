@@ -124,6 +124,8 @@ struct WheelView: View {
     let model: PlayerModel, size: Double
     /// The centre button, as a share of the wheel.
     var hub = WheelGeometry.hub
+    /// Turned a quarter to the left, with the player.
+    var lies = false
     /// The lettering is laid out for the classic's wheel.
     private var scale: Double { size / 168 }
     private var finish: Finish { model.color.finish }
@@ -148,7 +150,8 @@ struct WheelView: View {
             Circle().inset(by: -1.25).stroke(vertical(.black.opacity(0.15), .white.opacity(0.75 * finish.shine)), lineWidth: 0.75)
             wheel.rotation3DEffect(.degrees(held == nil || held == .select || reduceMotion ? 0 : 5), axis: (x: -tilt.y, y: tilt.x, z: 0), perspective: 0.6)
                 .animation(held == nil ? .spring(duration: 0.28, bounce: 0.35) : .easeOut(duration: 0.06), value: held)
-            WheelInput(hub: hub, onTurn: { model.spin($0) }, onPress: model.press, onHold: { held = $0 }, onLongPress: model.hold)
+                .rotationEffect(.degrees(lies ? -90 : 0))
+            WheelInput(hub: hub, lies: lies, onTurn: { model.spin($0) }, onPress: model.press, onHold: { held = $0 }, onLongPress: model.hold)
         }
         .frame(width: size, height: size)
         .accessibilityRepresentation {

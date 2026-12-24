@@ -20,6 +20,11 @@ import Testing
         #expect(panel.fits(.main) == 9 && plain.fits(.main) == 11 && panel.fits(.songs) == 11 && panel.fits(.albums) == 6)
         #expect(abs(panel.rowHeight(on: .main) * 9 + ScreenLayout.panel - panel.height) < 1e-9 && abs(plain.rowHeight(on: .main) * 11 - plain.height) < 1e-9)
         #expect(panel.fits(.media(.album(nil))) % panel.columns(.media(.album(nil))) == 0)
+        // On its side it shows what the classic shows.
+        for screen in [Screen.main, .songs, .albums, .media(.album(nil)), .extra(.clocks), .extra(.quiz)] {
+            #expect(ScreenLayout.side.fits(screen) == screen.fits && ScreenLayout.classic.fits(screen) == screen.fits && ScreenLayout.side.columns(screen) == screen.columns)
+        }
+        #expect(ScreenLayout.side.size == CGSize(width: panel.size.height, height: panel.size.width))
     }
 
     @Test func theSelectionStaysVisibleWhenRowsChange() {
@@ -53,7 +58,26 @@ import Testing
         }
     }
 
-    @Test func theCentreButtonIsLarger() {
+    @Test func itLiesDownForWideScreensOnly() async throws {
+        await tall { model in
+            model.library.show(songs)
+            var turns = 0
+            model.onTurn = { turns += 1 }
+            #expect(model.layout == .tall(panel: true) && model.windowSize == Player.tall.size)
+            model.open(.music); model.open(.browse(.coverFlow))
+            #expect(turns == 1 && model.layout == .side && model.windowSize == CGSize(width: Player.tall.size.height, height: Player.tall.size.width))
+            model.press(.select); #expect(turns == 1 && model.layout == .side)  // the turned cover
+            model.press(.menu); model.press(.menu); #expect(turns == 2 && model.layout.isTall && model.path.screen == .music)
+            model.open(.browse(.coverFlow)); _ = model.hold(.menu); #expect(turns == 4 && model.layout.isTall)
+            model.open(.extra(.rebound)); #expect(turns == 4 && model.layout.isTall)
+            model.open(.extra(.solitaire)); #expect(turns == 5 && model.layout == .side)
+            _ = model.hold(.menu); #expect(turns == 6)
+            model.player = .classic
+            model.open(.browse(.coverFlow)); #expect(turns == 6 && model.layout == .classic)
+        }
+    }
+
+    @Test func theWheelTurnsWithThePlayer() {
         let wheel = WheelInput.InputView(frame: CGRect(x: 0, y: 0, width: 150, height: 150))
         wheel.hub = 0.484
         var pressed: [WheelButton] = []
@@ -70,5 +94,35 @@ import Testing
         // Top, right, bottom, left, and inside the larger centre button.
         for (x, y) in [(75, 140), (140, 75), (75, 10), (10, 75), (105, 75)] as [(Double, Double)] { click(x, y) }
         #expect(pressed == [.menu, .next, .playPause, .previous, .select])
+        (pressed, wheel.lies) = ([], true)
+        for (x, y) in [(10, 75), (75, 140), (140, 75), (75, 10), (75, 105)] as [(Double, Double)] { click(x, y) }
+        #expect(pressed == [.menu, .next, .playPause, .previous, .select])
+    }
+
+    @Test(arguments: [true, false]) func theWindowTurnsAndComesBack(reducesMotion: Bool) async throws {
+        try await tall { model in
+            model.library.show(songs)
+            let panel = DevicePanel(model: model), display = try #require(NSScreen.main).visibleFrame
+            defer { panel.orderOut(nil) }
+            panel.reducesMotion = { reducesMotion }
+            // Near the left edge there is only room to stand, so it has to move over.
+            for x in [display.midX.rounded(), display.minX] {
+                panel.setFrame(CGRect(origin: CGPoint(x: x, y: (display.midY - 200).rounded()), size: Player.tall.size), display: true)
+                panel.orderFrontRegardless()
+                let stood = panel.frame
+                model.open(.browse(.coverFlow))
+                #expect(reducesMotion == (panel.frame.size == model.windowSize) && panel.hasShadow == reducesMotion)
+                try await Task.sleep(for: .milliseconds(150))
+                if !reducesMotion { #expect(panel.frame.width == panel.frame.height && panel.frame.width > 510, "room for every angle") }
+                try await Task.sleep(for: .milliseconds(reducesMotion ? 0 : 550))
+                #expect(panel.frame.size == model.windowSize && model.layout == .side && display.contains(panel.frame) && panel.hasShadow)
+                if x > display.minX { #expect(abs(panel.frame.midX - stood.midX) <= 1 && abs(panel.frame.midY - stood.midY) <= 1) }
+                model.press(.menu)
+                // Changing one's mind halfway is fine too.
+                if !reducesMotion { try await Task.sleep(for: .milliseconds(150)); model.open(.browse(.coverFlow)); try await Task.sleep(for: .milliseconds(150)); model.press(.menu) }
+                try await Task.sleep(for: .milliseconds(reducesMotion ? 100 : 700))
+                #expect(panel.frame == stood && panel.hasShadow, "\(panel.frame), not \(stood)")
+            }
+        }
     }
 }

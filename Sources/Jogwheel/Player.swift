@@ -9,7 +9,7 @@ struct Player {
     let size: CGSize
     /// The first is the one it comes in.
     let colors: [BodyColor]
-    /// Its screen is higher than it is wide.
+    /// Its screen is higher than it is wide. The player lies down for what needs a wide one.
     var isTall = false
     let view: (PlayerModel) -> AnyView
 

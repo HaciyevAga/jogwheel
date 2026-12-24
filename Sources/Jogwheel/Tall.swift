@@ -32,28 +32,34 @@ extension Player {
     }
 }
 
+/// Upright, or on its side with the wheel on the right. Both are laid out as they are seen rather than rotated,
+/// so that covers, videos and the wheel work the same way. DevicePanel turns from one to the other.
 struct TallBody: View {
     static let front = CGSize(width: 217, height: 510)
     private static let glass = CGPoint(x: 16.5, y: 17), wheel = CGPoint(x: 33.5, y: 321), hold = (start: 22.0, width: 17.0)
     let model: PlayerModel
 
     var body: some View {
-        let target = 12.0
+        let lies = model.layout == .side, front = lies ? CGSize(width: Self.front.height, height: Self.front.width) : Self.front
+        let glass = lies ? CGPoint(x: Self.glass.y, y: Self.glass.x) : Self.glass, wheel = lies ? CGPoint(x: Self.wheel.y, y: Self.wheel.x) : Self.wheel
+        // The switch is on the top edge, near the left. That corner is the lower left one when the player lies.
+        let hold = lies ? Self.front.width - Self.hold.start - Self.hold.width : Self.hold.start, target = 12.0
         ZStack(alignment: .topLeading) {
-            Display(model: model, border: CGSize(width: 8, height: 8)).offset(x: Self.glass.x, y: Self.glass.y)
-            WheelView(model: model, size: 150, hub: 0.484).offset(x: Self.wheel.x, y: Self.wheel.y)
+            Display(model: model, border: CGSize(width: 8, height: 8)).id(model.layout).offset(x: glass.x, y: glass.y)
+            WheelView(model: model, size: 150, hub: 0.484, lies: lies).offset(x: wheel.x, y: wheel.y)
         }
-        .frame(width: Self.front.width, height: Self.front.height, alignment: .topLeading)
-        .background { metal.gesture(WindowDragGesture()) }
-        .padding(.top, HoldSwitch.lip)
+        .frame(width: front.width, height: front.height, alignment: .topLeading)
+        .background { metal(lies: lies).gesture(WindowDragGesture()) }
+        .padding(lies ? .leading : .top, HoldSwitch.lip)
         .background(alignment: .topLeading) {
             HoldSwitch(isOn: model.isLocked, finish: model.color.finish, width: Self.hold.width)
-                .padding(.leading, Self.hold.start)
+                .turned(lies, from: CGSize(width: Self.hold.width, height: HoldSwitch.lip + 1))
+                .padding(lies ? .top : .leading, hold)
         }
         // Easier to hit than the four points you see.
         .overlay(alignment: .topLeading) {
-            Color.clear.frame(width: Self.hold.width + target, height: target).contentShape(.rect)
-                .padding(.leading, Self.hold.start - target / 2)
+            Color.clear.frame(width: lies ? target : Self.hold.width + target, height: lies ? Self.hold.width + target : target).contentShape(.rect)
+                .padding(lies ? .top : .leading, hold - target / 2)
                 .onTapGesture { model.isLocked.toggle() }
                 .help(model.isLocked ? "Hold is on" : "Hold: switches the wheel and buttons off")
                 .accessibilityRepresentation { Toggle("Hold", isOn: Bindable(model).isLocked) }
@@ -61,15 +67,23 @@ struct TallBody: View {
     }
 
     /// Polished and curved from side to side: dark at both edges, with a streak of light that ends sharply.
-    private var metal: some View {
+    private func metal(lies: Bool) -> some View {
         let finish = model.color.finish, shell = RoundedRectangle(cornerRadius: 5, style: .continuous), (light, middle, shade, edge) = (finish.body[0], finish.body[1], finish.body[2], finish.body[3])
         return ZStack {
             LinearGradient(stops: [(edge, 0), (middle, 0.045), (shade, 0.2), (middle, 0.45), (light, 0.75), (middle, 0.78), (shade, 0.9), (edge, 1)].map { .init(color: $0, location: $1) },
                            startPoint: .leading, endPoint: .trailing)
             grain.opacity(finish.shine * 0.3)
         }
+        .turned(lies, from: Self.front)
         .clipShape(shell)
         .overlay { shell.strokeBorder(vertical(finish.edge), lineWidth: 0.75) }
         .contentShape(shell)
+    }
+}
+
+private extension View {
+    /// A drawing of this size, turned a quarter to the left with the player.
+    @ViewBuilder func turned(_ lies: Bool, from size: CGSize) -> some View {
+        if lies { frame(width: size.width, height: size.height).rotationEffect(.degrees(-90)).frame(width: size.height, height: size.width) } else { self }
     }
 }

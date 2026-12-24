@@ -156,13 +156,16 @@ nonisolated struct Solitaire: Sendable {
 struct SolitaireView: View {
     let model: PlayerModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    private static let card = CGSize(width: 28, height: 37), step = 31.6, left = 4.2, top = 5.0, columns = 48.0
+    private static let card = CGSize(width: 28, height: 37), top = 5.0, columns = 48.0
+    /// From one column to the next, and what is left at the sides.
+    private var step: Double { 31.6 * model.layout.size.width / ScreenLayout.classic.size.width }
+    private var left: Double { (model.layout.size.width - 6 * step - Self.card.width) / 2 }
 
     private struct Spot: Identifiable { var id: Card, x: Double, y: Double, isOpen: Bool, isLit = false, isHeld = false }
 
     /// Where every visible card lies, from back to front.
     private func spots(_ game: Solitaire) -> [Spot] {
-        func x(_ column: Int) -> Double { Self.left + Double(column) * Self.step }
+        func x(_ column: Int) -> Double { left + Double(column) * step }
         let inHand = game.held.map(game.cards) ?? []
         var spots = game.stock.suffix(1).map { Spot(id: $0, x: x(0), y: Self.top, isOpen: false) }
         spots += game.waste.suffix(2).map { Spot(id: $0, x: x(1), y: Self.top, isOpen: true) }
@@ -211,7 +214,7 @@ struct SolitaireView: View {
                         if i == 0 { Image(systemName: "arrow.counterclockwise") } else if i > 2 { Image(systemName: Card(suit: i - 3, rank: 1).symbol) }
                     }
                     .font(.system(size: 12, weight: .bold)).foregroundStyle(.white.opacity(0.35))
-                    .offset(x: Self.left + Double(i) * Self.step, y: Self.top)
+                    .offset(x: left + Double(i) * step, y: Self.top)
             }
             ForEach(spots(game)) { spot in
                 CardView(card: spot.id, isOpen: spot.isOpen, isLit: spot.isLit).frame(width: Self.card.width, height: Self.card.height)
@@ -219,7 +222,7 @@ struct SolitaireView: View {
                     .offset(x: spot.x, y: spot.y)
             }
             if game.cursor == .stock, !game.isWon {
-                RoundedRectangle(cornerRadius: 3).strokeBorder(ScreenColor.pick, lineWidth: 2).frame(width: Self.card.width, height: Self.card.height).offset(x: Self.left, y: Self.top)
+                RoundedRectangle(cornerRadius: 3).strokeBorder(ScreenColor.pick, lineWidth: 2).frame(width: Self.card.width, height: Self.card.height).offset(x: left, y: Self.top)
             }
         }
         .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: game.cursor)

@@ -45,6 +45,9 @@ nonisolated enum Screen: Hashable, Sendable {
     /// Without a title above it.
     var isFullScreen: Bool { if case .media(let screen) = self { screen.isFullScreen } else { false } }
 
+    /// Made for a wide screen.
+    var isWide: Bool { self == .media(.video) || self == .extra(.solitaire) }
+
     /// Rows on the classic's screen. Those with covers are taller.
     var fits: Int {
         switch self {
@@ -134,10 +137,12 @@ struct Row {
 nonisolated struct MenuPath: Equatable, Sendable {
     private struct Place: Equatable { var row = 0, top = 0 }
 
+    /// Of the player while it stands.
     var upright = ScreenLayout.classic {
         didSet { for i in places.indices where upright != oldValue { places[i] = place(at: places[i].row, on: stack[i], from: places[i].top) } }
     }
-    var layout: ScreenLayout { upright }
+    /// The Tall lies on its side for these.
+    var layout: ScreenLayout { upright.isTall && (isCoverFlow || screen.isWide) ? .side : upright }
 
     private(set) var stack: [Screen] = [.main]
     private var places = [Place()]

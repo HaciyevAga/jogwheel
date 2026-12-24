@@ -5,7 +5,9 @@ import SwiftUI
 
 /// Where a cover stands. Zero is the middle, 1 the first on the right; fractions are on the way.
 nonisolated struct CoverPlace {
-    static let side = 90.0, top = 12.0
+    static let side = 90.0
+    /// Below the title. The Tall's guide has its covers a little lower.
+    static func top(_ layout: ScreenLayout) -> Double { layout == .side ? 17 : 12 }
     /// How far the eye is from the screen. It looks at the middle of the whole screen.
     static let eye = 160.0
     /// Covers further away than this are behind others or outside the screen.
@@ -162,7 +164,7 @@ struct CoverRow: NSViewRepresentable {
 
         init(covers: FlowCovers, at place: Int, layout: ScreenLayout = .classic) {
             self.covers = covers
-            (size, top) = (CGSize(width: layout.size.width, height: layout.height), CoverPlace.top)
+            (size, top) = (CGSize(width: layout.size.width, height: layout.height), CoverPlace.top(layout))
             glide = Glide(at: Double(place))
             super.init(frame: CGRect(origin: .zero, size: size))
             wantsLayer = true
@@ -328,7 +330,7 @@ struct CoverFlowView: View {
             }
             .frame(width: width, height: height)
             .rotation3DEffect(.degrees(turn < 0.5 ? turn * 180 : turn * 180 - 180), axis: (x: 0, y: 1, z: 0), perspective: 0.5)
-            .padding(.top, between(CoverPlace.top, model.layout.size.height - 165))
+            .padding(.top, between(CoverPlace.top(model.layout), model.layout.size.height - 165))
         }
     }
 
