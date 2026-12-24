@@ -100,6 +100,8 @@ nonisolated enum WheelGeometry {
 /// Mouse and trackpad input for the wheel. Drawing happens in SwiftUI underneath.
 struct WheelInput: NSViewRepresentable {
     var hub = WheelGeometry.hub
+    /// The player lies on its side, a quarter turned to the left, so Menu is on the left.
+    var lies = false
     var onTurn: (Int) -> Void
     var onPress: (WheelButton) -> Void
     /// The button under the pointer while it is down, or nil once it is let go or starts turning.
@@ -108,10 +110,11 @@ struct WheelInput: NSViewRepresentable {
     var onLongPress: (WheelButton) -> Bool
 
     func makeNSView(context: Context) -> InputView { InputView() }
-    func updateNSView(_ view: InputView, context: Context) { view.hub = hub; view.onTurn = onTurn; view.onPress = onPress; view.onHold = onHold; view.onLongPress = onLongPress }
+    func updateNSView(_ view: InputView, context: Context) { view.hub = hub; view.lies = lies; view.onTurn = onTurn; view.onPress = onPress; view.onHold = onHold; view.onLongPress = onLongPress }
 
     final class InputView: NSView {
         var hub = WheelGeometry.hub
+        var lies = false
         var onTurn: (Int) -> Void = { _ in }
         var onPress: (WheelButton) -> Void = { _ in }
         var onHold: (WheelButton?) -> Void = { _ in }
@@ -131,7 +134,8 @@ struct WheelInput: NSViewRepresentable {
 
         private func offset(_ event: NSEvent) -> (x: Double, y: Double) {
             let p = convert(event.locationInWindow, from: nil)
-            return (p.x - bounds.midX, p.y - bounds.midY)
+            let (x, y) = (p.x - bounds.midX, p.y - bounds.midY)
+            return lies ? (-y, x) : (x, y)
         }
 
         override func mouseDown(with event: NSEvent) {

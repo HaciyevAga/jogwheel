@@ -32,6 +32,7 @@ struct Finish {
 struct ScreenStyle {
     var highlight = [Color(hex: 0x3DB6E5), Color(hex: 0x0E9DD5), Color(hex: 0x0388CD)]
     var highlightLines = [Color(hex: 0x9ADDF8), Color(hex: 0x154E83)]  // above and below
+    var titleBar = [Color(hex: 0xFAFBFD), Color(hex: 0xA4ACAE)]
     var playIcon = [Color(hex: 0x4DD7FB), Color(hex: 0x1F6FAE)]  // from the middle outward
     var barFill = [Color(hex: 0x87ABFF), Color(hex: 0x6AA0F8), Color(hex: 0x3D89EB), Color(hex: 0x5CBBFF)]
     var barReflection = Color(hex: 0xDCEFFC)
@@ -45,8 +46,7 @@ extension EnvironmentValues { @Entry var screenStyle = ScreenStyle() }
 
 /// The same on every player.
 enum ScreenColor {
-    static let titleBar = [Color(hex: 0xFAFBFD), Color(hex: 0xA4ACAE)]
-    // From here on, measured from the pictures in Apple's guide.
+    // Measured from the pictures in Apple's guide.
     static let titleLine = Color(hex: 0x6A6A6A)
     static let background = Color.white
     static let quietText = Color(hex: 0x4A4A4A)
@@ -80,6 +80,17 @@ enum ScreenColor {
     static let bricks = [[Color(hex: 0xF2766B), Color(hex: 0xC93A2E)], [Color(hex: 0xF9B25E), Color(hex: 0xE07F17)], [Color(hex: 0xF7DF6A), Color(hex: 0xD9B31A)],
                          [Color(hex: 0x8FD67A), Color(hex: 0x4B9E37)], [Color(hex: 0x74B9F2), Color(hex: 0x2E7CC6)]]  // from the top row down
     static let pick = Color(hex: 0xFFC21A)  // around the card the wheel is on
+    // The Tall's Now Playing, and the menu that drops over it.
+    static let playingTop = [Color(hex: 0x585858), Color(hex: 0x020202)]
+    static let playingBottom = [Color(hex: 0x5E5C5D), Color(hex: 0x2E2E2C)]
+    static let playingText = Color(hex: 0xB4B4B4)
+    static let playingBar = [Color(hex: 0xFCFDFF), Color(hex: 0xEDF1F0)]
+    static let playingFill = [Color(hex: 0xD4E3FF), Color(hex: 0x5580CE), Color(hex: 0x6CA7EB)]
+    static let playingMark = Color(hex: 0x4982DB)  // the diamond and the stars
+    static let playingChoice = [Color(hex: 0x252525), Color(hex: 0x6A6869)]
+    static let playingChosen = [Color(hex: 0xC2C2C2), Color(hex: 0x5A5859)]
+    static let drop = [Color(hex: 0x52544F), Color(hex: 0x222222)]
+    static let dropLines = [Color(hex: 0x555555), Color(hex: 0x4C4C4C)]
 }
 
 /// Shiny glass: two shades above the middle, two below, and a hard line between them.

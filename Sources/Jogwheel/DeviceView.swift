@@ -112,7 +112,7 @@ struct Display: View {
     var body: some View {
         let glass = RoundedRectangle(cornerRadius: 5.5, style: .continuous)
         ScreenView(model: model)
-            .frame(width: ScreenView.size.width, height: ScreenView.size.height)
+            .frame(width: model.layout.size.width, height: model.layout.size.height)
             .overlay { Rectangle().strokeBorder(.black.opacity(0.5), lineWidth: 1.5).blur(radius: 1.5).allowsHitTesting(false) }
             .clipShape(.rect(cornerRadius: 1.5))
             .padding(.horizontal, border.width).padding(.vertical, border.height)
@@ -145,7 +145,8 @@ struct HoldSwitch: View {
     static let lip = 4.0
     let isOn: Bool
     let finish: Finish
-    let edge: VerticalEdge, width: Double
+    var edge = VerticalEdge.top
+    let width: Double
 
     var body: some View {
         let isTop = edge == .top, metal = Alignment(horizontal: .leading, vertical: isTop ? .bottom : .top), tip = isTop ? 1.5 : 0, foot = 1.5 - tip
@@ -166,8 +167,10 @@ struct WheelView: View {
     let model: PlayerModel, size: Double
     /// The centre button, as a share of the wheel.
     var hub = WheelGeometry.hub
-    /// How large the lettering is, next to the classic's.
-    var lettering = 1.0
+    /// How large the lettering is, next to the classic's, and how far from the wheel's edge.
+    var lettering = 1.0, inset = 14.0
+    /// Turned a quarter to the left, with the player.
+    var lies = false
     private var finish: Finish { model.color.finish }
     @State private var held: WheelButton?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -190,7 +193,8 @@ struct WheelView: View {
             Circle().inset(by: -1.25).stroke(vertical(.black.opacity(0.15), .white.opacity(0.75 * finish.shine)), lineWidth: 0.75)
             wheel.rotation3DEffect(.degrees(held == nil || held == .select || reduceMotion ? 0 : 5), axis: (x: -tilt.y, y: tilt.x, z: 0), perspective: 0.6)
                 .animation(held == nil ? .spring(duration: 0.28, bounce: 0.35) : .easeOut(duration: 0.06), value: held)
-            WheelInput(hub: hub, onTurn: { model.spin($0) }, onPress: model.press, onHold: { held = $0 }, onLongPress: model.hold)
+                .rotationEffect(.degrees(lies ? -90 : 0))
+            WheelInput(hub: hub, lies: lies, onTurn: { model.spin($0) }, onPress: model.press, onHold: { held = $0 }, onLongPress: model.hold)
         }
         .frame(width: size, height: size)
         .accessibilityRepresentation {
@@ -216,10 +220,10 @@ struct WheelView: View {
             Circle().fill(LinearGradient(colors: [.black.opacity(0.16), .clear], startPoint: UnitPoint(x: 0.5 + tilt.x / 2, y: 0.5 + tilt.y / 2), endPoint: .center))
                 .opacity(tilt == (0, 0) ? 0 : 1)
             Group {
-                Text("MENU").font(.custom("Helvetica Neue", fixedSize: 10 * lettering).weight(.medium)).kerning(0.5 * lettering).offset(y: 14 - size / 2)
-                Image(systemName: "backward.end.alt.fill").offset(x: 17 - size / 2)
-                Image(systemName: "forward.end.alt.fill").offset(x: size / 2 - 17)
-                HStack(spacing: 3.5 * lettering) { Image(systemName: "play.fill"); Image(systemName: "pause.fill") }.offset(y: size / 2 - 14)
+                Text("MENU").font(.custom("Helvetica Neue", fixedSize: 10 * lettering).weight(.medium)).kerning(0.5 * lettering).offset(y: inset - size / 2)
+                Image(systemName: "backward.end.alt.fill").offset(x: inset + 3 - size / 2)
+                Image(systemName: "forward.end.alt.fill").offset(x: size / 2 - inset - 3)
+                HStack(spacing: 3.5 * lettering) { Image(systemName: "play.fill"); Image(systemName: "pause.fill") }.offset(y: size / 2 - inset)
             }
             .font(.system(size: 9 * lettering, weight: .regular))
             .foregroundStyle(finish.labels)
@@ -256,20 +260,22 @@ struct CoverView: View {
 }
 
 struct ScreenView: View {
-    nonisolated static let size = CGSize(width: 226, height: 170)  // 4:3, like the 320 x 240 original
     let model: PlayerModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// The top menus give half the screen to the current cover.
-    private var isSplit: Bool { (model.path.screen == .main || model.path.screen == .music) && !model.extras.isCovering }
+    private var isSplit: Bool { model.layout == .classic && (model.path.screen == .main || model.path.screen == .music) && !model.extras.isCovering }
+    /// The Tall has them below its main menu.
+    private var hasPanel: Bool { model.layout == .tall(panel: true) && model.path.screen == .main && !model.extras.isCovering }
 
     var body: some View {
         HStack(spacing: 0) {
             VStack(spacing: 0) {
                 // An alarm or the lock needs its title, also over a video.
-                if !model.path.screen.isFullScreen || model.extras.isCovering { TitleBar(model: model, isSplit: isSplit) }
+                if !model.isFullScreen || model.extras.isCovering { TitleBar(model: model, isSplit: isSplit) }
                 Group {
                     switch model.path.screen {
+                    case .nowPlaying where model.isFullScreen: TallNowPlaying(model: model)
                     case .nowPlaying where model.bar == .lyrics: LyricsView(model: model)
                     case .nowPlaying: NowPlayingView(model: model)
                     case .volumeLimit: VolumeLimitView(model: model)
@@ -284,6 +290,7 @@ struct ScreenView: View {
                 .id(model.path.pages)
                 .transition(reduceMotion ? .identity : .push(from: model.goingBack ? .leading : .trailing))
                 .clipped()
+                if hasPanel { PreviewPanel(model: model).transition(reduceMotion ? .identity : .move(edge: .bottom)) }
             }
             if isSplit {
                 MenuCover(model: model)
@@ -305,7 +312,9 @@ struct ScreenView: View {
             }
         }
         .overlay(alignment: .bottom) { if model.isTyping { SearchBar(model: model).padding(.bottom, 15) } }
-        .overlay { if let popup = model.popup { PopupView(model: model, popup: popup) } }
+        .overlay {
+            if let popup = model.popup { if model.layout.isTall { TallPopup(model: model, popup: popup) } else { PopupView(model: model, popup: popup) } }
+        }
         .overlay { ScreenShade(model: model) }
         .overlay(alignment: .bottom) {
             if let message = model.message {
@@ -315,12 +324,13 @@ struct ScreenView: View {
                     .background(.black.opacity(0.82))
             }
         }
+        .environment(\.layout, model.layout)
     }
 }
 
 /// The menu's title, then Hold, play and battery. Like the original's, but two points taller so the letters fit.
 struct TitleBar: View {
-    static let height = 16.0
+    nonisolated static let height = 16.0
     let model: PlayerModel, isSplit: Bool
     /// The time needs the space beside the title.
     private var isCentered: Bool { model.player.screen.centersNowPlaying && model.path.screen == .nowPlaying && !model.extras.isCovering && !model.extras.clocks.inTitle }
@@ -340,7 +350,7 @@ struct TitleBar: View {
         .padding(.leading, 5).padding(.trailing, 2.5)
         .frame(height: Self.height)
         .overlay { if isCentered { model.label(model.title, 11) } }
-        .background(vertical(ScreenColor.titleBar))
+        .background(vertical(model.player.screen.titleBar))
         .overlay(alignment: .bottom) { ScreenColor.titleLine.frame(height: 0.5) }
     }
 }
@@ -348,10 +358,11 @@ struct TitleBar: View {
 /// An album's cover, at the left edge of its row.
 private struct RowCover: View {
     let song: Track, covers: SmallCovers
+    @Environment(\.layout) private var layout
 
     var body: some View {
         CoverView(image: covers.images[song] ?? nil, note: 18)
-            .frame(width: MenuView.albumHeight, height: MenuView.albumHeight).clipped()
+            .frame(width: layout.coverHeight, height: layout.coverHeight).clipped()
             .task(id: song) {
                 // Rows that fly past while the wheel spins aren't worth reading a file for.
                 try? await Task.sleep(for: .milliseconds(80))
@@ -374,20 +385,20 @@ struct RowHighlight: View {
 /// A pale symbol where other rows have a cover, as in the iPod's search results.
 private struct RowIcon: View {
     let name: String
+    @Environment(\.layout) private var layout
 
     var body: some View {
-        vertical(ScreenColor.rowIcon[0], ScreenColor.rowIcon[1]).frame(width: MenuView.albumHeight, height: MenuView.albumHeight)
+        vertical(ScreenColor.rowIcon[0], ScreenColor.rowIcon[1]).frame(width: layout.coverHeight, height: layout.coverHeight)
             .overlay { Image(systemName: name).font(.system(size: 18, weight: .medium)).foregroundStyle(ScreenColor.rowIcon[2]) }
             .accessibilityHidden(true)
     }
 }
 
 struct MenuView: View {
-    static let rowHeight = 19.0, albumHeight = 38.5  // 55 of the original's pixels, so that four fill the screen
     let model: PlayerModel
 
     var body: some View {
-        let rows = model.rows, selected = model.path.selected, fits = model.path.fits, height = rows.first?.isTall == true ? Self.albumHeight : Self.rowHeight
+        let rows = model.rows, selected = model.path.selected, fits = model.path.fits, height = rows.first?.isTall == true ? model.layout.coverHeight : model.layout.rowHeight(on: model.path.screen)
         let first = model.path.top(of: rows.count)
         VStack(alignment: .leading, spacing: 0) {
             ForEach(first..<min(first + fits, rows.count), id: \.self) { i in
@@ -401,7 +412,7 @@ struct MenuView: View {
                             if !row.detail.isEmpty { model.label(row.detail, 11, .regular).opacity(on ? 1 : 0.6) }
                         }
                         .lineLimit(1)
-                    } else { model.label(row.title).lineLimit(1).layoutPriority(1) }
+                    } else { model.label(row.title).lineLimit(1).minimumScaleFactor(model.layout.isTall && row.opens && !row.detail.isEmpty ? 0.8 : 1).layoutPriority(1) }
                     Spacer(minLength: 5)
                     if !row.detail.isEmpty, !row.isTall {
                         // Short ones stay whole next to a long title, rather than shrink to "S…".

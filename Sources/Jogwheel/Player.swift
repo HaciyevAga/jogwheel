@@ -11,10 +11,12 @@ struct Player {
     let colors: [BodyColor]
     /// The edge with the Hold switch.
     var hold = VerticalEdge.top
+    /// Its screen is higher than it is wide. The player lies down for what needs a wide one.
+    var isTall = false
     var screen = ScreenStyle()
     let view: (PlayerModel) -> AnyView
 
-    static let all = [classic, short]
+    static let all = [classic, short, tall]
 
     static func named(_ id: String?) -> Player { all.first { $0.id == id } ?? classic }
     func color(_ id: String?) -> BodyColor { colors.first { $0.id == id } ?? colors[0] }

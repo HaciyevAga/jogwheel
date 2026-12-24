@@ -465,9 +465,9 @@ import Testing
         #expect(brightness(gray.wheel).max()! < brightness(gray.body.dropLast()).min()!)
     }
     @Test func pickingAColorIsRemembered() throws {
-        let saved = UserDefaults.standard.object(forKey: "bodyColor")
-        defer { UserDefaults.standard.set(saved, forKey: "bodyColor") }
-        UserDefaults.standard.removeObject(forKey: "bodyColor")
+        let keys = ["player", "bodyColor"], saved = keys.map { UserDefaults.standard.object(forKey: $0) }
+        defer { for (key, value) in zip(keys, saved) { UserDefaults.standard.set(value, forKey: key) } }
+        keys.forEach(UserDefaults.standard.removeObject)
         let model = PlayerModel()
         #expect(model.color.id == "silver")
         model.open(.settings)

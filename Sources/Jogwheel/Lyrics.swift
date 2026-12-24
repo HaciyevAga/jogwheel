@@ -61,8 +61,10 @@ nonisolated extension AudioTags {
     var oneLine = 14.0
     /// Exactly one line. The typefaces differ, and an error would add up over a long song.
     var line: Double { height / max(1, (height / oneLine).rounded()) }
+    /// The height there is for them.
+    var room = 146.0
     /// What fits of whole lines, so that none is cut.
-    var visible: Double { max(line, 1) * (146 / max(line, 1)).rounded(.down) }
+    var visible: Double { max(line, 1) * (room / max(line, 1)).rounded(.down) }
     @ObservationIgnored private var path: String?
 
     /// `onNone` is called when this song has no lyrics.

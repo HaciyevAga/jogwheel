@@ -6,6 +6,9 @@ import SwiftUI
     private(set) var picture: CGImage?
     /// None of the albums it tried has a cover.
     private(set) var isEmpty = true
+    /// Three beside each other, for the Tall's preview panel.
+    private(set) var row: [CGImage] = []
+    @ObservationIgnored private var oldest = 0
     @ObservationIgnored private var albums: [Album] = []
     @ObservationIgnored private var waiting: [Album] = []
 
@@ -14,6 +17,7 @@ import SwiftUI
         guard albums != self.albums else { return }
         self.albums = albums
         waiting = []
+        row = []
         isEmpty = albums.isEmpty
         if isEmpty { picture = nil }
     }
@@ -24,11 +28,18 @@ import SwiftUI
         for _ in 0..<min(albums.count, 30) {
             if waiting.isEmpty { waiting = albums.shuffled() }
             guard let song = waiting.removeLast().songs.first else { continue }
-            let found = await Task.detached(priority: .utility) { await AudioTags.smallCover(path: song.path, side: Int(ScreenView.size.height) * 2) }.value
+            let found = await Task.detached(priority: .utility) { await AudioTags.smallCover(path: song.path, side: Int(ScreenLayout.classic.size.height) * 2) }.value
             guard !Task.isCancelled else { return }
             if let found { picture = found; return }
         }
         isEmpty = picture == nil
+    }
+
+    /// Fills the row, then changes one cover at a time.
+    func nextInRow() async {
+        await next()
+        guard !Task.isCancelled, let picture else { return }
+        if row.count < 3 { row.append(picture) } else { row[oldest] = picture; oldest = (oldest + 1) % 3 }
     }
 }
 
@@ -43,7 +54,7 @@ struct MenuCover: View {
             else if let cover = model.artwork?.cgImage(forProposedRect: nil, context: nil, hints: nil) { Drift(picture: cover, still: reduceMotion).id(model.artwork) }
             else { CoverView(image: nil) }
         }
-        .frame(width: ScreenView.size.width / 2, height: ScreenView.size.height).clipped()
+        .frame(width: ScreenLayout.classic.size.width / 2, height: ScreenLayout.classic.size.height).clipped()
         .onChange(of: model.library.albums, initial: true) { _, albums in model.slideshow.use(albums) }
     }
 }
@@ -93,7 +104,7 @@ private struct Drift: NSViewRepresentable {
 
         private func show(_ picture: CGImage, fades: Bool) {
             guard let layer else { return }
-            let slide = CALayer(), side = ScreenView.size.height, half = side / 2, ends = [half, ScreenView.size.width / 2 - half]
+            let slide = CALayer(), screen = ScreenLayout.classic.size, side = screen.height, half = side / 2, ends = [half, screen.width / 2 - half]
             slide.contents = picture
             slide.contentsGravity = .resizeAspectFill
             slide.minificationFilter = .trilinear

@@ -35,7 +35,9 @@ final class PhotoPictures {
         }
     }
 
-    private let side: Int, kept = NSCache<NSString, CGImage>()
+    /// Another size starts over.
+    var side: Int { didSet { if side != oldValue { kept.removeAllObjects() } } }
+    private let kept = NSCache<NSString, CGImage>()
     private let readers = (0..<4).map { _ in Reader() }
     private var turn = 0
 
@@ -103,9 +105,9 @@ struct PhotoGrid: View {
     let model: PlayerModel, album: PhotoAlbum
 
     var body: some View {
-        let photos = album.photos, selected = model.path.selected, first = model.path.top(of: photos.count), fits = Self.columns * Self.lines
+        let photos = album.photos, selected = model.path.selected, first = model.path.top(of: photos.count), fits = model.path.fits, columns = model.layout.columns(model.path.screen), lines = fits / columns
         let shown = Array(photos[min(first, photos.count)..<min(first + fits, photos.count)])
-        let width = (ScreenView.size.width - 8) / Double(Self.columns), height = (ScreenView.size.height - 16) / Double(Self.lines)
+        let width = (model.layout.size.width - 8) / Double(columns), height = model.layout.height / Double(lines)
         ZStack(alignment: .topLeading) {
             ForEach(Array(shown.enumerated()), id: \.element) { i, photo in
                 let on = first + i == selected
@@ -119,12 +121,12 @@ struct PhotoGrid: View {
                     .contentShape(.rect)
                     .onTapGesture { if !model.isLocked { model.move(to: first + i) }; model.press(.select) }
                     .accessibilityElement().accessibilityLabel(photo.name).accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
-                    .offset(x: Double(i % Self.columns) * width, y: Double(i / Self.columns) * height)
+                    .offset(x: Double(i % columns) * width, y: Double(i / columns) * height)
                     .zIndex(on ? 1 : 0)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .overlay(alignment: .trailing) { if photos.count > fits { ScrollStrip(first: first / Self.columns, fits: Self.lines, count: (photos.count + Self.columns - 1) / Self.columns) } }
+        .overlay(alignment: .trailing) { if photos.count > fits { ScrollStrip(first: first / columns, fits: lines, count: (photos.count + columns - 1) / columns) } }
         .task(id: first) {
             // The next lines in both directions, once the wheel rests.
             try? await Task.sleep(for: .milliseconds(200))

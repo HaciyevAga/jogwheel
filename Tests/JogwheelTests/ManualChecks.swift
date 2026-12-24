@@ -8,7 +8,7 @@ import Testing
 /// Off by default. Set AUDIO_DIR to a folder of tagged songs, SNAPSHOT_DIR to save pictures of the screens (ONLY=sound for those whose name has "sound";
 /// those of the Extras menu are in ExtrasPictures.swift), PHOTOS_DIR to spin through a folder of many photos and measure it,
 /// MUSIC_CHECK=1 to read and quietly play your first Music playlist, WINDOW_CHECK=1 to briefly open the player over your windows,
-/// PLAYER=classic to picture another player than the classic, by its id,
+/// PLAYER=tall to picture another player than the classic, by its id,
 /// README_DIR to remake the README's pictures and videos (see ReadmePictures below).
 nonisolated private func folder(_ name: String) -> URL? { ProcessInfo.processInfo.environment[name].map { URL(fileURLWithPath: $0) } }
 
@@ -310,6 +310,13 @@ nonisolated private func folder(_ name: String) -> URL? { ProcessInfo.processInf
         try await screen(.settings, row: 1, "settings")
         battery(80, "AC Power", charging: true)
         try await screen(.settings, row: 99, "settings-end")
+        if model.player.isTall {
+            for group in SettingsGroup.allCases { try await screen(.settingsGroup(group), "settings-\(group)") }
+            let hadPanel = model.previewPanel
+            model.previewPanel = false
+            try await shot("main-without-panel")
+            model.previewPanel = hadPanel
+        }
         battery(100, "AC Power")
         try await screen(.mainMenu, row: 1, "main-menu-choices")
         try await screen(.about, "about")
@@ -336,6 +343,7 @@ nonisolated private func folder(_ name: String) -> URL? { ProcessInfo.processInf
         try await shot("playing-shuffle")
         model.turn(1)
         try await shot("playing-shuffle-albums")
+        if model.player.isTall { model.press(.menu); #expect(model.hold(.select)); try await shot("playing-hold-centre") }
         model.press(.menu); model.press(.menu)
         try await soundPictures(of: model, shot)
         model.isLocked = true
@@ -359,6 +367,15 @@ nonisolated private func folder(_ name: String) -> URL? { ProcessInfo.processInf
     }
 }
 
+extension PlayerModel {
+    /// Highlights a row of Settings, in whichever of its menus this player has it.
+    fileprivate func openSettings(at title: String) {
+        open(.settings)
+        if player.isTall, let group = SettingsGroup.allCases.first(where: { settingsRows($0).contains { $0.title == title } }) { open(.settingsGroup(group)) }
+        move(to: rows.firstIndex { $0.title == title }!)
+    }
+}
+
 extension ManualChecks {
     /// The equalizer, the volume limit and so on. A song from a file is loaded.
     private func soundPictures(of model: PlayerModel, _ shot: (String, NSColor?) async throws -> Void) async throws {
@@ -366,11 +383,11 @@ extension ManualChecks {
         defer { for (key, value) in zip(keys, before) { UserDefaults.standard.set(value, forKey: key) } }
         model.files.equalizer = .rock
         model.files.volumeLimit = 100
-        model.open(.settings); model.move(to: model.rows.firstIndex { $0.title == "Volume Limit" }!)
+        model.openSettings(at: "Volume Limit")
         try await shot("sound-settings", nil)
         model.rows.first { $0.title == "EQ" }!.action()
         try await shot("sound-equalizer", nil)
-        model.press(.menu); model.move(to: model.rows.firstIndex { $0.title == "Clicker" }!)
+        model.press(.menu); model.openSettings(at: "Clicker")
         try await shot("sound-settings-more", nil)
         model.open(.volumeLimit); model.turn(5)
         try await shot("sound-volume-limit", nil)
@@ -536,7 +553,8 @@ extension ManualChecks {
 
         home()
         try await shot("media-main", nil)
-        model.open(.settings); model.move(to: model.rows.firstIndex { $0.title == "Brightness" }!)
+        if model.player.isTall { model.move(to: model.rows.firstIndex { $0.title == "Photos" }!); try await shot("media-main-photos", nil); model.move(to: 0) }
+        model.openSettings(at: "Brightness")
         try await shot("media-settings", nil)
         open(.brightness)
         try await shot("media-brightness", nil)
@@ -873,7 +891,7 @@ extension ManualChecks {
             var angle = 90.0
             touch(.leftMouseDown, angle, 0.7)
             while ContinuousClock.now - begin < .seconds(seconds) {
-                let bricks = game.bricks.map { Rebound.frame($0).midX }.reduce(0, +) / Double(max(1, game.bricks.count))
+                let bricks = game.bricks.map { game.box(of: $0).midX }.reduce(0, +) / Double(max(1, game.bricks.count))
                 let goal = 90 + (game.ball.x + (bricks < game.ball.x ? 7 : -7) - start) / Rebound.stride * 15
                 angle += (goal - angle) * 0.15
                 touch(.leftMouseDragged, angle, 0.7)

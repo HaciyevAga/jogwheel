@@ -36,12 +36,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         panel.show()
     }
 
+    /// A video that is being recorded is finished first.
+    func applicationShouldTerminate(_ app: NSApplication) -> NSApplication.TerminateReply {
+        model.stopFilming()
+        let camera = model.media.camera
+        guard camera.state != .idle else { return .terminateNow }
+        Task {
+            for _ in 0..<50 where camera.state != .idle { try? await Task.sleep(for: .milliseconds(100)) }
+            app.reply(toApplicationShouldTerminate: true)
+        }
+        return .terminateLater
+    }
     func applicationWillTerminate(_ notification: Notification) { model.stop() }
     func applicationShouldHandleReopen(_ app: NSApplication, hasVisibleWindows: Bool) -> Bool { panel?.show(); return false }
 
     func toggle() {
         guard let panel else { return }
-        if panel.isVisible { panel.orderOut(nil) } else { panel.show() }
+        if panel.isVisible { model.stopFilming(); panel.orderOut(nil) } else { panel.show() }
     }
 
     private func chooseFolder() {
@@ -80,7 +91,7 @@ final class DevicePanel: NSPanel {
 
     init(model: PlayerModel) {
         self.model = model
-        super.init(contentRect: NSRect(origin: .zero, size: model.player.size), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        super.init(contentRect: NSRect(origin: .zero, size: model.windowSize), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         title = "Jogwheel"
         isOpaque = false
         backgroundColor = .clear
@@ -88,19 +99,82 @@ final class DevicePanel: NSPanel {
         hidesOnDeactivate = false
         level = model.keepOnTop ? .floating : .normal
         collectionBehavior = [.fullScreenAuxiliary]
-        contentView = NSHostingView(rootView: DeviceView(model: model))
+        let content = NSHostingView(rootView: DeviceView(model: model))
+        content.sizingOptions = []  // or it takes away the room that the player needs to turn
+        contentView = content
         let restored = setFrameUsingName("Device")
         setFrameAutosaveName("Device")
-        setContentSize(model.player.size)
+        // It lay on its side when the app was quit. Now it stands again, around the same middle.
+        if restored, frame.width > frame.height, model.windowSize.width < model.windowSize.height { setFrame(Self.frame(for: model.windowSize, around: CGPoint(x: frame.midX, y: frame.midY), in: display), display: false) }
+        setContentSize(model.windowSize)
         // Also covers a display that is no longer connected.
         if !restored || !NSScreen.screens.contains(where: { $0.visibleFrame.intersects(frame) }) { center() }
         model.onPlayer = { [weak self] in self?.fit() }
+        model.onTurn = { [weak self] in self?.turn() }
     }
 
     /// Takes the size of the player that was just picked.
     private func fit() {
-        setFrame(Self.frame(for: model.player.size, replacing: frame, in: (screen ?? .main)?.visibleFrame ?? frame), display: true)
+        setFrame(Self.frame(for: model.windowSize, replacing: frame, in: display), display: true)
         invalidateShadow()
+    }
+    private var display: CGRect { (screen ?? .main)?.visibleFrame ?? frame }
+
+    // MARK: Turning
+
+    /// Where the player stood before it lay down, and where it lies.
+    private var stood: (at: CGRect, lies: CGRect)?
+    /// Where it is going while it turns.
+    private var landing: CGRect?
+    private var turns = 0
+    var reducesMotion = { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
+
+    /// Turns the player around its middle, onto its side or back. The new picture is there at once, still turned the old way, just like a real screen in the hand.
+    /// Only the finished layer turns, so nothing is drawn again on the way.
+    private func turn() {
+        let lies = model.layout == .side, before = landing ?? frame, size = model.windowSize
+        var after = Self.frame(for: size, around: CGPoint(x: before.midX, y: before.midY), in: display)
+        // Back to the same place, unless it was moved meanwhile.
+        if !lies, let stood, stood.lies == before, stood.at.size == size { after = stood.at }
+        stood = lies ? (before, after) : nil
+        turns += 1
+        guard isVisible, !reducesMotion(), let layer = contentView?.layer else { return land(after) }
+        landing = after
+        // Room for every angle. SwiftUI keeps the player in the middle.
+        let room = (size.width * size.width + size.height * size.height).squareRoot().rounded(.up) + 2
+        hasShadow = false
+        setFrame(CGRect(x: after.midX - room / 2, y: after.midY - room / 2, width: room, height: room), display: true)
+        let way = Self.turning(from: lies ? -.pi / 2 : .pi / 2, shifted: CGSize(width: before.midX - after.midX, height: before.midY - after.midY), in: room)
+        CATransaction.begin()
+        CATransaction.setCompletionBlock { [weak self, turns] in MainActor.assumeIsolated { if self?.turns == turns { self?.land(after) } } }
+        layer.add(way, forKey: "turn")
+        CATransaction.commit()
+    }
+
+    private func land(_ place: CGRect) {
+        landing = nil
+        contentView?.layer?.removeAnimation(forKey: "turn")
+        setFrame(place, display: true)
+        hasShadow = true
+        invalidateShadow()
+    }
+
+    /// Around the middle of the layer, whose own zero is in a corner. In small steps, because between two matrices Core Animation wouldn't follow a circle.
+    private static func turning(from angle: Double, shifted: CGSize, in room: Double) -> CAKeyframeAnimation {
+        let way = CAKeyframeAnimation(keyPath: "transform"), steps = 30
+        way.values = (0...steps).map { step in
+            let along = Double(step) / Double(steps), left = 1 - along * along * (3 - 2 * along)  // starts and ends gently
+            let turned = CATransform3DConcat(CATransform3DMakeTranslation(-room / 2, -room / 2, 0), CATransform3DMakeRotation(angle * left, 0, 0, 1))
+            return NSValue(caTransform3D: CATransform3DConcat(turned, CATransform3DMakeTranslation(room / 2 + shifted.width * left, room / 2 + shifted.height * left, 0)))
+        }
+        way.duration = 0.45
+        return way
+    }
+
+    /// Around the same middle, unless that would reach past the display.
+    static func frame(for size: CGSize, around middle: CGPoint, in display: CGRect) -> CGRect {
+        CGRect(x: max(display.minX, min(middle.x - size.width / 2, display.maxX - size.width)).rounded(), y: max(display.minY, min(middle.y - size.height / 2, display.maxY - size.height)).rounded(),
+               width: size.width, height: size.height)
     }
 
     /// The middle of the top edge stays where it was, and with it the player's screen, unless the new size would reach past the display.

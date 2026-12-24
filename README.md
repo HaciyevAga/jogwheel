@@ -45,11 +45,15 @@ No account, no tracking, no third-party code. Free and open source.
   </tr>
 </table>
 
-There are two players. The **Classic** comes in silver, black and gray:
+There are three players. The **Classic** comes in silver, black and gray:
 
 <p align="center"><img src="docs/images/jogwheel.webp" width="650" alt="Three players side by side in silver, black and gray. They show the main menu, a list of albums with covers, and the song that is playing."></p>
 
-The **Short** is a smaller player with the same screen. It comes in silver, black, blue, green, pink and red. Switch between them in **Settings > Player**.
+The **Short** is a smaller player with the same screen. It comes in silver, black, blue, green, pink and red.
+
+The **Tall** is narrow, with a tall screen, in nine colors. It lies down on its side for Cover Flow and videos, and records videos with your Mac's camera.
+
+Switch between them in **Settings > Player**.
 
 ### What works with what
 
@@ -86,7 +90,7 @@ Needs macOS 15 or later, on a Mac with Apple silicon or Intel.
 | See more commands | Keep the centre button pressed | |
 | Switch off | Keep the bottom of the ring pressed | |
 
-Spin the wheel faster to speed through long lists; in your own music, a large letter shows where you are. Your albums show their covers, four to a screen. Turn the clicking sound off with **Clicker** in Settings. **Player** in Settings switches to the other player, and **Color** changes its body. Each player remembers its own color.
+Spin the wheel faster to speed through long lists; in your own music, a large letter shows where you are. Your albums show their covers. Turn the clicking sound off with **Clicker** in Settings. **Player** in Settings switches to another player, and **Color** changes its body. Each player remembers its own color.
 
 ## Guide
 
@@ -110,6 +114,18 @@ Choose what the main menu shows in **Settings > Main Menu**. Everything under Ex
 **Source**, in Settings, is normally Auto, which follows whichever app is playing. If two apps play at once, macOS decides which one you see.
 
 Switched off, Jogwheel pauses and its screen is black. Any button wakes it. **Settings > Backlight** darkens the screen by itself when you haven't used the wheel for a while; normally it stays on. **Settings > Brightness** makes it dimmer.
+
+</details>
+
+<details>
+<summary><b>The Tall</b></summary>
+
+Choose **Tall** in **Settings > Player**. It does everything the classic does, with the same settings, and remembers a color of its own.
+
+- **On its side:** Cover Flow, videos, Solitaire and Video Camera turn the player on its side, with the wheel on the right. When you leave them, it stands up again. The wheel and its buttons turn along, so Menu is then on the left. With **Reduce Motion** on in your Mac's Accessibility settings, it changes without turning.
+- **Preview panel:** below the main menu, covers from your library come by, or your photos while Photos is highlighted. **Settings > General > Main Menu** switches it off.
+- **Settings** has menus of its own for General, Playback and Music. For example, Clicker and Brightness are under General, EQ is under Playback, and Source and your music folders are under Music.
+- **Video Camera**, in the main menu, records with your Mac's camera and microphone. Press the centre button to start, and again to stop. Menu goes to the **Camera Roll** with your recordings, which are also under Videos > Camera Videos. Keep the centre button pressed on a recording to delete it, delete all of them, or show it in Finder. A recording ends when it reaches 2 GB. Leaving the camera, switching Jogwheel off or hiding it saves the recording and ends it.
 
 </details>
 
@@ -181,7 +197,7 @@ These are in Settings, and change how your own files sound. Videos follow only t
 - **Voice Memos** records with your Mac's microphone. You can pause, play, delete, and show a recording in Finder. Switching Jogwheel off saves the recording and ends it.
 - **Games** has Solitaire, Rebound, a brick game where the wheel moves the paddle, and Song Quiz, which asks about the songs in your own files.
 
-**Settings > Reset Settings** puts every setting back to how it was at first, and brings back the Classic. Your folders, playlists, ratings, places in audiobooks, Spotify login and whatever you saved in Extras stay.
+**Settings > Reset Settings** puts every setting back to how it was at first, and brings back the Classic. Your folders, playlists, ratings, places in audiobooks, Spotify login, recorded videos and whatever you saved in Extras stay.
 
 </details>
 
@@ -208,6 +224,7 @@ The remote works without this. To browse playlists you need Spotify Premium and 
 - In Music it can play and read your library, but not change it.
 - Asks for your calendars when you first open Extras > Calendars. macOS calls this full access, because it has no permission for reading alone. Jogwheel only reads them. If you decline, everything else works. To allow it later, go to System Settings > Privacy & Security > Calendars.
 - Asks for the microphone when you first open Extras > Voice Memos, and only listens while you record. To allow it later, go to System Settings > Privacy & Security > Microphone.
+- Asks for the camera, and for the microphone if it hasn't yet, when you first open Video Camera. The camera is only on while you see its picture, and the microphone only listens while you record. If you decline the microphone, your videos have no sound. To allow the camera later, go to System Settings > Privacy & Security > Camera.
 - Your calendars and recordings never leave your Mac. Deleted recordings go to the Trash.
 - Your Spotify login is read-only and stored in your Mac's keychain. Disconnect Spotify in Settings deletes it.
 - Has no third-party code. The Chicago typeface is [ChicagoFLF](https://fontlibrary.org/font/chicagoflf) by Robin Casady, in the public domain.

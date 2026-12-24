@@ -3,7 +3,7 @@ import Foundation
 nonisolated enum Screen: Hashable, Sendable {
     case main, nowPlaying, music, playlists, artists, artist(String), albums, album(String, by: String?), songs
     case appleMusic, applePlaylist(id: String, name: String)
-    case spotify, liked, playlist(id: String, name: String, uri: String), source, settings, about, player, color, mainMenu
+    case spotify, liked, playlist(id: String, name: String, uri: String), source, settings, settingsGroup(SettingsGroup), about, player, color, mainMenu
     case extra(Extra)
     case equalizer, volumeLimit, audiobooks, audiobook(Track), bookSpeed
     case browse(Browse)
@@ -27,6 +27,7 @@ nonisolated enum Screen: Hashable, Sendable {
         case .playlist(_, let name, _): name
         case .source: "Source"
         case .settings: "Settings"
+        case .settingsGroup(let group): group.title
         case .about: "About"
         case .player: "Player"
         case .color: "Color"
@@ -44,7 +45,10 @@ nonisolated enum Screen: Hashable, Sendable {
     /// Without a title above it.
     var isFullScreen: Bool { if case .media(let screen) = self { screen.isFullScreen } else { false } }
 
-    /// Rows on one screen. Those with covers are taller.
+    /// Made for a wide screen.
+    var isWide: Bool { self == .media(.video) || self == .media(.camera) || self == .extra(.solitaire) }
+
+    /// Rows on the classic's screen. Those with covers are taller.
     var fits: Int {
         switch self {
         case .albums, .artist: 4
@@ -60,10 +64,11 @@ nonisolated enum Screen: Hashable, Sendable {
 
 /// What the main menu can show, in this order. The user picks in Settings > Main Menu.
 nonisolated enum MainItem: String, CaseIterable, Sendable {
-    case music, coverFlow, playlists, artists, albums, songs, genres, composers, compilations, audiobooks, search, videos, photos, appleMusic, spotify, source
+    case music, coverFlow, playlists, artists, albums, songs, genres, composers, compilations, audiobooks, search, videos, photos, videoCamera, appleMusic, spotify, source
     case extras, clocks, calendars, alarms, games, notes, screenLock, stopwatch, voiceMemos, settings, shuffleSongs, nowPlaying
     /// As many as fit without scrolling. Source is in Settings.
-    static let standard: Set = [music, playlists, videos, photos, extras, settings, shuffleSongs, nowPlaying]
+    /// Only the Tall has a Video Camera, and room for one more.
+    static let standard: Set = [music, playlists, videos, photos, videoCamera, extras, settings, shuffleSongs, nowPlaying]
     /// The user's main menu, with the standard items that didn't exist yet when it was saved. Otherwise a new version would hide what it adds.
     static var savedMenu: Set<Self> {
         guard let saved = UserDefaults.standard.stringArray(forKey: "mainMenu") else { return standard }
@@ -91,6 +96,7 @@ nonisolated enum MainItem: String, CaseIterable, Sendable {
         case .search: "Search"
         case .videos: "Videos"
         case .photos: "Photos"
+        case .videoCamera: "Video Camera"
         case .appleMusic: "Apple Music"
         case .spotify: "Spotify"
         case .source: "Source"
@@ -133,11 +139,18 @@ struct Row {
 nonisolated struct MenuPath: Equatable, Sendable {
     private struct Place: Equatable { var row = 0, top = 0 }
 
+    /// Of the player while it stands.
+    var upright = ScreenLayout.classic {
+        didSet { for i in places.indices where upright != oldValue { places[i] = place(at: places[i].row, on: stack[i], from: places[i].top) } }
+    }
+    /// The Tall lies on its side for these.
+    var layout: ScreenLayout { upright.isTall && (isCoverFlow || screen.isWide) ? .side : upright }
+
     private(set) var stack: [Screen] = [.main]
     private var places = [Place()]
     var screen: Screen { stack.last! }
     var selected: Int { places.last!.row }
-    var fits: Int { screen.fits }
+    var fits: Int { layout.fits(screen) }
     /// What the screen slides between. An album in Cover Flow turns around on the same page.
     var pages: [Screen] { stack.filter { if case .browse(.turned) = $0 { false } else { true } } }
     var isCoverFlow: Bool { pages.last == .browse(.coverFlow) }
@@ -151,8 +164,12 @@ nonisolated struct MenuPath: Equatable, Sendable {
 
     /// The list only scrolls once the selection reaches the first or last row on the screen.
     mutating func select(_ row: Int, of count: Int) {
-        let row = max(0, min(row, count - 1)), line = row - row % screen.columns, top = places.last!.top
-        places[places.count - 1] = Place(row: row, top: max(line - fits + screen.columns, min(top, line)))
+        places[places.count - 1] = place(at: max(0, min(row, count - 1)), on: screen, from: places.last!.top)
+    }
+
+    private func place(at row: Int, on screen: Screen, from top: Int) -> Place {
+        let columns = layout.columns(screen), line = row - row % columns
+        return Place(row: row, top: max(line - layout.fits(screen) + columns, min(top - top % columns, line)))
     }
 
     /// Rows that arrive above the selected one push it down, so that the same row stays selected. An untouched list stays at its top.
@@ -163,5 +180,8 @@ nonisolated struct MenuPath: Equatable, Sendable {
     }
 
     /// First row to draw. A list that got shorter leaves no gap below it.
-    func top(of count: Int) -> Int { max(0, min(places.last!.top, (count + screen.columns - 1) / screen.columns * screen.columns - fits)) }
+    func top(of count: Int) -> Int {
+        let columns = layout.columns(screen)
+        return max(0, min(places.last!.top, (count + columns - 1) / columns * columns - fits))
+    }
 }

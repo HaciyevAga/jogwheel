@@ -328,7 +328,7 @@ extension PlayerModel {
             AccessibilityNotification.Announcement("Alarm. \(alarm.label)").post()
         }
         // As on the iPod, the player switches itself off. But it doesn't cut off a recording.
-        alarms.onSleep = { [weak self] in if self?.extras.memos.state != .idle { self?.pausePlaying() } else { self?.switchOff() } }
+        alarms.onSleep = { [weak self] in if self?.extras.memos.state != .idle || self?.media.camera.state != .idle { self?.pausePlaying() } else { self?.switchOff() } }
         alarms.onMissed = { [weak self, clocks = extras.clocks] alarm, time in
             self?.show("Missed alarm\(alarm.label.isEmpty ? "" : ": \(alarm.label)"), \(Clocks.day(time)) at \(clocks.time(time)). Jogwheel was closed or the Mac asleep.")
         }

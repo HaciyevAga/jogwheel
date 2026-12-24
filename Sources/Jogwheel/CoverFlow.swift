@@ -5,7 +5,9 @@ import SwiftUI
 
 /// Where a cover stands. Zero is the middle, 1 the first on the right; fractions are on the way.
 nonisolated struct CoverPlace {
-    static let side = 90.0, top = 12.0
+    static let side = 90.0
+    /// Below the title. The Tall's guide has its covers a little lower.
+    static func top(_ layout: ScreenLayout) -> Double { layout == .side ? 17 : 12 }
     /// How far the eye is from the screen. It looks at the middle of the whole screen.
     static let eye = 160.0
     /// Covers further away than this are behind others or outside the screen.
@@ -140,7 +142,7 @@ struct CoverRow: NSViewRepresentable {
     var hidesMiddle = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    func makeNSView(context: Context) -> Stage { Stage(covers: covers, at: selected) }
+    func makeNSView(context: Context) -> Stage { Stage(covers: covers, at: selected, layout: context.environment.layout) }
     func updateNSView(_ view: Stage, context: Context) {
         view.hidesMiddle = hidesMiddle
         view.pictures = pictures
@@ -150,7 +152,7 @@ struct CoverRow: NSViewRepresentable {
 
     final class Stage: NSView {
         /// Fixed, because SwiftUI gives the view its size only after the first covers stand.
-        private static let size = CGSize(width: ScreenView.size.width, height: ScreenView.size.height - TitleBar.height)
+        private let size: CGSize, top: Double
         private let covers: FlowCovers
         private let stage = CALayer()
         private var layers: [Int: CALayer] = [:]
@@ -160,12 +162,13 @@ struct CoverRow: NSViewRepresentable {
         var hidesMiddle = false
         var pictures: [String: CGImage?] = [:]
 
-        init(covers: FlowCovers, at place: Int) {
+        init(covers: FlowCovers, at place: Int, layout: ScreenLayout = .classic) {
             self.covers = covers
+            (size, top) = (CGSize(width: layout.size.width, height: layout.height), CoverPlace.top(layout))
             glide = Glide(at: Double(place))
-            super.init(frame: CGRect(origin: .zero, size: Self.size))
+            super.init(frame: CGRect(origin: .zero, size: size))
             wantsLayer = true
-            stage.frame = CGRect(origin: .zero, size: Self.size)
+            stage.frame = CGRect(origin: .zero, size: size)
             var perspective = CATransform3DIdentity
             perspective.m34 = -1 / CoverPlace.eye
             // The eye is level with the middle of the whole screen, half a title bar above the middle of this part.
@@ -227,7 +230,7 @@ struct CoverRow: NSViewRepresentable {
         private func add() -> CALayer {
             let cover = CALayer(), height = CoverPlace.side * (1 + FlowCovers.reflection)
             cover.bounds = CGRect(x: 0, y: 0, width: CoverPlace.side, height: height)
-            cover.position = CGPoint(x: Self.size.width / 2, y: Self.size.height - CoverPlace.top - height / 2)
+            cover.position = CGPoint(x: size.width / 2, y: size.height - top - height / 2)
             cover.minificationFilter = .trilinear
             cover.allowsEdgeAntialiasing = true
             stage.addSublayer(cover)
@@ -280,7 +283,7 @@ struct CoverFlowView: View {
             CoverRow(albums: albums, selected: place, covers: model.flowCovers, pictures: model.flowCovers.pictures, hidesMiddle: turned != nil || isTurning)
                 .contentShape(.rect)
                 .onTapGesture { spot in
-                    let away = CoverPlace.album(at: spot.x - ScreenView.size.width / 2)
+                    let away = CoverPlace.album(at: spot.x - model.layout.size.width / 2)
                     if turned != nil { model.press(.menu) } else if away == 0 || model.isLocked { model.press(.select) } else { model.turn(away) }
                 }
                 .accessibilityHidden(true)
@@ -305,7 +308,6 @@ struct CoverFlowView: View {
     /// One side is the cover, the other the album's songs. It grows while it turns.
     private struct Card: View, Animatable {
         static let size = CGSize(width: 186, height: 149)  // reaches the bottom of the screen
-        static let top = 5.0
         let model: PlayerModel, shown: TurnedAlbum, cover: CGImage?
         var turn: Double
         var animatableData: Double { get { turn } set { turn = newValue } }
@@ -328,11 +330,12 @@ struct CoverFlowView: View {
             }
             .frame(width: width, height: height)
             .rotation3DEffect(.degrees(turn < 0.5 ? turn * 180 : turn * 180 - 180), axis: (x: 0, y: 1, z: 0), perspective: 0.5)
-            .padding(.top, between(CoverPlace.top, Self.top))
+            .padding(.top, between(CoverPlace.top(model.layout), model.layout.size.height - 165))
         }
     }
 
     private struct Songs: View {
+        private static let rowHeight = 19.0
         let model: PlayerModel, shown: TurnedAlbum
 
         var body: some View {
@@ -354,7 +357,7 @@ struct CoverFlowView: View {
                             model.label(clock(songs[i].duration), 11).fixedSize()
                         }
                         .padding(.leading, 7).padding(.trailing, scrolls ? 11 : 7)
-                        .frame(height: MenuView.rowHeight)
+                        .frame(height: Self.rowHeight)
                         .foregroundStyle(on ? .white : .black)
                         .background { if on { RowHighlight() } else if i % 2 == 1 { ScreenColor.songStripe } }
                         .contentShape(.rect)
@@ -363,10 +366,10 @@ struct CoverFlowView: View {
                         .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
                     }
                 }
-                .frame(height: MenuView.rowHeight * Double(fits), alignment: .top)
+                .frame(height: Self.rowHeight * Double(fits), alignment: .top)
                 .overlay(alignment: .topTrailing) {
                     if scrolls {
-                        let track = MenuView.rowHeight * Double(fits), bar = max(14, track * Double(fits) / Double(songs.count))
+                        let track = Self.rowHeight * Double(fits), bar = max(14, track * Double(fits) / Double(songs.count))
                         ScreenColor.scrollTrack.frame(width: 6)
                             .overlay(alignment: .top) {
                                 Capsule().fill(vertical(model.player.screen.highlight)).frame(width: 5, height: bar)

@@ -131,12 +131,12 @@ struct MonthView: View {
     private static let letters: [String] = { var calendar = Calendar(identifier: .gregorian); calendar.locale = Clocks.locale; return calendar.shortWeekdaySymbols }()
 
     var body: some View {
-        let calendars = model.extras.calendars, calendar = Clocks.gregorian, weeks = Calendars.weeks(of: calendars.month), height = weeks.count > 5 ? 19.5 : 23.0
+        let calendars = model.extras.calendars, calendar = Clocks.gregorian, weeks = Calendars.weeks(of: calendars.month), height = model.layout.isTall ? 32 : weeks.count > 5 ? 19.5 : 23.0
         VStack(spacing: 0) {
             model.label(calendars.month.start.formatted(Date.FormatStyle(locale: Clocks.locale, calendar: calendar).month(.wide).year())).frame(height: 18)
             HStack(spacing: 0) {
                 ForEach(0..<7, id: \.self) { i in
-                    model.label(Self.letters[(calendar.firstWeekday - 1 + i) % 7], 9).foregroundStyle(ScreenColor.quietText).frame(maxWidth: .infinity)
+                    model.label(String(Self.letters[(calendar.firstWeekday - 1 + i) % 7].prefix(model.layout.isTall ? 2 : 3)), 9).foregroundStyle(ScreenColor.quietText).frame(maxWidth: .infinity)
                 }
             }
             .frame(height: 13)

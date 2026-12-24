@@ -70,6 +70,7 @@ extension PlayerModel {
             extras.memos.save()
             if path.screen == .extra(.recording) { back(to: .extra(.voiceMemos)) }
         }
+        stopFilming()
         backlight.switchOff()
         AccessibilityNotification.Announcement("Switched off. Press any button to go on.").post()
     }

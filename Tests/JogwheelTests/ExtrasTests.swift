@@ -320,7 +320,8 @@ extension CalendarSource {
     @Test func theAppSaysWhyItAsks() throws {
         let folder = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../Resources").standardized
         func read(_ name: String) throws -> [String: Any] { try #require(PropertyListSerialization.propertyList(from: Data(contentsOf: folder.appending(path: name)), format: nil) as? [String: Any]) }
-        for (text, permission) in [("NSCalendarsFullAccessUsageDescription", "com.apple.security.personal-information.calendars"), ("NSMicrophoneUsageDescription", "com.apple.security.device.audio-input")] {
+        for (text, permission) in [("NSCalendarsFullAccessUsageDescription", "com.apple.security.personal-information.calendars"), ("NSMicrophoneUsageDescription", "com.apple.security.device.audio-input"),
+                                   ("NSCameraUsageDescription", "com.apple.security.device.camera")] {
             let why = try read("Info.plist")[text] as? String, isAllowed = try read("Jogwheel.entitlements")[permission] as? Bool
             #expect(why?.isEmpty == false && isAllowed == true)
         }
@@ -508,13 +509,14 @@ extension VoiceMemos {
             ["\(model.choice)", "\(model.player.id)", "\(model.colors)", "\(model.keepOnTop)", "\(model.clicks)", "\(model.typeface)", "\(model.mainMenu.map(\.rawValue).sorted())", "\(model.files.shuffle)", "\(model.files.repeatMode)",
              "\(model.extras.clocks.hour24)", "\(model.extras.clocks.inTitle)", "\(model.extras.memos.isHighQuality)",
              "\(model.musicMenu.map(\.rawValue).sorted())", "\(model.files.equalizer)", "\(model.files.volumeLimit)", "\(model.files.soundCheck)", "\(model.files.bookSpeed)", "\(model.backlight.brightness)", "\(model.backlight.time)",
-             "\(model.media.video.fitsToScreen)", "\(model.media.show.time)", "\(model.media.show.repeats)", "\(model.media.show.shuffles)", "\(model.media.show.transition)", "\(model.media.show.music)"]
+             "\(model.media.video.fitsToScreen)", "\(model.media.show.time)", "\(model.media.show.repeats)", "\(model.media.show.shuffles)", "\(model.media.show.transition)", "\(model.media.show.music)", "\(model.previewPanel)"]
         }
         let model = PlayerModel(), fresh = settings(model)
         #expect(fresh.count == ResetSettings.keys.subtracting(["mainMenuOffered"]).count)  // which is part of mainMenu
         model.player = .test
         (model.choice, model.color, model.keepOnTop, model.clicks, model.typeface, model.mainMenu) = (.files, Player.test.color("black"), false, false, .helvetica, [.settings, .music])
         (model.files.shuffle, model.files.repeatMode) = (.songs, .one)
+        model.previewPanel = false
         model.extras.clocks.hour24.toggle(); model.extras.clocks.inTitle = true; model.extras.memos.isHighQuality = false
         (model.musicMenu, model.files.equalizer, model.files.volumeLimit, model.files.soundCheck, model.files.bookSpeed) = ([.songs], .rock, 90, true, .faster)
         (model.backlight.brightness, model.backlight.time, model.media.video.fitsToScreen) = (50, 60, true)
