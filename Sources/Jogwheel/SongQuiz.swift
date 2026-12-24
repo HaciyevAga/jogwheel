@@ -145,7 +145,7 @@ struct SongQuizView: View {
                         HStack { model.label("\(quiz.number) of \(SongQuiz.count)", 11); Spacer(); model.label("\(quiz.points)", 11) }.foregroundStyle(ScreenColor.quietText)
                         Spacer(minLength: 0)
                         HStack(spacing: 5) {
-                            if question.clip != nil { Image(systemName: "speaker.wave.2.fill").font(.system(size: 13)).foregroundStyle(ScreenColor.highlight[2]) }
+                            if question.clip != nil { Image(systemName: "speaker.wave.2.fill").font(.system(size: 13)).foregroundStyle(model.player.screen.highlight[2]) }
                             model.label(question.text).lineLimit(model.layout.isTall ? 4 : 2).multilineTextAlignment(.center)
                         }
                         Spacer(minLength: 0)
@@ -153,7 +153,7 @@ struct SongQuizView: View {
                             GeometryReader { space in
                                 ZStack(alignment: .leading) {
                                     glass(ScreenColor.bar).border(ScreenColor.barLine, width: 0.5)
-                                    glass(ScreenColor.barFill).frame(width: space.size.width * max(0, min(1, quiz.deadline.timeIntervalSince(now.date) / SongQuiz.seconds)))
+                                    glass(model.player.screen.barFill).frame(width: space.size.width * max(0, min(1, quiz.deadline.timeIntervalSince(now.date) / SongQuiz.seconds)))
                                 }
                             }
                         }

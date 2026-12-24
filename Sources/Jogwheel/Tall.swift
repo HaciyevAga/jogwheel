@@ -21,7 +21,11 @@ extension Player {
         polished("yellow", 0xFFF11C, 0xFFDE01, 0xDDAF25, 0xBD8528),
         polished("pink", 0xF18CB6, 0xE00A8A, 0xC21A6B, 0x771641),
         polished("red", 0xE83D6A, 0xDC1D30, 0xB01F22, 0x7D1410),
-    ], isTall: true) { AnyView(TallBody(model: $0)) }
+    ], isTall: true, screen: screen) { AnyView(TallBody(model: $0)) }
+
+    /// A deeper blue, measured from the pictures in the guide.
+    private static let screen = ScreenStyle(highlight: [Color(hex: 0x4C9EDA), Color(hex: 0x4385CC), Color(hex: 0x3065C1)], highlightLines: [Color(hex: 0x9FCBE6), Color(hex: 0x235391)],
+                                            titleBar: [Color(hex: 0xFBFBFB), Color(hex: 0xB6B4B5)])
 
     private static let darkWheel = [Color(hex: 0x1F2022), Color(hex: 0x17181A)]
 
@@ -46,7 +50,7 @@ struct TallBody: View {
         let hold = lies ? Self.front.width - Self.hold.start - Self.hold.width : Self.hold.start, target = 12.0
         ZStack(alignment: .topLeading) {
             Display(model: model, border: CGSize(width: 8, height: 8)).id(model.layout).offset(x: glass.x, y: glass.y)
-            WheelView(model: model, size: 150, hub: 0.484, lies: lies).offset(x: wheel.x, y: wheel.y)
+            WheelView(model: model, size: 150, hub: 0.484, lettering: 150.0 / 168, inset: 12.5, lies: lies).offset(x: wheel.x, y: wheel.y)
         }
         .frame(width: front.width, height: front.height, alignment: .topLeading)
         .background { metal(lies: lies).gesture(WindowDragGesture()) }

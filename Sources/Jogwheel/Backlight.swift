@@ -114,6 +114,7 @@ struct BrightnessBar: View {
 
 /// Glass over blue, like the bars of Now Playing.
 struct GlassBar: View {
+    @Environment(\.screenStyle) private var style
     let share: Double
     /// The diamond means the wheel is moving through the video.
     var marker = false
@@ -125,9 +126,9 @@ struct GlassBar: View {
             let filled = g.size.width * max(0, min(1, share))
             ZStack(alignment: .leading) {
                 glass(ScreenColor.bar).border(ScreenColor.barLine, width: 0.5)
-                glass(ScreenColor.barFill).frame(width: filled)
+                glass(style.barFill).frame(width: filled)
                 if marker {
-                    Rectangle().fill(.white).stroke(ScreenColor.highlight[2], lineWidth: 1.5).frame(width: 8, height: 8)
+                    Rectangle().fill(.white).stroke(style.highlight[2], lineWidth: 1.5).frame(width: 8, height: 8)
                         .rotationEffect(.degrees(45)).offset(x: filled - 4)
                 }
                 if limit < 1 { Image(systemName: "arrowtriangle.down.fill").font(.system(size: 6)).frame(width: 8).offset(x: g.size.width * limit - 4, y: -7.5) }

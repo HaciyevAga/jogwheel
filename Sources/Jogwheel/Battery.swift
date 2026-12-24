@@ -50,18 +50,19 @@ nonisolated struct Battery: Equatable, Sendable {
 
 /// The icon in the title bar, in the five states of the iPod's guide: red below 20%, part full, full, bolt, plug.
 struct BatteryIcon: View {
+    @Environment(\.screenStyle) private var style
     let battery: Battery
 
     var body: some View {
         HStack(spacing: 0) {
             ZStack(alignment: .leading) {
                 glass(ScreenColor.batteryEmpty)
-                glass(battery.level < 0.2 && !battery.isPluggedIn ? ScreenColor.batteryLow : ScreenColor.battery).frame(width: 16 * max(0.06, battery.level))
+                glass(battery.level < 0.2 && !battery.isPluggedIn ? ScreenColor.batteryLow : ScreenColor.battery).frame(width: style.battery.width * max(0.06, battery.level))
             }
-            .frame(width: 16, height: 8)
+            .frame(width: style.battery.width, height: style.battery.height)
             .overlay {
                 if battery.isPluggedIn {
-                    Image(systemName: battery.isCharging ? "bolt.fill" : "powerplug.fill").font(.system(size: 6.5, weight: .bold))
+                    Image(systemName: battery.isCharging ? "bolt.fill" : "powerplug.fill").font(.system(size: 6.5 * style.battery.height / 8, weight: .bold))
                         .foregroundStyle(ScreenColor.batterySign)
                 }
             }

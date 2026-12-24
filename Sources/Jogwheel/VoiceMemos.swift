@@ -141,7 +141,7 @@ struct RecordingView: View {
                     GeometryReader { space in
                         ZStack(alignment: .leading) {
                             glass(ScreenColor.bar).border(ScreenColor.barLine, width: 0.5)
-                            glass(ScreenColor.barFill).frame(width: space.size.width * memos.level)
+                            glass(model.player.screen.barFill).frame(width: space.size.width * memos.level)
                         }
                     }
                     .frame(height: 9).padding(.horizontal, 30)

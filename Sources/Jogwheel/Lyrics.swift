@@ -109,7 +109,7 @@ struct LyricsView: View {
                 if isLong {
                     GeometryReader { g in
                         let bar = max(14, g.size.height * lyrics.visible / lyrics.height)
-                        Capsule().fill(LinearGradient(colors: model.layout.highlight, startPoint: .top, endPoint: .bottom)).frame(width: 6, height: bar)
+                        Capsule().fill(vertical(model.player.screen.highlight)).frame(width: 6, height: bar)
                             .offset(x: 1, y: (g.size.height - bar) * lyrics.top / (lyrics.height - lyrics.visible))
                     }
                     .frame(width: 8).background(ScreenColor.scrollTrack)

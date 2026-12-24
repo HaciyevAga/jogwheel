@@ -372,7 +372,7 @@ struct CoverFlowView: View {
                         let track = Self.rowHeight * Double(fits), bar = max(14, track * Double(fits) / Double(songs.count))
                         ScreenColor.scrollTrack.frame(width: 6)
                             .overlay(alignment: .top) {
-                                Capsule().fill(LinearGradient(colors: model.layout.highlight, startPoint: .top, endPoint: .bottom)).frame(width: 5, height: bar)
+                                Capsule().fill(vertical(model.player.screen.highlight)).frame(width: 5, height: bar)
                                     .offset(y: (track - bar) * Double(shown.first) / Double(songs.count - fits))
                             }
                     }

@@ -29,27 +29,7 @@ private struct ClassicBody: View {
             WheelView(model: model, size: 168).padding(.top, 241)
         }
         .frame(width: Player.classic.size.width, height: Player.classic.size.height - HoldSwitch.lip, alignment: .top)
-        .background { metal.gesture(WindowDragGesture()) }
-        .padding(.top, HoldSwitch.lip)
-        .background(alignment: .topLeading) { HoldSwitch(isOn: model.isLocked, finish: model.color.finish).padding(.leading, 37) }
-        // Easier to hit than the four points you see.
-        .overlay(alignment: .topLeading) {
-            Color.clear.frame(width: 60, height: 12).contentShape(.rect).padding(.leading, 37)
-                .onTapGesture { model.isLocked.toggle() }
-                .help(model.isLocked ? "Hold is on" : "Hold: switches the wheel and buttons off")
-                .accessibilityRepresentation { Toggle("Hold", isOn: Bindable(model).isLocked) }
-        }
-    }
-
-    /// Light comes from above, and the bottom edge curves away from it.
-    private var metal: some View {
-        let shell = RoundedRectangle(cornerRadius: 24, style: .continuous), finish = model.color.finish
-        return ZStack {
-            LinearGradient(stops: zip(finish.body, [0, 0.5, 0.9, 1]).map { .init(color: $0, location: $1) }, startPoint: .top, endPoint: .bottom)
-            grain.opacity(finish.shine)
-        }
-        .clipShape(shell)
-        .overlay { shell.strokeBorder(vertical(finish.edge), lineWidth: 0.75) }
-        .contentShape(shell)
+        .background { Metal(finish: model.color.finish, corner: 24).gesture(WindowDragGesture()) }
+        .holdSwitch(model, leading: 37, width: 48)
     }
 }

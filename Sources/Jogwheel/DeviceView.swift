@@ -75,7 +75,32 @@ private struct Gleam: NSViewRepresentable {
 /// The player picked in Settings.
 struct DeviceView: View {
     let model: PlayerModel
-    var body: some View { model.player.view(model) }
+    var body: some View { model.player.view(model).environment(\.screenStyle, model.player.screen) }
+}
+
+/// A body's front. Light comes from above, and the bottom edge curves away from it.
+struct Metal: View {
+    let finish: Finish, corner: Double
+    /// How far the front curves away at the sides.
+    var sides = 0.0
+
+    var body: some View {
+        let shell = RoundedRectangle(cornerRadius: corner, style: .continuous)
+        ZStack {
+            LinearGradient(stops: zip(finish.body, [0, 0.5, 0.9, 1]).map { .init(color: $0, location: $1) }, startPoint: .top, endPoint: .bottom)
+            if sides > 0 {
+                HStack {
+                    LinearGradient(colors: [.black.opacity(0.2), .clear], startPoint: .leading, endPoint: .trailing).frame(width: sides)
+                    Spacer()
+                    LinearGradient(colors: [.clear, .black.opacity(0.2)], startPoint: .leading, endPoint: .trailing).frame(width: sides)
+                }
+            }
+            grain.opacity(finish.shine)
+        }
+        .clipShape(shell)
+        .overlay { shell.strokeBorder(vertical(finish.edge), lineWidth: 0.75) }
+        .contentShape(shell)
+    }
 }
 
 /// The screen, set below the metal under a sheet of glass.
@@ -98,24 +123,42 @@ struct Display: View {
     }
 }
 
-/// The switch on the top edge, seen from the front. Sliding it right uncovers an orange bar.
+extension View {
+    /// Puts the Hold switch on the edge of a player's body.
+    func holdSwitch(_ model: PlayerModel, leading: Double, width: Double) -> some View {
+        let edge = model.player.hold, corner: Alignment = edge == .top ? .topLeading : .bottomLeading
+        return padding(edge == .top ? .top : .bottom, HoldSwitch.lip)
+            .background(alignment: corner) { HoldSwitch(isOn: model.isLocked, finish: model.color.finish, edge: edge, width: width).padding(.leading, leading) }
+            // Easier to hit than the four points you see.
+            .overlay(alignment: corner) {
+                Color.clear.frame(width: width + 12, height: 12).contentShape(.rect).padding(.leading, leading)
+                    .onTapGesture { model.isLocked.toggle() }
+                    .help(model.isLocked ? "Hold is on" : "Hold: switches the wheel and buttons off")
+                    .accessibilityRepresentation { Toggle("Hold", isOn: Bindable(model).isLocked) }
+            }
+    }
+}
+
+/// The switch on the edge, seen from the front. Sliding it right uncovers an orange bar.
 struct HoldSwitch: View {
     /// It sticks out of the edge by this much.
     static let lip = 4.0
     let isOn: Bool
     let finish: Finish
-    var width = 48.0
+    var edge = VerticalEdge.top
+    let width: Double
 
     var body: some View {
-        ZStack(alignment: .bottomLeading) {
+        let isTop = edge == .top, metal = Alignment(horizontal: .leading, vertical: isTop ? .bottom : .top), tip = isTop ? 1.5 : 0, foot = 1.5 - tip
+        ZStack(alignment: metal) {
             ScreenColor.hold.frame(width: 14, height: 2.5).opacity(isOn ? 1 : 0)
-            UnevenRoundedRectangle(topLeadingRadius: 1.5, topTrailingRadius: 1.5)
-                .fill(vertical(finish.body[0], finish.body[3]))
+            UnevenRoundedRectangle(topLeadingRadius: tip, bottomLeadingRadius: foot, bottomTrailingRadius: foot, topTrailingRadius: tip)
+                .fill(vertical(finish.body[isTop ? 0 : 2], finish.body[3]))
                 .strokeBorder(vertical(finish.edge), lineWidth: 0.75)
                 .frame(width: width, height: Self.lip + 1)  // reaches behind the metal
                 .offset(x: isOn ? 9 : 0)
         }
-        .frame(height: Self.lip + 1, alignment: .bottom)
+        .frame(height: Self.lip + 1, alignment: metal)
         .animation(.easeOut(duration: 0.12), value: isOn)
     }
 }
@@ -124,10 +167,10 @@ struct WheelView: View {
     let model: PlayerModel, size: Double
     /// The centre button, as a share of the wheel.
     var hub = WheelGeometry.hub
+    /// How large the lettering is, next to the classic's, and how far from the wheel's edge.
+    var lettering = 1.0, inset = 14.0
     /// Turned a quarter to the left, with the player.
     var lies = false
-    /// The lettering is laid out for the classic's wheel.
-    private var scale: Double { size / 168 }
     private var finish: Finish { model.color.finish }
     @State private var held: WheelButton?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -177,12 +220,12 @@ struct WheelView: View {
             Circle().fill(LinearGradient(colors: [.black.opacity(0.16), .clear], startPoint: UnitPoint(x: 0.5 + tilt.x / 2, y: 0.5 + tilt.y / 2), endPoint: .center))
                 .opacity(tilt == (0, 0) ? 0 : 1)
             Group {
-                Text("MENU").font(.custom("Helvetica Neue", fixedSize: 10 * scale).weight(.medium)).kerning(0.5 * scale).offset(y: -70 * scale)
-                Image(systemName: "backward.end.alt.fill").offset(x: -67 * scale)
-                Image(systemName: "forward.end.alt.fill").offset(x: 67 * scale)
-                HStack(spacing: 3.5 * scale) { Image(systemName: "play.fill"); Image(systemName: "pause.fill") }.offset(y: 70 * scale)
+                Text("MENU").font(.custom("Helvetica Neue", fixedSize: 10 * lettering).weight(.medium)).kerning(0.5 * lettering).offset(y: inset - size / 2)
+                Image(systemName: "backward.end.alt.fill").offset(x: inset + 3 - size / 2)
+                Image(systemName: "forward.end.alt.fill").offset(x: size / 2 - inset - 3)
+                HStack(spacing: 3.5 * lettering) { Image(systemName: "play.fill"); Image(systemName: "pause.fill") }.offset(y: size / 2 - inset)
             }
-            .font(.system(size: 9 * scale, weight: .regular))
+            .font(.system(size: 9 * lettering, weight: .regular))
             .foregroundStyle(finish.labels)
             button.frame(width: size * hub, height: size * hub)
         }
@@ -289,22 +332,25 @@ struct ScreenView: View {
 struct TitleBar: View {
     nonisolated static let height = 16.0
     let model: PlayerModel, isSplit: Bool
+    /// The time needs the space beside the title.
+    private var isCentered: Bool { model.player.screen.centersNowPlaying && model.path.screen == .nowPlaying && !model.extras.isCovering && !model.extras.clocks.inTitle }
 
     var body: some View {
         // Tight, so that half a screen fits "Jogwheel" and all three icons.
         HStack(spacing: 1.5) {
-            TitleText(model: model, title: model.title, isSplit: isSplit)
+            if isCentered { Spacer(minLength: 0) } else { TitleText(model: model, title: model.title, isSplit: isSplit) }
             if model.isLocked { Image(systemName: "lock.fill").font(.system(size: 8.5)).frame(width: 7).foregroundStyle(ScreenColor.icon).accessibilityLabel("Hold is on") }
             if let now = model.nowPlaying {
                 Image(systemName: now.isPlaying ? "play.fill" : "pause.fill").font(.system(size: 9)).frame(width: 7.5)
-                    .foregroundStyle(RadialGradient(colors: ScreenColor.playIcon, center: .center, startRadius: 0, endRadius: 6))
+                    .foregroundStyle(RadialGradient(colors: model.player.screen.playIcon, center: .center, startRadius: 0, endRadius: 6))
                     .accessibilityLabel(now.isPlaying ? "Playing" : "Paused")
             }
             BatteryIcon(battery: model.power.battery)
         }
         .padding(.leading, 5).padding(.trailing, 2.5)
         .frame(height: Self.height)
-        .background(vertical(model.layout.titleBar))
+        .overlay { if isCentered { model.label(model.title, 11) } }
+        .background(vertical(model.player.screen.titleBar))
         .overlay(alignment: .bottom) { ScreenColor.titleLine.frame(height: 0.5) }
     }
 }
@@ -328,12 +374,11 @@ private struct RowCover: View {
 
 /// Behind the selected row.
 struct RowHighlight: View {
-    @Environment(\.layout) private var layout
-
+    @Environment(\.screenStyle) private var style
     var body: some View {
-        vertical(layout.highlight)
-            .overlay(alignment: .top) { layout.highlightLines[0].frame(height: 0.5) }
-            .overlay(alignment: .bottom) { layout.highlightLines[1].frame(height: 0.5) }
+        vertical(style.highlight)
+            .overlay(alignment: .top) { style.highlightLines[0].frame(height: 0.5) }
+            .overlay(alignment: .bottom) { style.highlightLines[1].frame(height: 0.5) }
     }
 }
 
@@ -405,7 +450,7 @@ struct MenuView: View {
                 let track = Double(fits) * height, bar = max(14, track * Double(fits) / Double(rows.count))
                 ZStack(alignment: .top) {
                     ScreenColor.scrollTrack
-                    Capsule().fill(vertical(model.layout.highlight)).frame(width: 6, height: bar)
+                    Capsule().fill(vertical(model.player.screen.highlight)).frame(width: 6, height: bar)
                         .offset(y: (track - bar) * Double(first) / Double(rows.count - fits))
                 }
                 .frame(width: 8, height: track)
@@ -505,11 +550,11 @@ struct NowPlayingView: View {
             let filled = g.size.width * max(0, min(1, share))
             ZStack(alignment: .topLeading) {
                 glass(ScreenColor.bar).border(ScreenColor.barLine, width: 0.5)
-                glass(ScreenColor.barFill).frame(width: filled)
-                vertical(ScreenColor.barReflection, ScreenColor.background).frame(width: filled, height: 6).offset(y: g.size.height)
+                glass(model.player.screen.barFill).frame(width: filled)
+                vertical(model.player.screen.barReflection, ScreenColor.background).frame(width: filled, height: 6).offset(y: g.size.height)
                 // The diamond means the wheel is moving through the song.
                 if marker {
-                    Rectangle().fill(.white).stroke(ScreenColor.highlight[2], lineWidth: 1.5).frame(width: 8, height: 8)
+                    Rectangle().fill(.white).stroke(model.player.screen.highlight[2], lineWidth: 1.5).frame(width: 8, height: 8)
                         .rotationEffect(.degrees(45)).offset(x: filled - 4, y: 0.5)
                 }
                 if limit < 1 { Image(systemName: "arrowtriangle.down.fill").font(.system(size: 8)).frame(width: 10).offset(x: g.size.width * limit - 5, y: -10) }
@@ -539,7 +584,7 @@ struct NowPlayingView: View {
                     model.label(mode.title, 11)
                         .foregroundStyle(picked ? .white : .black)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .background { if picked { vertical(ScreenColor.highlight) } else { glass(ScreenColor.bar) } }
+                        .background { if picked { vertical(model.player.screen.highlight) } else { glass(ScreenColor.bar) } }
                 }
             }
             .frame(height: 17)
