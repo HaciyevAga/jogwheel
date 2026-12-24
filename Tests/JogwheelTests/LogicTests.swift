@@ -459,17 +459,17 @@ import Testing
     }
     /// Easy to mix up: the black player's wheel is lighter than its body, the gray one's is darker.
     @Test func theWheelStandsOutTheRightWay() {
-        let black = BodyColor.black.finish, gray = BodyColor.gray.finish
+        let black = Player.classic.color("black").finish, gray = Player.classic.color("gray").finish
         #expect(brightness(black.wheel).min()! > brightness(black.body).max()!)
         // The bottom edge lies below the wheel.
         #expect(brightness(gray.wheel).max()! < brightness(gray.body.dropLast()).min()!)
     }
     @Test func pickingAColorIsRemembered() throws {
-        let saved = UserDefaults.standard.string(forKey: "bodyColor")
+        let saved = UserDefaults.standard.object(forKey: "bodyColor")
         defer { UserDefaults.standard.set(saved, forKey: "bodyColor") }
         UserDefaults.standard.removeObject(forKey: "bodyColor")
         let model = PlayerModel()
-        #expect(model.color == .silver)
+        #expect(model.color.id == "silver")
         model.open(.settings)
         model.move(to: try #require(model.rows.firstIndex { $0.title == "Color" && $0.detail == "Silver" && $0.opens }))
         model.press(.select)
@@ -477,10 +477,10 @@ import Testing
         #expect(model.rows.map(\.detail) == ["✓", "", ""])
         model.move(to: 1)
         model.press(.select)
-        #expect(model.color == .black && model.rows.map(\.detail) == ["", "✓", ""])
-        #expect(PlayerModel().color == .black)
+        #expect(model.color.id == "black" && model.rows.map(\.detail) == ["", "✓", ""])
+        #expect(PlayerModel().color.id == "black")
         UserDefaults.standard.set("pink", forKey: "bodyColor")
-        #expect(PlayerModel().color == .silver)
+        #expect(PlayerModel().color.id == "silver")
     }
 }
 

@@ -8,6 +8,7 @@ import Testing
 /// Off by default. Set AUDIO_DIR to a folder of tagged songs, SNAPSHOT_DIR to save pictures of the screens (ONLY=sound for those whose name has "sound";
 /// those of the Extras menu are in ExtrasPictures.swift), PHOTOS_DIR to spin through a folder of many photos and measure it,
 /// MUSIC_CHECK=1 to read and quietly play your first Music playlist, WINDOW_CHECK=1 to briefly open the player over your windows,
+/// PLAYER=classic to picture another player than the classic, by its id,
 /// README_DIR to remake the README's pictures and videos (see ReadmePictures below).
 nonisolated private func folder(_ name: String) -> URL? { ProcessInfo.processInfo.environment[name].map { URL(fileURLWithPath: $0) } }
 
@@ -185,16 +186,17 @@ nonisolated private func folder(_ name: String) -> URL? { ProcessInfo.processInf
         // Pictures never show the playlists of whoever takes them.
         // Finder stands in for Music, because it always runs. It is never asked anything.
         let spotify = FakeSpotify(), lists = ["Road Trip", "Focus", "Songs for a Long Winter Evening"].map { AppleMusicApp.Playlist(id: $0, name: $0) }
-        let model = spotify.model(music: AppleMusicApp(bundleID: "com.apple.finder", playlists: lists)), before = (model.choice, model.typeface, model.files.shuffle, model.files.repeatMode, model.files.volume!, model.color)
+        let model = spotify.model(music: AppleMusicApp(bundleID: "com.apple.finder", playlists: lists)), before = (model.choice, model.typeface, model.files.shuffle, model.files.repeatMode, model.files.volume!, model.player, model.colors)
         let temporary = FileManager.default.temporaryDirectory.appending(path: "jogwheel-\(UUID())")
         defer {
             model.files.stop()
             (model.choice, model.typeface, model.files.shuffle, model.files.repeatMode) = (before.0, before.1, before.2, before.3)
             model.files.setVolume(before.4)
-            model.color = before.5
+            (model.player, model.colors) = (before.5, before.6)
             try? FileManager.default.removeItem(at: temporary)
         }
         model.typeface = ProcessInfo.processInfo.environment["FONT"].flatMap(Typeface.init) ?? .chicago
+        model.player = .named(ProcessInfo.processInfo.environment["PLAYER"])
         model.power.battery = Battery([["Type": "InternalBattery", "Current Capacity": 80, "Max Capacity": 100, "Power Source State": "Battery Power"]])
         func battery(_ left: Int, _ state: String, charging: Bool = false) {
             model.power.battery = Battery([["Type": "InternalBattery", "Current Capacity": left, "Max Capacity": 100, "Power Source State": state, "Is Charging": charging]])
@@ -313,6 +315,7 @@ nonisolated private func folder(_ name: String) -> URL? { ProcessInfo.processInf
         try await screen(.about, "about")
         battery(80, "Battery Power")
         try await screen(.color, row: 1, "color")
+        try await screen(.player, "player")
         model.system.accept(SystemReport(app: "browser", playing: true, title: "Fog Signal", artist: "The Pilots", album: "North", duration: 213, elapsed: 80, age: 0))
         try await screen(.nowPlaying, "playing-browser")
         model.system.accept(SystemReport(app: "browser", playing: false, title: "Fog Signal", artist: "The Pilots", album: "North", duration: 213, elapsed: 80, age: 0))
@@ -343,12 +346,12 @@ nonisolated private func folder(_ name: String) -> URL? { ProcessInfo.processInf
         for i in 0...40 { model.spin(1, at: Double(i) / 48) }
         try await shot("letter")
         model.press(.menu)
-        for color in BodyColor.allCases {
+        for color in model.player.colors {
             model.color = color
-            try await shot("\(color)-on-light", on: NSColor(white: 0.93, alpha: 1))
-            try await shot("\(color)-on-dark", on: NSColor(white: 0.09, alpha: 1))
+            try await shot("\(color.id)-on-light", on: NSColor(white: 0.93, alpha: 1))
+            try await shot("\(color.id)-on-dark", on: NSColor(white: 0.09, alpha: 1))
         }
-        model.color = .silver
+        model.colors = [:]
         model.show("A music folder isn't available. Reconnect its drive, or add it again in Settings.")
         try await shot("message")
         model.open(.albums); #expect(model.hold(.select)); model.press(.select)
@@ -594,9 +597,10 @@ extension ManualChecks {
         }
     }
 
-    private func model(_ songs: [Track], _ color: BodyColor, loaded: String) -> PlayerModel {
+    private func model(_ songs: [Track], _ color: String, loaded: String) -> PlayerModel {
         let model = PlayerModel(music: AppleMusicApp(bundleID: "io.github.haciyevaga.not-an-app"))
-        (model.choice, model.typeface, model.color, model.mainMenu) = (.auto, .chicago, color, MainItem.standard)
+        model.player = .classic
+        (model.choice, model.typeface, model.colors, model.mainMenu) = (.auto, .chicago, ["classic": color], MainItem.standard)
         (model.files.shuffle, model.files.repeatMode) = (.off, .off)
         model.power.battery = Battery([["Type": "InternalBattery", "Current Capacity": 80, "Max Capacity": 100, "Power Source State": "Battery Power"]])
         model.library.show(songs)
@@ -632,7 +636,7 @@ extension ManualChecks {
 
     /// A temporary music folder, and a way to remove it and put the settings back.
     private func start() throws -> (songs: [Track], cleanUp: () -> Void) {
-        let temporary = FileManager.default.temporaryDirectory.appending(path: "jogwheel-\(UUID())"), keys = ["source", "typeface", "bodyColor", "mainMenu", "shuffle", "repeat", "volume"]
+        let temporary = FileManager.default.temporaryDirectory.appending(path: "jogwheel-\(UUID())"), keys = ["source", "typeface", "player", "bodyColor", "mainMenu", "shuffle", "repeat", "volume"]
         let before = keys.map { UserDefaults.standard.object(forKey: $0) }
         return (try library(in: temporary), {
             for (key, value) in zip(keys, before) { UserDefaults.standard.set(value, forKey: key) }
@@ -643,7 +647,7 @@ extension ManualChecks {
     @Test func photo() async throws {
         let (songs, cleanUp) = try start()
         defer { cleanUp() }
-        let menu = model(songs, .silver, loaded: "Low Tide"), list = model(songs, .black, loaded: "North"), playing = model(songs, .gray, loaded: "Paper Boats")
+        let menu = model(songs, "silver", loaded: "Low Tide"), list = model(songs, "black", loaded: "North"), playing = model(songs, "gray", loaded: "Paper Boats")
         defer { [menu, list, playing].forEach { $0.files.stop() } }
         list.open(.albums); list.move(to: 2)
         playing.files.seek(to: 74); playing.open(.nowPlaying)
@@ -658,12 +662,12 @@ extension ManualChecks {
     @Test func video() async throws {
         let (songs, cleanUp) = try start()
         defer { cleanUp() }
-        let model = model(songs, .silver, loaded: "Low Tide"), finger = Finger()
+        let model = model(songs, "silver", loaded: "Low Tide"), finger = Finger()
         defer { model.files.stop() }
         let window = open(DeviceView(model: model)
             .overlay(alignment: .topLeading) { Dot(finger: finger) }
             // From a shape behind the player, or its wheel and screen would cast shadows too.
-            .background { RoundedRectangle(cornerRadius: 24, style: .continuous).fill(.black).padding(.top, DeviceView.lip).shadow(color: .black.opacity(0.4), radius: 14, y: 8) }
+            .background { RoundedRectangle(cornerRadius: 24, style: .continuous).fill(.black).padding(.top, HoldSwitch.lip).shadow(color: .black.opacity(0.4), radius: 14, y: 8) }
             .padding(32).background(Color(hex: 0xF2B632)))
         defer { window.orderOut(nil) }
         try await Task.sleep(for: .seconds(1))  // SwiftUI makes the wheel a moment later, and covers load in the background
@@ -689,7 +693,7 @@ extension ManualChecks {
         let (songs, cleanUp) = try start(), box = try Box(keeping: "reboundBest", "clicks")
         defer { cleanUp() }
         try ManualChecks().drawPhotos(in: box)
-        let model = model(songs, .silver, loaded: "Low Tide"), finger = Finger(), caption = Caption()
+        let model = model(songs, "silver", loaded: "Low Tide"), finger = Finger(), caption = Caption()
         defer { model.files.stop() }
         model.clicks = false
         model.media.photos.show(try #require(FileLibrary.scan(box.url.appending(path: "Pictures"), for: FileKind.photos.extensions)))
@@ -699,7 +703,7 @@ extension ManualChecks {
             CaptionView(caption: caption).frame(width: 440, alignment: .leading)
             DeviceView(model: model)
                 .overlay(alignment: .topLeading) { Dot(finger: finger) }
-                .background { RoundedRectangle(cornerRadius: 24, style: .continuous).fill(.black).padding(.top, DeviceView.lip).shadow(color: .black.opacity(0.4), radius: 14, y: 8) }
+                .background { RoundedRectangle(cornerRadius: 24, style: .continuous).fill(.black).padding(.top, HoldSwitch.lip).shadow(color: .black.opacity(0.4), radius: 14, y: 8) }
         }.frame(width: 960, height: 540).background(Color(hex: 0xF2B632)))
         defer { window.orderOut(nil) }
         try await wait(1.5)
@@ -770,7 +774,7 @@ extension ManualChecks {
         let (songs, cleanUp) = try start(), box = try Box(keeping: "reboundBest", "clocks", "ratings")
         defer { cleanUp() }
         try ManualChecks().drawPhotos(in: box)
-        let model = model(songs, .black, loaded: "Low Tide")
+        let model = model(songs, "black", loaded: "Low Tide")
         defer { model.files.stop() }
         model.media.photos.show(try #require(FileLibrary.scan(box.url.appending(path: "Pictures"), for: FileKind.photos.extensions)))
         model.extras.clocks.zones = ["America/New_York", "Asia/Tokyo", "Europe/London", "Australia/Sydney"]
@@ -781,7 +785,7 @@ extension ManualChecks {
         func shot(_ name: String) async throws {
             try await wait(1.2)
             let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: settings)
-            let glass = CGRect(x: 41, y: 48, width: 468, height: 356)  // see `window` in DeviceView
+            let glass = CGRect(x: 41, y: 48, width: 468, height: 356)  // see Display
             try NSBitmapImageRep(cgImage: #require(image.cropping(to: glass))).representation(using: .png, properties: [:])!.write(to: folder("README_DIR")!.appending(path: "screen-\(name).png"))
             _ = model.hold(.menu)
         }
@@ -839,8 +843,8 @@ extension ManualChecks {
         func touch(_ type: NSEvent.EventType, _ degrees: Double, _ reach: Double) {
             let a = degrees * .pi / 180, r = wheel.bounds.width / 2 * reach
             let place = wheel.convert(NSPoint(x: wheel.bounds.midX + sin(a) * r, y: wheel.bounds.midY - cos(a) * r), to: nil)
-            // The wheel's middle in DeviceView.
-            finger.place = CGPoint(x: DeviceView.size.width / 2 + sin(a) * r, y: DeviceView.lip + 241 + WheelView.size / 2 - cos(a) * r)
+            // The wheel's middle in ClassicBody.
+            finger.place = CGPoint(x: Player.classic.size.width / 2 + sin(a) * r, y: HoldSwitch.lip + 241 + wheel.bounds.height / 2 - cos(a) * r)
             let event = NSEvent.mouseEvent(with: type, location: place, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
             switch type {
             case .leftMouseDown: finger.isDown = true; wheel.mouseDown(with: event)

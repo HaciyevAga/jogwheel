@@ -505,14 +505,15 @@ extension VoiceMemos {
         defer { for (key, value) in before { defaults.set(value, forKey: key) } }
         all.forEach(defaults.removeObject)
         func settings(_ model: PlayerModel) -> [String] {
-            ["\(model.choice)", "\(model.color)", "\(model.keepOnTop)", "\(model.clicks)", "\(model.typeface)", "\(model.mainMenu.map(\.rawValue).sorted())", "\(model.files.shuffle)", "\(model.files.repeatMode)",
+            ["\(model.choice)", "\(model.player.id)", "\(model.colors)", "\(model.keepOnTop)", "\(model.clicks)", "\(model.typeface)", "\(model.mainMenu.map(\.rawValue).sorted())", "\(model.files.shuffle)", "\(model.files.repeatMode)",
              "\(model.extras.clocks.hour24)", "\(model.extras.clocks.inTitle)", "\(model.extras.memos.isHighQuality)",
              "\(model.musicMenu.map(\.rawValue).sorted())", "\(model.files.equalizer)", "\(model.files.volumeLimit)", "\(model.files.soundCheck)", "\(model.files.bookSpeed)", "\(model.backlight.brightness)", "\(model.backlight.time)",
              "\(model.media.video.fitsToScreen)", "\(model.media.show.time)", "\(model.media.show.repeats)", "\(model.media.show.shuffles)", "\(model.media.show.transition)", "\(model.media.show.music)"]
         }
         let model = PlayerModel(), fresh = settings(model)
         #expect(fresh.count == ResetSettings.keys.subtracting(["mainMenuOffered"]).count)  // which is part of mainMenu
-        (model.choice, model.color, model.keepOnTop, model.clicks, model.typeface, model.mainMenu) = (.files, .black, false, false, .helvetica, [.settings, .music])
+        model.player = .test
+        (model.choice, model.color, model.keepOnTop, model.clicks, model.typeface, model.mainMenu) = (.files, Player.test.color("black"), false, false, .helvetica, [.settings, .music])
         (model.files.shuffle, model.files.repeatMode) = (.songs, .one)
         model.extras.clocks.hour24.toggle(); model.extras.clocks.inTitle = true; model.extras.memos.isHighQuality = false
         (model.musicMenu, model.files.equalizer, model.files.volumeLimit, model.files.soundCheck, model.files.bookSpeed) = ([.songs], .rock, 90, true, .faster)
@@ -526,7 +527,7 @@ extension VoiceMemos {
 
         model.open(.settings); try model.choose("Reset Settings")
         #expect(model.titles == ["Cancel", "Reset"])  // so that one press too many does nothing
-        model.press(.select); #expect(model.path.screen == .settings && model.color == .black)
+        model.press(.select); #expect(model.path.screen == .settings && model.color.id == "black")
         try model.choose("Reset Settings"); try model.choose("Reset")
         #expect(settings(model) == fresh && settings(PlayerModel()) == fresh && ResetSettings.keys.allSatisfy { defaults.object(forKey: $0) == nil })
         #expect(["folders", "videosFolder", "photosFolder", "notesFolder"].allSatisfy { defaults.array(forKey: $0)?.count == 1 })

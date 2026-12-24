@@ -3,7 +3,7 @@ import Foundation
 nonisolated enum Screen: Hashable, Sendable {
     case main, nowPlaying, music, playlists, artists, artist(String), albums, album(String, by: String?), songs
     case appleMusic, applePlaylist(id: String, name: String)
-    case spotify, liked, playlist(id: String, name: String, uri: String), source, settings, about, color, mainMenu
+    case spotify, liked, playlist(id: String, name: String, uri: String), source, settings, about, player, color, mainMenu
     case extra(Extra)
     case equalizer, volumeLimit, audiobooks, audiobook(Track), bookSpeed
     case browse(Browse)
@@ -28,6 +28,7 @@ nonisolated enum Screen: Hashable, Sendable {
         case .source: "Source"
         case .settings: "Settings"
         case .about: "About"
+        case .player: "Player"
         case .color: "Color"
         case .mainMenu: "Main Menu"
         case .extra(let extra): extra.title

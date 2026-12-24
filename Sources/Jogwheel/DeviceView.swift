@@ -1,8 +1,6 @@
 import SwiftUI
 
-// An iPod classic (6th generation), drawn from scratch. Its colors are in Colors.swift. The real body is 103.5 x 61.8 mm with a
-// 2.5-inch 4:3 screen, a wheel 61% of the body's width, and equal margins beside and above the screen.
-// Its grain was measured from photos: https://commons.wikimedia.org/wiki/File:IPod_Classic_6th_Generation_120_GB_-_front.jpg
+// What the players share: the screen, the wheel and the metal's grain. Each player's body is in a file of its own, such as Classic.swift.
 
 // The screen is copied from the 320 x 240 pictures in Apple's guide, where one of its pixels is 0.7 points here:
 // https://cdsassets.apple.com/live/6GJYWVAV/user/ma1195_ipod_classic_160gb_user_guide.pdf (pages 8, 13 and 24)
@@ -13,11 +11,11 @@ extension PlayerModel {
     func label(_ text: String, _ size: CGFloat = 12, _ weight: Font.Weight = .bold) -> Text { Text(text).font(typeface.font(size, weight, for: text)) }
 }
 
-private func vertical(_ colors: [Color]) -> LinearGradient { LinearGradient(colors: colors, startPoint: .top, endPoint: .bottom) }
-private func vertical(_ top: Color, _ bottom: Color) -> LinearGradient { vertical([top, bottom]) }
+func vertical(_ colors: [Color]) -> LinearGradient { LinearGradient(colors: colors, startPoint: .top, endPoint: .bottom) }
+func vertical(_ top: Color, _ bottom: Color) -> LinearGradient { vertical([top, bottom]) }
 
 /// Blasted aluminium's fine sparkle: light and dark specks, made once and tiled.
-private let grain: Image = {
+let grain: Image = {
     let side = 512
     var seed: UInt32 = 1
     func random() -> Double { seed = seed &* 1_664_525 &+ 1_013_904_223; return Double(seed >> 8) / Double(1 << 24) }
@@ -74,46 +72,19 @@ private struct Gleam: NSViewRepresentable {
     }
 }
 
+/// The player picked in Settings.
 struct DeviceView: View {
-    /// The Hold switch sticks out of the top edge by this much.
-    static let lip = 4.0
-    static let size = CGSize(width: 275, height: 460 + lip)
+    let model: PlayerModel
+    var body: some View { model.player.view(model) }
+}
+
+/// The screen, set below the metal under a sheet of glass.
+struct Display: View {
     let model: PlayerModel
 
     var body: some View {
-        ZStack(alignment: .top) {
-            window.padding(.top, 20)
-            WheelView(model: model).frame(width: WheelView.size, height: WheelView.size).padding(.top, 241)
-        }
-        .frame(width: Self.size.width, height: Self.size.height - Self.lip, alignment: .top)
-        .background { metal.gesture(WindowDragGesture()) }
-        .padding(.top, Self.lip)
-        .background(alignment: .topLeading) { HoldSwitch(isOn: model.isLocked, finish: model.color.finish).padding(.leading, 37) }
-        // Easier to hit than the four points you see.
-        .overlay(alignment: .topLeading) {
-            Color.clear.frame(width: 60, height: 12).contentShape(.rect).padding(.leading, 37)
-                .onTapGesture { model.isLocked.toggle() }
-                .help(model.isLocked ? "Hold is on" : "Hold: switches the wheel and buttons off")
-                .accessibilityRepresentation { Toggle("Hold", isOn: Bindable(model).isLocked) }
-        }
-    }
-
-    /// Light comes from above, and the bottom edge curves away from it.
-    private var metal: some View {
-        let shell = RoundedRectangle(cornerRadius: 24, style: .continuous), finish = model.color.finish
-        return ZStack {
-            LinearGradient(stops: zip(finish.body, [0, 0.5, 0.9, 1]).map { .init(color: $0, location: $1) }, startPoint: .top, endPoint: .bottom)
-            grain.opacity(finish.shine)
-        }
-        .clipShape(shell)
-        .overlay { shell.strokeBorder(vertical(finish.edge), lineWidth: 0.75) }
-        .contentShape(shell)
-    }
-
-    /// The display, set below the metal under a sheet of glass.
-    private var window: some View {
         let glass = RoundedRectangle(cornerRadius: 5.5, style: .continuous)
-        return ScreenView(model: model)
+        ScreenView(model: model)
             .frame(width: ScreenView.size.width, height: ScreenView.size.height)
             .overlay { Rectangle().strokeBorder(.black.opacity(0.5), lineWidth: 1.5).blur(radius: 1.5).allowsHitTesting(false) }
             .clipShape(.rect(cornerRadius: 1.5))
@@ -126,7 +97,9 @@ struct DeviceView: View {
 }
 
 /// The switch on the top edge, seen from the front. Sliding it right uncovers an orange bar.
-private struct HoldSwitch: View {
+struct HoldSwitch: View {
+    /// It sticks out of the edge by this much.
+    static let lip = 4.0
     let isOn: Bool
     let finish: Finish
 
@@ -136,17 +109,18 @@ private struct HoldSwitch: View {
             UnevenRoundedRectangle(topLeadingRadius: 1.5, topTrailingRadius: 1.5)
                 .fill(vertical(finish.body[0], finish.body[3]))
                 .strokeBorder(vertical(finish.edge), lineWidth: 0.75)
-                .frame(width: 48, height: DeviceView.lip + 1)  // reaches behind the metal
+                .frame(width: 48, height: Self.lip + 1)  // reaches behind the metal
                 .offset(x: isOn ? 9 : 0)
         }
-        .frame(height: DeviceView.lip + 1, alignment: .bottom)
+        .frame(height: Self.lip + 1, alignment: .bottom)
         .animation(.easeOut(duration: 0.12), value: isOn)
     }
 }
 
 struct WheelView: View {
-    static let size = 168.0
-    let model: PlayerModel
+    let model: PlayerModel, size: Double
+    /// The lettering is laid out for the classic's wheel.
+    private var scale: Double { size / 168 }
     private var finish: Finish { model.color.finish }
     @State private var held: WheelButton?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -171,6 +145,7 @@ struct WheelView: View {
                 .animation(held == nil ? .spring(duration: 0.28, bounce: 0.35) : .easeOut(duration: 0.06), value: held)
             WheelInput(onTurn: { model.spin($0) }, onPress: model.press, onHold: { held = $0 }, onLongPress: model.hold)
         }
+        .frame(width: size, height: size)
         .accessibilityRepresentation {
             VStack {
                 Button("Select") { model.press(.select) }
@@ -194,14 +169,14 @@ struct WheelView: View {
             Circle().fill(LinearGradient(colors: [.black.opacity(0.16), .clear], startPoint: UnitPoint(x: 0.5 + tilt.x / 2, y: 0.5 + tilt.y / 2), endPoint: .center))
                 .opacity(tilt == (0, 0) ? 0 : 1)
             Group {
-                Text("MENU").font(.custom("Helvetica Neue", fixedSize: 10).weight(.medium)).kerning(0.5).offset(y: -70)
-                Image(systemName: "backward.end.alt.fill").offset(x: -67)
-                Image(systemName: "forward.end.alt.fill").offset(x: 67)
-                HStack(spacing: 3.5) { Image(systemName: "play.fill"); Image(systemName: "pause.fill") }.offset(y: 70)
+                Text("MENU").font(.custom("Helvetica Neue", fixedSize: 10 * scale).weight(.medium)).kerning(0.5 * scale).offset(y: -70 * scale)
+                Image(systemName: "backward.end.alt.fill").offset(x: -67 * scale)
+                Image(systemName: "forward.end.alt.fill").offset(x: 67 * scale)
+                HStack(spacing: 3.5 * scale) { Image(systemName: "play.fill"); Image(systemName: "pause.fill") }.offset(y: 70 * scale)
             }
-            .font(.system(size: 9, weight: .regular))
+            .font(.system(size: 9 * scale, weight: .regular))
             .foregroundStyle(finish.labels)
-            hub.frame(width: Self.size * WheelGeometry.hub, height: Self.size * WheelGeometry.hub)
+            hub.frame(width: size * WheelGeometry.hub, height: size * WheelGeometry.hub)
         }
     }
 

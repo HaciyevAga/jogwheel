@@ -80,7 +80,7 @@ final class DevicePanel: NSPanel {
 
     init(model: PlayerModel) {
         self.model = model
-        super.init(contentRect: NSRect(origin: .zero, size: DeviceView.size), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        super.init(contentRect: NSRect(origin: .zero, size: model.player.size), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         title = "Jogwheel"
         isOpaque = false
         backgroundColor = .clear
@@ -91,9 +91,21 @@ final class DevicePanel: NSPanel {
         contentView = NSHostingView(rootView: DeviceView(model: model))
         let restored = setFrameUsingName("Device")
         setFrameAutosaveName("Device")
-        setContentSize(DeviceView.size)
+        setContentSize(model.player.size)
         // Also covers a display that is no longer connected.
         if !restored || !NSScreen.screens.contains(where: { $0.visibleFrame.intersects(frame) }) { center() }
+        model.onPlayer = { [weak self] in self?.fit() }
+    }
+
+    /// Takes the size of the player that was just picked.
+    private func fit() {
+        setFrame(Self.frame(for: model.player.size, replacing: frame, in: (screen ?? .main)?.visibleFrame ?? frame), display: true)
+        invalidateShadow()
+    }
+
+    /// The middle of the top edge stays where it was, and with it the player's screen, unless the new size would reach past the display.
+    static func frame(for size: CGSize, replacing old: CGRect, in display: CGRect) -> CGRect {
+        CGRect(x: max(display.minX, min(old.midX - size.width / 2, display.maxX - size.width)), y: max(display.minY, min(old.maxY, display.maxY) - size.height), width: size.width, height: size.height)
     }
 
     override var canBecomeKey: Bool { true }
