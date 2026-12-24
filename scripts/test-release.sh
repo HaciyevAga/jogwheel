@@ -1,5 +1,5 @@
 #!/bin/bash
-# Checks release.sh in a throwaway repository, with stand-ins for GitHub, swift and the DMG build. Changes nothing real.
+# Checks release.sh in a throwaway repository, with stand-ins for GitHub, swift, defaults and the DMG build. Changes nothing real.
 set -euo pipefail
 script=$(cd "$(dirname "$0")" && pwd)/release.sh
 box=$(cd "$(mktemp -d)" && pwd -P); trap 'rm -rf "$box"' EXIT
@@ -14,9 +14,9 @@ set -euo pipefail
 cp "$4" "$BOX/$3.dmg"; git -C "$BOX/origin" tag "$3" "$6"
 tag=$3; echo "$7 $9" >"$BOX/$tag.kind"; while [ "$1" != --notes ]; do shift; done; echo "$2" >"$BOX/$tag.notes"
 GH
-printf '#!/bin/bash\n[ -z "${TESTS_FAIL:-}" ]\n' >"$box/bin/swift"; chmod +x "$box"/bin/*
+printf '#!/bin/bash\n[ -z "${TESTS_FAIL:-}" ]\n' >"$box/bin/swift"; printf '#!/bin/bash\n' >"$box/bin/defaults"; chmod +x "$box"/bin/*
 git init -q --bare "$box/origin"; git init -q "$box/work"; cd "$box/work"; mkdir scripts
-printf '#!/bin/bash\nmkdir -p build; echo "$VERSION" >build/Jogwheel.dmg\n' >scripts/dmg.sh; chmod +x scripts/dmg.sh
+printf '#!/bin/bash\nmkdir -p build; echo "$VERSION" >build/Jogwheel.dmg\n' >scripts/dmg.sh; chmod +x scripts/dmg.sh; cp "$(dirname "$script")/test.sh" scripts/
 change() { echo "$1" >file; git add -A; git commit -qm "$1"; git push -q origin main; }
 git remote add origin "$box/origin"; change one
 trap 'cat "$box/out"' ERR
