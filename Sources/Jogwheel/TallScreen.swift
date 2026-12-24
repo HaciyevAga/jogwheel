@@ -110,7 +110,7 @@ struct TallNowPlaying: View {
             HStack(spacing: 0.5) {
                 ForEach(ShuffleMode.allCases, id: \.self) { mode in
                     let picked = model.files.shuffle == mode
-                    model.label(mode.title, 10).lineLimit(1).minimumScaleFactor(0.8).padding(.horizontal, 2).foregroundStyle(picked ? .white : ScreenColor.playingText)
+                    model.label(mode.title, 9).lineLimit(1).minimumScaleFactor(0.8).padding(.horizontal, 1).foregroundStyle(picked ? .white : ScreenColor.playingText)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .background(vertical(picked ? ScreenColor.playingChosen : ScreenColor.playingChoice))
                 }

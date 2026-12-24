@@ -124,11 +124,12 @@ struct ClocksView: View {
                 ForEach(Array(zones.enumerated()).dropFirst(first).prefix(model.path.fits), id: \.element) { i, id in
                     let zone = TimeZone(identifier: id) ?? .autoupdatingCurrent, on = i == model.path.selected
                     HStack(spacing: model.layout.isTall ? 5 : 8) {
-                        ClockFace(date: now.date, zone: zone).frame(width: 32, height: 32)
+                        ClockFace(date: now.date, zone: zone).frame(width: model.layout.isTall ? 27 : 32, height: model.layout.isTall ? 27 : 32)
                         VStack(alignment: .leading, spacing: 0) {
                             model.label(Cities.name(id))
                             model.label(id.isEmpty ? "This Mac" : Clocks.dayWord(now.date, in: zone), 11, .regular).opacity(on ? 1 : 0.6)
                         }
+                        .minimumScaleFactor(model.layout.isTall ? 0.8 : 1)
                         Spacer(minLength: 0)
                         model.label(model.extras.clocks.time(now.date, in: zone)).fixedSize()
                     }
