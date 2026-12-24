@@ -99,9 +99,10 @@ final class DevicePanel: NSPanel {
 
     /// Takes the size of the player that was just picked.
     private func fit() {
-        setFrame(Self.frame(for: model.player.size, replacing: frame, in: (screen ?? .main)?.visibleFrame ?? frame), display: true)
+        setFrame(Self.frame(for: model.player.size, replacing: frame, in: display), display: true)
         invalidateShadow()
     }
+    private var display: CGRect { (screen ?? .main)?.visibleFrame ?? frame }
 
     /// The middle of the top edge stays where it was, and with it the player's screen, unless the new size would reach past the display.
     static func frame(for size: CGSize, replacing old: CGRect, in display: CGRect) -> CGRect {

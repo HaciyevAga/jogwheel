@@ -146,7 +146,7 @@ struct SongQuizView: View {
                         Spacer(minLength: 0)
                         HStack(spacing: 5) {
                             if question.clip != nil { Image(systemName: "speaker.wave.2.fill").font(.system(size: 13)).foregroundStyle(ScreenColor.highlight[2]) }
-                            model.label(question.text).lineLimit(2).multilineTextAlignment(.center)
+                            model.label(question.text).lineLimit(model.layout.isTall ? 4 : 2).multilineTextAlignment(.center)
                         }
                         Spacer(minLength: 0)
                         TimelineView(.animation(minimumInterval: 0.05, paused: quiz.picked != nil)) { now in
@@ -168,7 +168,7 @@ struct SongQuizView: View {
                 }
             }
             .padding(.horizontal, 7).padding(.vertical, 6)
-            .frame(height: 76)
+            .frame(height: model.layout.isTall ? 110 : 76)
             .accessibilityElement(children: .combine)
             MenuView(model: model)
         }

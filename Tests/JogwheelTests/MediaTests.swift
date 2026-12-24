@@ -674,7 +674,7 @@ extension Box {
         var clicks = 0
         model.playClick = { clicks += 1 }
         model.turn(3); #expect(model.path.selected == 3 && clicks == 1)
-        model.turn(99); #expect(model.path.selected == 40 - NoteView.fits && clicks == 2)  // the last line stays at the bottom
+        model.turn(99); #expect(model.path.selected == 40 - NoteView.fits(.classic) && clicks == 2)  // the last line stays at the bottom
         model.turn(1); #expect(clicks == 2)
         model.press(.menu)
         try open("Trips"); try open("Short")

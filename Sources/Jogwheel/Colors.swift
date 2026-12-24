@@ -69,6 +69,24 @@ enum ScreenColor {
     static let bricks = [[Color(hex: 0xF2766B), Color(hex: 0xC93A2E)], [Color(hex: 0xF9B25E), Color(hex: 0xE07F17)], [Color(hex: 0xF7DF6A), Color(hex: 0xD9B31A)],
                          [Color(hex: 0x8FD67A), Color(hex: 0x4B9E37)], [Color(hex: 0x74B9F2), Color(hex: 0x2E7CC6)]]  // from the top row down
     static let pick = Color(hex: 0xFFC21A)  // around the card the wheel is on
+    // The Tall's Now Playing, and the menu that drops over it.
+    static let playingTop = [Color(hex: 0x585858), Color(hex: 0x020202)]
+    static let playingBottom = [Color(hex: 0x5E5C5D), Color(hex: 0x2E2E2C)]
+    static let playingText = Color(hex: 0xB4B4B4)
+    static let playingBar = [Color(hex: 0xFCFDFF), Color(hex: 0xEDF1F0)]
+    static let playingFill = [Color(hex: 0xD4E3FF), Color(hex: 0x5580CE), Color(hex: 0x6CA7EB)]
+    static let playingMark = Color(hex: 0x4982DB)  // the diamond and the stars
+    static let playingChoice = [Color(hex: 0x252525), Color(hex: 0x6A6869)]
+    static let playingChosen = [Color(hex: 0xC2C2C2), Color(hex: 0x5A5859)]
+    static let drop = [Color(hex: 0x52544F), Color(hex: 0x222222)]
+    static let dropLines = [Color(hex: 0x555555), Color(hex: 0x4C4C4C)]
+}
+
+extension ScreenLayout {
+    /// The Tall's blue is deeper. Its colors are measured from the pictures in its guide.
+    var highlight: [Color] { self == .classic ? ScreenColor.highlight : [Color(hex: 0x4C9EDA), Color(hex: 0x4385CC), Color(hex: 0x3065C1)] }
+    var highlightLines: [Color] { self == .classic ? ScreenColor.highlightLines : [Color(hex: 0x9FCBE6), Color(hex: 0x235391)] }
+    var titleBar: [Color] { self == .classic ? ScreenColor.titleBar : [Color(hex: 0xFBFBFB), Color(hex: 0xB6B4B5)] }
 }
 
 /// Shiny glass: two shades above the middle, two below, and a hard line between them.

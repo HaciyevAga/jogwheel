@@ -95,10 +95,10 @@ nonisolated struct Dice: RandomNumberGenerator {
     @Test func theBallWaitsOnThePaddle() {
         let game = Rebound()
         game.turn(3); game.step(1)
-        #expect(game.state == .ready && game.paddle == Rebound.size.width / 2 + 27 && game.ball.x == game.paddle)
-        game.turn(99); #expect(game.paddle == Double(Rebound.size.width - Rebound.paddleSize.width / 2))
+        #expect(game.state == .ready && game.paddle == game.size.width / 2 + 27 && game.ball.x == game.paddle)
+        game.turn(99); #expect(game.paddle == Double(game.size.width - Rebound.paddleSize.width / 2))
         game.press(); game.step(0.05)
-        #expect(game.state == .playing && game.ball.y < Rebound.paddleY - 5 && game.way.dx < 0)  // away from the wall
+        #expect(game.state == .playing && game.ball.y < game.paddleY - 5 && game.way.dx < 0)  // away from the wall
         game.press(); let still = game.ball
         game.step(0.05); game.turn(-5); #expect(game.state == .paused && game.ball == still)
     }
@@ -120,7 +120,7 @@ nonisolated struct Dice: RandomNumberGenerator {
                 let aim = game.ball.x + Double.random(in: -15...15, using: &dice)
                 if game.way.dy > 0, abs(aim - game.paddle) > 5 { game.turn(aim > game.paddle ? 1 : -1) }
                 game.step(1 / 60)
-                #expect(game.ball.x >= 0 && game.ball.x <= Rebound.size.width && game.ball.y >= 0 && abs(hypot(game.way.dx, game.way.dy) - 1) < 1e-6)
+                #expect(game.ball.x >= 0 && game.ball.x <= game.size.width && game.ball.y >= 0 && abs(hypot(game.way.dx, game.way.dy) - 1) < 1e-6)
                 if game.lives < 3 { break }
             }
             #expect(game.level == 3 && game.lives == 3 && game.score == 2 * 9 * 150)

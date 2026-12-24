@@ -115,7 +115,7 @@ extension PlayerModel {
         case .notes(let folder):
             let (folders, files) = media.notes.contents(of: folder)
             return folders.map { name in Row(title: name, opens: true) { [self] in open(.media(.notes(folder + [name]))) } }
-                + files.map { file in Row(title: file.name, opens: true) { [self] in open(.media(.note(file))); media.note.open(file, in: typeface) } }
+                + files.map { file in Row(title: file.name, opens: true) { [self] in open(.media(.note(file))); media.note.open(file, in: typeface, on: layout) } }
                 + (!folder.isEmpty ? [] : hasFolder(media.notes) ? folderRows(for: media.notes) : [chooseRow(for: media.notes)])
         case .backlight:
             return Backlight.times.map { time in Row(title: Backlight.title(time), detail: time == backlight.time ? "✓" : "") { [self] in backlight.time = time } }
@@ -215,7 +215,7 @@ extension PlayerModel {
 
     /// What the wheel moves through, if that isn't rows.
     var mediaCount: Int? {
-        if case .media(.note) = path.screen { return max(1, media.note.lines.count - NoteView.fits + 1) }
+        if case .media(.note) = path.screen { return max(1, media.note.lines.count - NoteView.fits(layout) + 1) }
         return album?.photos.count
     }
 

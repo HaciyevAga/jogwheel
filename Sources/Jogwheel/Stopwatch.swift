@@ -66,7 +66,7 @@ import SwiftUI
     }
 }
 
-/// The running time, and the last three laps below it.
+/// The running time, and the last laps below it.
 struct StopwatchView: View {
     let model: PlayerModel
 
@@ -75,14 +75,14 @@ struct StopwatchView: View {
         TimelineView(.animation(minimumInterval: 0.1, paused: !watch.isRunning)) { _ in
             let laps = watch.current?.laps ?? []
             VStack(spacing: 0) {
-                Text(Stopwatch.text(watch.elapsed())).font(.custom("Helvetica Neue", fixedSize: 34).weight(.bold)).monospacedDigit().padding(.top, 14)
+                Text(Stopwatch.text(watch.elapsed())).font(.custom("Helvetica Neue", fixedSize: 34).weight(.bold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6).padding(.top, 14)
                 model.label(watch.isRunning ? (laps.isEmpty ? "Press the centre button for a lap" : "Lap \(laps.count + 1)   \(Stopwatch.text(watch.lap()))")
                     : watch.current == nil ? "Press Play to start" : "Stopped. Press Play to go on", 11)
                     .foregroundStyle(ScreenColor.quietText).monospacedDigit().padding(.top, 2)
                 VStack(spacing: 0) {
-                    ForEach(Array(laps.enumerated().suffix(3).reversed()), id: \.offset) { i, lap in
+                    ForEach(Array(laps.enumerated().suffix(model.layout.isTall ? 7 : 3).reversed()), id: \.offset) { i, lap in
                         HStack { model.label("Lap \(i + 1)"); Spacer(); model.label(Stopwatch.text(lap)) }
-                            .padding(.horizontal, 8).frame(height: MenuView.rowHeight)
+                            .padding(.horizontal, 8).frame(height: model.layout.rowHeight(on: model.path.screen))
                             .overlay(alignment: .top) { ScreenColor.rowLine.frame(height: 0.5) }
                     }
                 }

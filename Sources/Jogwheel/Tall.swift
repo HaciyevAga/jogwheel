@@ -21,7 +21,7 @@ extension Player {
         polished("yellow", 0xFFF11C, 0xFFDE01, 0xDDAF25, 0xBD8528),
         polished("pink", 0xF18CB6, 0xE00A8A, 0xC21A6B, 0x771641),
         polished("red", 0xE83D6A, 0xDC1D30, 0xB01F22, 0x7D1410),
-    ]) { AnyView(TallBody(model: $0)) }
+    ], isTall: true) { AnyView(TallBody(model: $0)) }
 
     private static let darkWheel = [Color(hex: 0x1F2022), Color(hex: 0x17181A)]
 

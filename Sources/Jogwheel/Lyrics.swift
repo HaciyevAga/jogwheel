@@ -61,8 +61,10 @@ nonisolated extension AudioTags {
     var oneLine = 14.0
     /// Exactly one line. The typefaces differ, and an error would add up over a long song.
     var line: Double { height / max(1, (height / oneLine).rounded()) }
+    /// The height there is for them.
+    var room = 146.0
     /// What fits of whole lines, so that none is cut.
-    var visible: Double { max(line, 1) * (146 / max(line, 1)).rounded(.down) }
+    var visible: Double { max(line, 1) * (room / max(line, 1)).rounded(.down) }
     @ObservationIgnored private var path: String?
 
     /// `onNone` is called when this song has no lyrics.
@@ -107,7 +109,7 @@ struct LyricsView: View {
                 if isLong {
                     GeometryReader { g in
                         let bar = max(14, g.size.height * lyrics.visible / lyrics.height)
-                        Capsule().fill(LinearGradient(colors: ScreenColor.highlight, startPoint: .top, endPoint: .bottom)).frame(width: 6, height: bar)
+                        Capsule().fill(LinearGradient(colors: model.layout.highlight, startPoint: .top, endPoint: .bottom)).frame(width: 6, height: bar)
                             .offset(x: 1, y: (g.size.height - bar) * lyrics.top / (lyrics.height - lyrics.visible))
                     }
                     .frame(width: 8).background(ScreenColor.scrollTrack)

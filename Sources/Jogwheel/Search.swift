@@ -74,7 +74,7 @@ extension PlayerModel {
     var found: [SearchIndex.Found] { library.lists.search.find(search.text, playlists: onTheGo.saved.map(\.name)) }
 
     var searchRows: [Row] {
-        let again = Row(title: "Search", detail: search.text.isEmpty ? "Type or turn the wheel" : "Results for: \(search.text)", icon: "magnifyingglass") { [self] in search.isTyping = true }
+        let again = Row(title: "Search", detail: search.text.isEmpty ? path.upright.isTall ? "Type to search" : "Type or turn the wheel" : "Results for: \(search.text)", icon: "magnifyingglass") { [self] in search.isTyping = true }
         let results = found, songs = results.compactMap { if case .song(let song) = $0 { song } else { nil } }, firstSong = results.count - songs.count
         return [again] + results.enumerated().map { i, found in
             switch found {
@@ -170,8 +170,8 @@ struct SearchBar: View {
 
     var body: some View {
         let letters = model.library.lists.search.letters, picked = min(model.search.letter, letters.count - 1)
-        // Six letters stay visible before the picked one, except near the ends.
-        let fits = 11, first = max(0, min(picked - 5, letters.count - fits))
+        // The picked letter stays in the middle, except near the ends.
+        let fits = model.layout.isTall ? 7 : 11, first = max(0, min(picked - fits / 2, letters.count - fits))
         HStack(spacing: 8) {
             HStack(spacing: 0.5) {
                 model.label(model.search.text, 12, .regular).foregroundStyle(.black).lineLimit(1).truncationMode(.head)
@@ -195,7 +195,7 @@ struct SearchBar: View {
             .background(.black.opacity(0.55), in: .rect(cornerRadius: 2.5))
         }
         .padding(.horizontal, 5)
-        .frame(width: 206, height: 32)
+        .frame(width: model.layout.isTall ? 160 : 206, height: 32)
         .background(LinearGradient(colors: ScreenColor.panel, startPoint: .top, endPoint: .bottom), in: .rect(cornerRadius: 3.5))
         .shadow(color: .black.opacity(0.45), radius: 4, y: 2)
         .accessibilityElement(children: .ignore)

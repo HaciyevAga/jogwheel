@@ -31,6 +31,10 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle, ratin
             mediaMoved()
         }
     }
+    /// How the screen is laid out right now.
+    var layout: ScreenLayout { path.layout }
+    /// Without a title above it. The Tall's Now Playing brings its own.
+    var isFullScreen: Bool { path.screen.isFullScreen || layout.isTall && path.screen == .nowPlaying && nowPlaying != nil }
     var popup: Popup?
     private(set) var goingBack = false
     private(set) var active = SourceKind.system
@@ -48,7 +52,7 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle, ratin
         didSet { UserDefaults.standard.set(choice.rawValue, forKey: "source"); update() }
     }
     var player = Player.named(UserDefaults.standard.string(forKey: "player")) {
-        didSet { UserDefaults.standard.set(player.id, forKey: "player"); onPlayer() }
+        didSet { UserDefaults.standard.set(player.id, forKey: "player"); useScreen(); onPlayer() }
     }
     /// Every player's own color. Up to 0.5 there was only the classic, and its color was saved alone.
     var colors = UserDefaults.standard.dictionary(forKey: "bodyColor") as? [String: String] ?? UserDefaults.standard.string(forKey: "bodyColor").map { ["classic": $0] } ?? [:] {
@@ -81,6 +85,11 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle, ratin
         didSet { UserDefaults.standard.set(musicMenu.map(\.rawValue), forKey: "musicMenu") }
     }
 
+    /// The covers below the Tall's main menu.
+    var previewPanel = UserDefaults.standard.object(forKey: "previewPanel") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(previewPanel, forKey: "previewPanel"); useScreen() }
+    }
+
     @ObservationIgnored var onKeepOnTop: (Bool) -> Void = { _ in }
     /// Fits the window to the player that was picked.
     @ObservationIgnored var onPlayer: () -> Void = {}
@@ -111,6 +120,16 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle, ratin
         headphones.onGone = { [files, media] in files.pause(); media.video.pause() }
         connectMedia()
         connectAlarms()
+        useScreen()
+    }
+
+    /// What depends on the size of the player's screen.
+    private func useScreen() {
+        path.upright = player.isTall ? .tall(panel: previewPanel) : .classic
+        lyrics.room = player.isTall ? 199 : 146
+        // As sharp as a display with two pixels per point.
+        media.large.side = Int(max(path.upright.size.width, path.upright.size.height)) * 2
+        extras.games.rebound.size = CGSize(width: path.upright.size.width, height: path.upright.height)
     }
 
     func start() {
@@ -469,33 +488,12 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle, ratin
         case .player:
             return Player.all.map { p in choice(p.title, p.id == player.id) { [self] in player = p } }
         case .settings:
-            var rows = [link("About", .about), link("Player", .player, detail: player.title), link("Color", .color, detail: color.title), row(.appleMusic), row(.spotify), row(.source),
-                        Row(title: "Shuffle", detail: files.shuffle.title) { [self] in files.shuffle = files.shuffle.following },
-                        Row(title: "Repeat", detail: files.repeatMode.title) { [self] in files.repeatMode = files.repeatMode.following },
-                        link("Main Menu", .mainMenu), link("Music Menu", .browse(.musicMenu)), volumeLimitRow,
-                        link("Backlight", .media(.backlight), detail: Backlight.title(backlight.time)), link("Brightness", .media(.brightness)), bookSpeedRow, equalizerRow,
-                        Row(title: "Sound Check", detail: files.soundCheck ? "On" : "Off") { [self] in files.soundCheck.toggle() },
-                        Row(title: "Clicker", detail: clicks ? "On" : "Off") { [self] in clicks.toggle() },
-                        link("Date & Time", .extra(.dateAndTime)),
-                        Row(title: "Font", detail: typeface.title) { [self] in typeface = typeface.other },
-                        Row(title: "Keep on Top", detail: keepOnTop ? "On" : "Off") { [self] in keepOnTop.toggle() },
-                        addFolder]
-            if !library.folders.isEmpty {
-                rows.append(Row(title: "Rescan Music", detail: library.isScanning ? "Scanning" : "") { [self] in library.rescan() })
-                rows.append(Row(title: "Forget Music Folders") { [self] in files.stop(); library.removeAll(); show("Folders forgotten. Your files weren't touched.") })
-            }
-            if account.state == .connected {
-                rows.append(Row(title: "Disconnect Spotify") { [self] in account.disconnect(); show("Spotify login deleted from this Mac.") })
-            }
-            rows.append(link("Reset Settings", .extra(.reset)))
-            return rows.map { row in
-                // The list can get shorter under the selection.
-                Row(title: row.title, detail: row.detail, opens: row.opens) { [self] in row.action(); path.move(by: 0, of: self.rows.count) }
-            }
+            return settingsRows()
+        case .settingsGroup(let group): return settingsRows(group)
         case .media(let screen): return rows(for: screen)
         case .mainMenu:
             // Settings always stays, or there would be no way back here.
-            return MainItem.allCases.filter { $0 != .settings }.map { item in
+            return (player.isTall ? [toggle("Preview Panel", previewPanel) { [self] in previewPanel.toggle() }] : []) + MainItem.allCases.filter { $0 != .settings }.map { item in
                 Row(title: item.title, detail: mainMenu.contains(item) ? "✓" : "") { [self] in mainMenu.formSymmetricDifference([item]) }
             }
         case .equalizer: return equalizerRows

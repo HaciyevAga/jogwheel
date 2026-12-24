@@ -47,7 +47,7 @@ nonisolated enum NoteText {
     private(set) var problem: String?
     @ObservationIgnored private var loading: Task<Void, Never>?
 
-    func open(_ file: FoundFile, in typeface: Typeface) {
+    func open(_ file: FoundFile, in typeface: Typeface, on layout: ScreenLayout = .classic) {
         loading?.cancel()
         (lines, problem) = ([], nil)
         let wantsChicago = typeface == .chicago
@@ -58,7 +58,7 @@ nonisolated enum NoteText {
                 // One typeface for the whole note.
                 let letters = String(text.filter { !$0.isNewline && $0 != "\t" })
                 let chicago = wantsChicago ? Typeface.makeChicago().flatMap { Typeface.has($0, letters) ? $0 : nil } : nil
-                return (NoteText.lines(of: text, font: chicago ?? NoteText.makeHelvetica(), width: NoteView.width), chicago != nil)
+                return (NoteText.lines(of: text, font: chicago ?? NoteText.makeHelvetica(), width: layout.size.width - 18), chicago != nil)
             }.value
             if Task.isCancelled { return }
             guard let page else { return problem = "This note can't be read." }
@@ -70,20 +70,21 @@ nonisolated enum NoteText {
 }
 
 struct NoteView: View {
-    nonisolated static let fits = 10, lineHeight = 15.0, width = ScreenView.size.width - 18
+    nonisolated static let lineHeight = 15.0
+    nonisolated static func fits(_ layout: ScreenLayout) -> Int { Int(layout.height / lineHeight) }
     let model: PlayerModel
 
     var body: some View {
-        let note = model.media.note, first = model.path.selected
+        let note = model.media.note, first = model.path.selected, fits = Self.fits(model.layout)
         VStack(alignment: .leading, spacing: 0) {
             if let problem = note.problem { model.label(problem, 11).foregroundStyle(ScreenColor.quietText) }
-            ForEach(first..<max(first, min(first + Self.fits, note.lines.count)), id: \.self) { i in
+            ForEach(first..<max(first, min(first + fits, note.lines.count)), id: \.self) { i in
                 Text(note.lines[i]).font(Font(note.font)).fixedSize().frame(height: Self.lineHeight)
             }
         }
         .padding(.horizontal, 5).padding(.top, 2)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .overlay(alignment: .trailing) { if note.lines.count > Self.fits { ScrollStrip(first: first, fits: Self.fits, count: note.lines.count) } }
+        .overlay(alignment: .trailing) { if note.lines.count > fits { ScrollStrip(first: first, fits: fits, count: note.lines.count) } }
         .accessibilityElement(children: .combine)
     }
 }

@@ -61,7 +61,7 @@ struct PopupView: View {
                     let on = i == popup.selected
                     model.label(popup.rows[i].title).lineLimit(1)
                         .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 7)
-                        .frame(height: MenuView.rowHeight)
+                        .frame(height: model.layout.rowHeight(on: model.path.screen))
                         .foregroundStyle(on ? .white : .black)
                         .background { if on { RowHighlight() } }
                         .contentShape(.rect)

@@ -172,7 +172,7 @@ struct SolitaireView: View {
         var ends: [Double] = []
         for (i, column) in game.columns.enumerated() {
             // Long columns move closer together, so that they still fit.
-            let space = ScreenView.size.height - 16 - Self.columns - Self.card.height - 3, gap = min(11, (space - Double(column.hidden.count) * 3) / Double(max(1, column.open.count - 1)))
+            let space = model.layout.height - Self.columns - Self.card.height - 3, gap = min(11, (space - Double(column.hidden.count) * 3) / Double(max(1, column.open.count - 1)))
             var y = Self.columns
             for card in column.hidden { spots.append(Spot(id: card, x: x(i), y: y, isOpen: false)); y += 3 }
             for (j, card) in column.open.enumerated() {
@@ -191,7 +191,7 @@ struct SolitaireView: View {
             if game.cursor != game.held {
                 switch game.cursor {
                 case .foundation(let suit): (spot.x, spot.y) = (x(3 + suit), Self.top)
-                case .column(let to, _): (spot.x, spot.y) = (x(to), min(ends[to], ScreenView.size.height - 16 - Self.card.height - 2 - Double(inHand.count - 1) * 8) + Double(j) * 8)
+                case .column(let to, _): (spot.x, spot.y) = (x(to), min(ends[to], model.layout.height - Self.card.height - 2 - Double(inHand.count - 1) * 8) + Double(j) * 8)
                 default: break
                 }
             }
