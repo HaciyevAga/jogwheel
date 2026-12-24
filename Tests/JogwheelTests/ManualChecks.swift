@@ -574,11 +574,12 @@ extension ManualChecks {
     }
 }
 
-/// Remakes the pictures and the silent videos in the README, with made-up songs. The player is on the screen for about 90 seconds meanwhile.
+/// Remakes the pictures and the silent videos in the README, with made-up songs. The player is on the screen for about 100 seconds meanwhile.
 /// For one of them, add its name to the filter, as in ReadmePictures/tour:
 ///
-///     README_DIR=/tmp/readme swift test --filter ReadmePictures && cd /tmp/readme
+///     README_DIR=/tmp/readme scripts/test.sh --filter ReadmePictures && cd /tmp/readme
 ///     magick photo.png -resize 1300x -quality 88 jogwheel.webp
+///     for f in short tall tall-side; do magick $f.png -resize '1700x>' -quality 88 $f.webp; done
 ///     for f in screen-*.png; do magick $f -quality 88 ${f%.png}.webp; done
 ///     ffmpeg -i tour.mp4 -an -c:v libx264 -crf 20 -preset slow -pix_fmt yuv420p -movflags +faststart jogwheel.mp4
 ///     ffmpeg -i video.mp4 -vf "fps=20,scale=460:-1:flags=lanczos,split[a][b];[a]palettegen=stats_mode=full[p];[b][p]paletteuse=dither=none:diff_mode=rectangle" jogwheel.gif
@@ -615,10 +616,10 @@ extension ManualChecks {
         }
     }
 
-    private func model(_ songs: [Track], _ color: String, loaded: String) -> PlayerModel {
+    private func model(_ songs: [Track], _ color: String, loaded: String, as player: Player = .classic) -> PlayerModel {
         let model = PlayerModel(music: AppleMusicApp(bundleID: "io.github.haciyevaga.not-an-app"))
-        model.player = .classic
-        (model.choice, model.typeface, model.colors, model.mainMenu) = (.auto, .chicago, ["classic": color], MainItem.standard)
+        model.player = player
+        (model.choice, model.typeface, model.colors, model.mainMenu) = (.auto, .chicago, [player.id: color], MainItem.standard)
         (model.files.shuffle, model.files.repeatMode) = (.off, .off)
         model.power.battery = Battery([["Type": "InternalBattery", "Current Capacity": 80, "Max Capacity": 100, "Power Source State": "Battery Power"]])
         model.library.show(songs)
@@ -675,6 +676,34 @@ extension ManualChecks {
         let (filter, settings) = try await camera(window)
         let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: settings)
         try NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])!.write(to: folder("README_DIR")!.appending(path: "photo.png"))
+    }
+
+    /// The Short and the Tall in all their colors, and the Tall on its side.
+    @Test func models() async throws {
+        let (songs, cleanUp) = try start()
+        defer { cleanUp() }
+        func shot(_ name: String, _ models: [PlayerModel]) async throws {
+            let window = open(HStack(spacing: 24) { ForEach(models.indices, id: \.self) { DeviceView(model: models[$0]) } })
+            defer { window.orderOut(nil); models.forEach { $0.files.stop() } }
+            try await Task.sleep(for: .seconds(2.5))  // as in photo
+            let (filter, settings) = try await camera(window)
+            let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: settings)
+            try NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])!.write(to: folder("README_DIR")!.appending(path: "\(name).png"))
+        }
+        for player in [Player.short, .tall] {
+            try await shot(player.id, player.colors.enumerated().map { i, color in
+                let model = model(songs, color.id, loaded: Self.albums[i % Self.albums.count].name, as: player)
+                switch i % 3 {
+                case 0: break  // the main menu
+                case 1: model.files.seek(to: 74); model.open(.nowPlaying)
+                default: model.open(.albums); model.move(to: 2)
+                }
+                return model
+            })
+        }
+        let side = model(songs, "blue", loaded: "Low Tide", as: .tall)
+        side.open(.browse(.coverFlow)); side.turn(3)
+        try await shot("tall-side", [side])
     }
 
     @Test func video() async throws {

@@ -57,4 +57,4 @@ Whatever isn't listed here works as on the classic; see [its checklist](2026-12-
 ## Checks
 
 - `TallTests` covers what fits on the screen, the settings menus, when the player lies down, the wheel on its side, the window's way there and back, and Video Camera with a camera that isn't one. The code that talks to a real camera can only be tried by hand.
-- `PLAYER=tall SNAPSHOT_DIR=… swift test --no-parallel` takes pictures of every screen, upright and on its side, and of the turn.
+- `PLAYER=tall SNAPSHOT_DIR=… scripts/test.sh` takes pictures of every screen, upright and on its side, and of the turn.

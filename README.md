@@ -32,6 +32,8 @@ https://github.com/user-attachments/assets/c42be6de-1f21-4585-8130-5e4d5e23e2c4
 
 No account, no tracking, no third-party code. Free and open source.
 
+**Private and safe by design:** Jogwheel runs in Apple's App Sandbox, can only read the folders you choose, and connects to nothing but Spotify. [See how, and check it yourself](#privacy-and-security).
+
 <table>
   <tr>
     <td width="33%"><img src="docs/images/screen-cover-flow.webp" alt="A row of album covers, the middle one facing you."><br><b>Cover Flow</b><br>Flip through your albums</td>
@@ -45,13 +47,25 @@ No account, no tracking, no third-party code. Free and open source.
   </tr>
 </table>
 
-There are three players. The **Classic** comes in silver, black and gray:
+### Three players
+
+The colors are those of the original players from 2007 to 2009, measured from photos of real ones.
+
+**Classic**, in silver, black and gray:
 
 <p align="center"><img src="docs/images/jogwheel.webp" width="650" alt="Three players side by side in silver, black and gray. They show the main menu, a list of albums with covers, and the song that is playing."></p>
 
-The **Short** is a smaller player with the same screen. It comes in silver, black, blue, green, pink and red.
+**Short**, a smaller player with the same screen, in silver, black, blue, green, pink and red:
 
-The **Tall** is narrow, with a tall screen, in nine colors. It lies down on its side for Cover Flow and videos, and records videos with your Mac's camera.
+<p align="center"><img src="docs/images/short.webp" width="850" alt="Six short, wide players side by side, one in each color. The black one has a black wheel, the others a white one."></p>
+
+**Tall**, narrow with a tall screen, in silver, black, purple, blue, green, orange, yellow, pink and red:
+
+<p align="center"><img src="docs/images/tall.webp" width="850" alt="Nine narrow players with tall screens side by side, one in each color. The silver and black ones have a black wheel, the others a white one."></p>
+
+The Tall lies down on its side for Cover Flow and videos, and records videos with your Mac's camera:
+
+<p align="center"><img src="docs/images/tall-side.webp" width="420" alt="A blue Tall lying on its side, with a row of album covers on the screen and the wheel on the right."></p>
 
 Switch between them in **Settings > Player**.
 
@@ -217,7 +231,7 @@ The remote works without this. To browse playlists you need Spotify Premium and 
 
 ## Privacy and security
 
-- Runs in Apple's App Sandbox.
+- Runs in Apple's App Sandbox: macOS itself keeps it away from everything it isn't allowed to use.
 - Connects only to Spotify: for cover art while Spotify is playing, and for playlists if you connect them.
 - Can read only the folders you choose for music, videos, photos and notes, and can't change them. Ratings and your place in a book are stored on this Mac, not in the files.
 - Asks for permission to control the Music and Spotify apps, and no other app. If you decline, both still work through the general route, without cover art or volume, and without Apple Music playlists.
@@ -228,6 +242,8 @@ The remote works without this. To browse playlists you need Spotify Premium and 
 - Your calendars and recordings never leave your Mac. Deleted recordings go to the Trash.
 - Your Spotify login is read-only and stored in your Mac's keychain. Disconnect Spotify in Settings deletes it.
 - Has no third-party code. The Chicago typeface is [ChicagoFLF](https://fontlibrary.org/font/chicagoflf) by Robin Casady, in the public domain.
+
+[SECURITY.md](SECURITY.md) explains how this works, how to check your download, and how to report a problem.
 
 macOS may ask for these permissions again after an update, and you may need to choose your folders again.
 
@@ -247,7 +263,7 @@ macOS may ask for these permissions again after an update, and you may need to c
 Needs Xcode 26 or later.
 
 ```
-swift test
+scripts/test.sh
 scripts/bundle.sh && open build/Jogwheel.app
 ```
 

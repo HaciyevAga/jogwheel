@@ -43,9 +43,8 @@ trap 'cd "$root"; git worktree remove --force "$copy"' EXIT
 cd "$copy"
 
 # Tests and the DMG build use separate folders, so they can run at the same time.
-# The tests themselves can't: they share the saved settings, and would fail at random.
 mkdir -p .build
-swift test --no-parallel --scratch-path .build/tests >.build/tests.log 2>&1 & tests=$!
+scripts/test.sh --scratch-path .build/tests >.build/tests.log 2>&1 & tests=$!
 VERSION=$version scripts/dmg.sh >.build/dmg.log 2>&1 & dmg=$!
 failed=""
 wait $tests || failed="the tests"
