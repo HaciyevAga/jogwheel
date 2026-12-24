@@ -2,61 +2,111 @@
 import AppKit
 import SwiftUI
 
-func shade(_ hexes: UInt32...) -> LinearGradient { LinearGradient(colors: hexes.map(color), startPoint: .top, endPoint: .bottom) }
-func light(_ top: Color, _ bottom: Color) -> LinearGradient { LinearGradient(colors: [top, bottom], startPoint: .top, endPoint: .bottom) }
 func color(_ hex: UInt32) -> Color {
     Color(.sRGB, red: Double(hex >> 16 & 0xFF) / 255, green: Double(hex >> 8 & 0xFF) / 255, blue: Double(hex & 0xFF) / 255)
 }
+func vertical(_ colors: Color...) -> LinearGradient { LinearGradient(colors: colors, startPoint: .top, endPoint: .bottom) }
 
-struct Triangle: Shape {
+/// Fine specks, like the metal of the player. They also keep the soft shading from showing steps.
+let grain: Image = {
+    let side = 1024
+    var seed: UInt32 = 1
+    func random() -> Double { seed = seed &* 1_664_525 &+ 1_013_904_223; return Double(seed >> 8) / Double(1 << 24) }
+    var pixels = [UInt8](repeating: 0, count: side * side * 4)
+    for i in 0..<side * side {
+        let speck = (random() + random() + random() - 1.5) / 1.5
+        let strength = UInt8(abs(speck) * (speck > 0 ? 70 : 20))  // on light metal, white needs more to show
+        pixels[i * 4 + 3] = strength
+        if speck > 0 { for c in 0..<3 { pixels[i * 4 + c] = strength } }
+    }
+    let image = CGImage(width: side, height: side, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: side * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                        bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue), provider: CGDataProvider(data: Data(pixels) as CFData)!,
+                        decode: nil, shouldInterpolate: true, intent: .defaultIntent)!
+    return Image(decorative: image, scale: 1)
+}()
+
+/// A thick line along a circle, with round ends. Angles are clockwise from the right.
+struct Arc: Shape {
+    let from: Double, to: Double, width: CGFloat
     func path(in rect: CGRect) -> Path {
-        Path { path in
-            path.addLines([rect.origin, CGPoint(x: rect.maxX, y: rect.midY), CGPoint(x: rect.minX, y: rect.maxY)])
-            path.closeSubpath()
-        }
+        Path { $0.addArc(center: CGPoint(x: rect.midX, y: rect.midY), radius: rect.width / 2, startAngle: .degrees(from), endAngle: .degrees(to), clockwise: false) }
+            .strokedPath(StrokeStyle(lineWidth: width, lineCap: .round))
     }
 }
 
-/// The wheel of the player, in the blue of its highlighted row, with the trail of a thumb that turns it.
+/// The wheel of the silver player, with the trail of a thumb that turns it.
 struct Icon: View {
-    /// For 16 and 32 pixels, where the trail and the play sign would blur into the button.
+    /// For 16 and 32 pixels: a thicker trail, and no thumb.
     let small: Bool
 
     var body: some View {
-        let body = RoundedRectangle(cornerRadius: 185, style: .continuous)
-        let wheel: CGFloat = small ? 690 : 664, button: CGFloat = small ? 290 : 266
         ZStack {
-            body.fill(shade(0x55CCF8, 0x0E9DD5, 0x0272B4))
-                .overlay { body.strokeBorder(LinearGradient(colors: [.white.opacity(0.7), .white.opacity(0.05), .black.opacity(0.18)], startPoint: .top, endPoint: .bottom), lineWidth: 5) }
-                .frame(width: 824, height: 824).shadow(color: .black.opacity(0.28), radius: 12, y: 10)
-            Circle().fill(light(.black.opacity(0.25), .white.opacity(0.9))).frame(width: wheel + 12, height: wheel + 12)
-            Circle().fill(shade(0xFFFFFF, 0xF1F4F6))
-                .overlay { Circle().strokeBorder(light(.black.opacity(0.3), .black.opacity(0.04)), lineWidth: 5) }
-                .frame(width: wheel, height: wheel).shadow(color: .black.opacity(0.16), radius: 20, y: 13)
-            if !small { trail }
-            Circle().fill(shade(0x0E9DD5, 0x0380C2))
-                .overlay { Circle().strokeBorder(light(.black.opacity(0.28), .white.opacity(0.8)), lineWidth: 6) }
-                .frame(width: button, height: button)
-            if !small {
-                Triangle().fill(.white).overlay { Triangle().stroke(.white, style: StrokeStyle(lineWidth: 18, lineJoin: .round)) }
-                    .frame(width: 98, height: 112).offset(x: 10)
-            }
+            metal
+            wheel
+            trail
+            button
         }
         .frame(width: 1024, height: 1024)
     }
 
-    /// Fades in from the left, and ends under the thumb at the upper right.
-    var trail: some View {
-        let start = 0.1, end = 0.5, width: CGFloat = 92, across: CGFloat = 465
-        let head = Circle().offset(x: across / 2).rotation(.degrees(end * 360))
-        return ZStack {
-            Circle().trim(from: start, to: end)
-                .stroke(AngularGradient(stops: [.init(color: color(0x7AD6F8).opacity(0), location: start), .init(color: color(0x7AD6F8), location: 0.3), .init(color: color(0x0388CD), location: 0.44)], center: .center), lineWidth: width)
-                .frame(width: across, height: across)
-            head.fill(color(0x0388CD)).frame(width: width, height: width)
-            head.fill(.white).frame(width: width / 2, height: width / 2)
+    var metal: some View {
+        let shape = RoundedRectangle(cornerRadius: 185, style: .continuous)
+        return shape.fill(vertical(color(0xF4F6F7), color(0xDDE2E5), color(0xB4BBC0)))
+            .overlay { RadialGradient(colors: [.white.opacity(0.9), .white.opacity(0)], center: UnitPoint(x: 0.15, y: 0), startRadius: 0, endRadius: 680) }
+            .overlay { grain }
+            // A polished edge: bright where it faces the light, and a dark line where it turns down to the face.
+            .overlay { shape.inset(by: 7).stroke(vertical(.black.opacity(0.07), .black.opacity(0.16)), lineWidth: 3).blur(radius: 1) }
+            .overlay { shape.strokeBorder(vertical(.white, .white.opacity(0.55), color(0x8E969C)), lineWidth: 7) }
+            .clipShape(shape)
+            .frame(width: 824, height: 824)
+            .shadow(color: .black.opacity(0.12), radius: 3, y: 2).shadow(color: .black.opacity(0.26), radius: 14, y: 10)
+    }
+
+    var wheel: some View {
+        ZStack {
+            // The gap around the wheel: dark above, and a lip that catches the light below.
+            Circle().fill(vertical(color(0x7F868C), color(0xB9BFC3), .white)).frame(width: 676, height: 676)
+            Circle().fill(vertical(.white, color(0xFAFBFC), color(0xE9EDF0)).shadow(.inner(color: .black.opacity(0.20), radius: 9, y: 7)).shadow(.inner(color: .white, radius: 3, y: -4)))
+                .frame(width: 662, height: 662)
         }
-        .rotationEffect(.degrees(-226))
+    }
+
+    var trail: some View {
+        let from = 170.0, to = 314.0, across: CGFloat = 452, width: CGFloat = small ? 130 : 96
+        // Both gradients start at 134 degrees, far from the trail, because they jump back there.
+        func around(_ stops: [Gradient.Stop]) -> AngularGradient { AngularGradient(stops: stops, center: .center, angle: .degrees(134)) }
+        let blue = around([.init(color: color(0x74D8FB), location: 0.1), .init(color: color(0x22ABE6), location: 0.32), .init(color: color(0x0377C2), location: 0.47)])
+        let fade = around([.init(color: .black.opacity(0), location: small ? 0 : 0.1), .init(color: .black, location: small ? 0.12 : 0.30)])
+        let shine = around([.init(color: .white.opacity(0.6), location: 0.36), .init(color: .white.opacity(0), location: 0.47)])
+        let arc = Arc(from: from, to: to, width: width)
+        return ZStack {
+            arc.fill(blue).blur(radius: 16).opacity(0.38).offset(y: 9)  // its light on the wheel
+            arc.fill(blue.shadow(.inner(color: color(0x003C74).opacity(0.55), radius: 7, y: 5)).shadow(.inner(color: .white.opacity(0.55), radius: 2, y: -3)))
+            if !small {
+                Arc(from: from, to: to, width: 5).fill(shine).padding(-28).blur(radius: 2.5)  // a reflection near the outer edge
+                thumb.offset(x: across / 2 * cos(to * .pi / 180), y: across / 2 * sin(to * .pi / 180))
+            }
+        }
+        .frame(width: across, height: across)
+        .padding(150).mask { fade }
+    }
+
+    var thumb: some View {
+        Circle().fill(RadialGradient(colors: [.white, color(0xF3F7FA), color(0xC9D6DF)], center: UnitPoint(x: 0.38, y: 0.26), startRadius: 0, endRadius: 46))
+            .overlay { Circle().strokeBorder(vertical(.white, .white.opacity(0.2)), lineWidth: 2) }
+            .frame(width: 60, height: 60)
+            .shadow(color: color(0x002B55).opacity(0.55), radius: 7, y: 6)
+    }
+
+    /// Hollow, so its shade is above and its light below.
+    var button: some View {
+        ZStack {
+            Circle().fill(vertical(color(0x9AA1A6), color(0xD5DADD), .white)).frame(width: 254, height: 254)
+            Circle().fill(vertical(color(0xB3BABF), color(0xD0D6D9), color(0xEEF1F3)).shadow(.inner(color: .black.opacity(0.32), radius: 13, y: 9)))
+                .overlay { grain }
+                .overlay { Circle().fill(RadialGradient(colors: [.white.opacity(0.55), .white.opacity(0)], center: UnitPoint(x: 0.5, y: 0.92), startRadius: 0, endRadius: 130)) }
+                .frame(width: 242, height: 242).clipShape(Circle())
+        }
     }
 }
 
