@@ -84,12 +84,12 @@ actor WheelClick {
 }
 
 nonisolated enum WheelGeometry {
-    static let hub = 0.37  // centre button radius, as a share of the wheel radius
+    static let hub = 0.37  // the classic's centre button radius, as a share of the wheel radius
 
     /// Clockwise angle from the top. `y` points down.
     static func angle(x: Double, y: Double) -> Double { atan2(x, -y) }
 
-    static func button(x: Double, y: Double, radius: Double) -> WheelButton? {
+    static func button(x: Double, y: Double, radius: Double, hub: Double = hub) -> WheelButton? {
         let distance = (x * x + y * y).squareRoot() / radius
         if distance <= hub { return .select }
         guard distance <= 1 else { return nil }
@@ -99,6 +99,7 @@ nonisolated enum WheelGeometry {
 
 /// Mouse and trackpad input for the wheel. Drawing happens in SwiftUI underneath.
 struct WheelInput: NSViewRepresentable {
+    var hub = WheelGeometry.hub
     var onTurn: (Int) -> Void
     var onPress: (WheelButton) -> Void
     /// The button under the pointer while it is down, or nil once it is let go or starts turning.
@@ -107,9 +108,10 @@ struct WheelInput: NSViewRepresentable {
     var onLongPress: (WheelButton) -> Bool
 
     func makeNSView(context: Context) -> InputView { InputView() }
-    func updateNSView(_ view: InputView, context: Context) { view.onTurn = onTurn; view.onPress = onPress; view.onHold = onHold; view.onLongPress = onLongPress }
+    func updateNSView(_ view: InputView, context: Context) { view.hub = hub; view.onTurn = onTurn; view.onPress = onPress; view.onHold = onHold; view.onLongPress = onLongPress }
 
     final class InputView: NSView {
+        var hub = WheelGeometry.hub
         var onTurn: (Int) -> Void = { _ in }
         var onPress: (WheelButton) -> Void = { _ in }
         var onHold: (WheelButton?) -> Void = { _ in }
@@ -135,7 +137,7 @@ struct WheelInput: NSViewRepresentable {
         override func mouseDown(with event: NSEvent) {
             window?.makeKey()
             let p = offset(event)
-            pressed = WheelGeometry.button(x: p.x, y: p.y, radius: bounds.width / 2)
+            pressed = WheelGeometry.button(x: p.x, y: p.y, radius: bounds.width / 2, hub: hub)
             onHold(pressed)
             tracker = pressed == .select ? nil : WheelTracker(at: WheelGeometry.angle(x: p.x, y: p.y))
             longPress?.cancel()
@@ -151,12 +153,12 @@ struct WheelInput: NSViewRepresentable {
         override func mouseDragged(with event: NSEvent) {
             let p = offset(event)
             // Close to the centre, a tiny move is a huge angle.
-            guard hypot(p.x, p.y) > bounds.width / 2 * WheelGeometry.hub * 0.5 else { return }
+            guard hypot(p.x, p.y) > bounds.width / 2 * hub * 0.5 else { return }
             if let steps = tracker?.move(to: WheelGeometry.angle(x: p.x, y: p.y)), steps != 0 { longPress?.cancel(); onHold(nil); turn(steps) }
         }
         override func mouseUp(with event: NSEvent) {
             let p = offset(event)
-            let released = WheelGeometry.button(x: p.x, y: p.y, radius: bounds.width / 2)
+            let released = WheelGeometry.button(x: p.x, y: p.y, radius: bounds.width / 2, hub: hub)
             if let pressed, pressed == released, (tracker?.travelled ?? 0) < WheelTracker.step { onPress(pressed) }
             tracker = nil
             pressed = nil
