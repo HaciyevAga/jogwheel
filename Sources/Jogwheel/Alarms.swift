@@ -284,7 +284,7 @@ struct RingingView: View {
     var body: some View {
         TimelineView(.everyMinute) { now in
             VStack(spacing: 6) {
-                Image(systemName: "alarm.fill").font(.system(size: 34)).foregroundStyle(LinearGradient(colors: ScreenColor.highlight, startPoint: .top, endPoint: .bottom))
+                Image(systemName: "alarm.fill").font(.system(size: 34)).foregroundStyle(vertical(model.player.screen.highlight))
                 model.label(model.extras.clocks.time(now.date), 22)
                 model.label(alarm.label.isEmpty ? "Alarm" : alarm.label, 14)
                 model.label(model.isPlaylist(alarm.sound) ? "Press Play to stop, or another button to keep listening." : "Press any button to stop.", 11)

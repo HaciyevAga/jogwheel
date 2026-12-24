@@ -75,7 +75,7 @@ private struct Gleam: NSViewRepresentable {
 /// The player picked in Settings.
 struct DeviceView: View {
     let model: PlayerModel
-    var body: some View { model.player.view(model) }
+    var body: some View { model.player.view(model).environment(\.screenStyle, model.player.screen) }
 }
 
 /// A body's front. Light comes from above, and the bottom edge curves away from it.
@@ -322,21 +322,24 @@ struct ScreenView: View {
 struct TitleBar: View {
     static let height = 16.0
     let model: PlayerModel, isSplit: Bool
+    /// The time needs the space beside the title.
+    private var isCentered: Bool { model.player.screen.centersNowPlaying && model.path.screen == .nowPlaying && !model.extras.isCovering && !model.extras.clocks.inTitle }
 
     var body: some View {
         // Tight, so that half a screen fits "Jogwheel" and all three icons.
         HStack(spacing: 1.5) {
-            TitleText(model: model, title: model.title, isSplit: isSplit)
+            if isCentered { Spacer(minLength: 0) } else { TitleText(model: model, title: model.title, isSplit: isSplit) }
             if model.isLocked { Image(systemName: "lock.fill").font(.system(size: 8.5)).frame(width: 7).foregroundStyle(ScreenColor.icon).accessibilityLabel("Hold is on") }
             if let now = model.nowPlaying {
                 Image(systemName: now.isPlaying ? "play.fill" : "pause.fill").font(.system(size: 9)).frame(width: 7.5)
-                    .foregroundStyle(RadialGradient(colors: ScreenColor.playIcon, center: .center, startRadius: 0, endRadius: 6))
+                    .foregroundStyle(RadialGradient(colors: model.player.screen.playIcon, center: .center, startRadius: 0, endRadius: 6))
                     .accessibilityLabel(now.isPlaying ? "Playing" : "Paused")
             }
             BatteryIcon(battery: model.power.battery)
         }
         .padding(.leading, 5).padding(.trailing, 2.5)
         .frame(height: Self.height)
+        .overlay { if isCentered { model.label(model.title, 11) } }
         .background(vertical(ScreenColor.titleBar))
         .overlay(alignment: .bottom) { ScreenColor.titleLine.frame(height: 0.5) }
     }
@@ -360,10 +363,11 @@ private struct RowCover: View {
 
 /// Behind the selected row.
 struct RowHighlight: View {
+    @Environment(\.screenStyle) private var style
     var body: some View {
-        vertical(ScreenColor.highlight)
-            .overlay(alignment: .top) { ScreenColor.highlightLines[0].frame(height: 0.5) }
-            .overlay(alignment: .bottom) { ScreenColor.highlightLines[1].frame(height: 0.5) }
+        vertical(style.highlight)
+            .overlay(alignment: .top) { style.highlightLines[0].frame(height: 0.5) }
+            .overlay(alignment: .bottom) { style.highlightLines[1].frame(height: 0.5) }
     }
 }
 
@@ -435,7 +439,7 @@ struct MenuView: View {
                 let track = Double(fits) * height, bar = max(14, track * Double(fits) / Double(rows.count))
                 ZStack(alignment: .top) {
                     ScreenColor.scrollTrack
-                    Capsule().fill(vertical(ScreenColor.highlight)).frame(width: 6, height: bar)
+                    Capsule().fill(vertical(model.player.screen.highlight)).frame(width: 6, height: bar)
                         .offset(y: (track - bar) * Double(first) / Double(rows.count - fits))
                 }
                 .frame(width: 8, height: track)
@@ -535,11 +539,11 @@ struct NowPlayingView: View {
             let filled = g.size.width * max(0, min(1, share))
             ZStack(alignment: .topLeading) {
                 glass(ScreenColor.bar).border(ScreenColor.barLine, width: 0.5)
-                glass(ScreenColor.barFill).frame(width: filled)
-                vertical(ScreenColor.barReflection, ScreenColor.background).frame(width: filled, height: 6).offset(y: g.size.height)
+                glass(model.player.screen.barFill).frame(width: filled)
+                vertical(model.player.screen.barReflection, ScreenColor.background).frame(width: filled, height: 6).offset(y: g.size.height)
                 // The diamond means the wheel is moving through the song.
                 if marker {
-                    Rectangle().fill(.white).stroke(ScreenColor.highlight[2], lineWidth: 1.5).frame(width: 8, height: 8)
+                    Rectangle().fill(.white).stroke(model.player.screen.highlight[2], lineWidth: 1.5).frame(width: 8, height: 8)
                         .rotationEffect(.degrees(45)).offset(x: filled - 4, y: 0.5)
                 }
                 if limit < 1 { Image(systemName: "arrowtriangle.down.fill").font(.system(size: 8)).frame(width: 10).offset(x: g.size.width * limit - 5, y: -10) }
@@ -569,7 +573,7 @@ struct NowPlayingView: View {
                     model.label(mode.title, 11)
                         .foregroundStyle(picked ? .white : .black)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .background { if picked { vertical(ScreenColor.highlight) } else { glass(ScreenColor.bar) } }
+                        .background { if picked { vertical(model.player.screen.highlight) } else { glass(ScreenColor.bar) } }
                 }
             }
             .frame(height: 17)

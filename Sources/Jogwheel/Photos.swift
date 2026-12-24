@@ -113,7 +113,7 @@ struct PhotoGrid: View {
                     .overlay { PhotoPicture(photo: photo, pictures: model.media.thumbnails).aspectRatio(contentMode: .fill) }
                     .overlay(alignment: .bottomLeading) { if photo.isVideo { Image(systemName: "video.fill").font(.system(size: 8)).foregroundStyle(.white).shadow(radius: 1).padding(3) } }
                     .clipped()
-                    .overlay { if on { Rectangle().inset(by: -0.5).stroke(ScreenColor.highlight[1], lineWidth: 3) } }
+                    .overlay { if on { Rectangle().inset(by: -0.5).stroke(model.player.screen.highlight[1], lineWidth: 3) } }
                     .padding(1.5)
                     .frame(width: width, height: height)
                     .contentShape(.rect)
@@ -138,6 +138,7 @@ struct PhotoGrid: View {
 
 /// Where a list that isn't made of rows is.
 struct ScrollStrip: View {
+    @Environment(\.screenStyle) private var style
     let first: Int, fits: Int, count: Int
 
     var body: some View {
@@ -145,7 +146,7 @@ struct ScrollStrip: View {
             let bar = max(14, g.size.height * Double(fits) / Double(count))
             ZStack(alignment: .top) {
                 ScreenColor.scrollTrack
-                Capsule().fill(LinearGradient(colors: ScreenColor.highlight, startPoint: .top, endPoint: .bottom)).frame(width: 6, height: bar)
+                Capsule().fill(vertical(style.highlight)).frame(width: 6, height: bar)
                     .offset(y: (g.size.height - bar) * Double(first) / Double(max(1, count - fits)))
             }
         }

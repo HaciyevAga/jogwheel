@@ -11,6 +11,7 @@ struct Player {
     let colors: [BodyColor]
     /// The edge with the Hold switch.
     var hold = VerticalEdge.top
+    var screen = ScreenStyle()
     let view: (PlayerModel) -> AnyView
 
     static let all = [classic, short]

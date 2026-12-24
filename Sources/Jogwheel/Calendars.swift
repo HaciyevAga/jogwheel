@@ -153,10 +153,10 @@ struct MonthView: View {
             let calendars = model.extras.calendars, calendar = Clocks.gregorian
             let on = calendar.isDate(date, inSameDayAs: calendars.day), isToday = calendar.isDateInToday(date), count = calendars.events(on: date).count
             model.label("\(calendar.component(.day, from: date))")
-                .foregroundStyle(on ? .white : isToday ? ScreenColor.highlight[2] : .black)
+                .foregroundStyle(on ? .white : isToday ? model.player.screen.highlight[2] : .black)
                 .frame(maxWidth: .infinity).frame(height: height)
                 .overlay(alignment: .bottomTrailing) {
-                    if count > 0 { Image(systemName: "flag.fill").font(.system(size: 6)).foregroundStyle(on ? .white : ScreenColor.highlight[2]).padding(2) }
+                    if count > 0 { Image(systemName: "flag.fill").font(.system(size: 6)).foregroundStyle(on ? .white : model.player.screen.highlight[2]).padding(2) }
                 }
                 .background { if on { RowHighlight() } }
                 .overlay { Rectangle().strokeBorder(ScreenColor.rowLine, lineWidth: 0.5) }

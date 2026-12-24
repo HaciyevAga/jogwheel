@@ -28,23 +28,34 @@ struct Finish {
     let shine: Double
 }
 
+/// What looks different on each player's screen. These are the classic's; all but the first are measured from the pictures in its guide.
+struct ScreenStyle {
+    var highlight = [Color(hex: 0x3DB6E5), Color(hex: 0x0E9DD5), Color(hex: 0x0388CD)]
+    var highlightLines = [Color(hex: 0x9ADDF8), Color(hex: 0x154E83)]  // above and below
+    var playIcon = [Color(hex: 0x4DD7FB), Color(hex: 0x1F6FAE)]  // from the middle outward
+    var barFill = [Color(hex: 0x87ABFF), Color(hex: 0x6AA0F8), Color(hex: 0x3D89EB), Color(hex: 0x5CBBFF)]
+    var barReflection = Color(hex: 0xDCEFFC)
+    /// Inside the battery's edge.
+    var battery = CGSize(width: 16, height: 8)
+    /// The title of Now Playing stands in the middle rather than on the left.
+    var centersNowPlaying = false
+}
+
+extension EnvironmentValues { @Entry var screenStyle = ScreenStyle() }
+
+/// The same on every player.
 enum ScreenColor {
-    static let highlight = [Color(hex: 0x3DB6E5), Color(hex: 0x0E9DD5), Color(hex: 0x0388CD)]
     static let titleBar = [Color(hex: 0xFAFBFD), Color(hex: 0xA4ACAE)]
     // From here on, measured from the pictures in Apple's guide.
-    static let highlightLines = [Color(hex: 0x9ADDF8), Color(hex: 0x154E83)]  // above and below
     static let titleLine = Color(hex: 0x6A6A6A)
     static let background = Color.white
     static let quietText = Color(hex: 0x4A4A4A)
     static let icon = Color(hex: 0x2B2B2B)
-    static let playIcon = [Color(hex: 0x4DD7FB), Color(hex: 0x1F6FAE)]  // from the middle outward
     static let scrollTrack = Color(white: 0.9)
     static let rowLine = Color(white: 0.85)  // between albums
     static let rowIcon = [Color(hex: 0xF4F8FB), Color(hex: 0xE3ECF3), Color(hex: 0xA3BDD2)]  // behind the symbol, and the symbol
     static let bar = [Color(hex: 0xFFFFFF), Color(hex: 0xF0F0F0), Color(hex: 0xE3E3E3), Color(hex: 0xF0F0F0)]
     static let barLine = Color(hex: 0xBFBFBF)
-    static let barFill = [Color(hex: 0x87ABFF), Color(hex: 0x6AA0F8), Color(hex: 0x3D89EB), Color(hex: 0x5CBBFF)]
-    static let barReflection = Color(hex: 0xDCEFFC)
     static let battery = [Color(hex: 0xDDF8C8), Color(hex: 0xA1DE7D), Color(hex: 0x4F932D), Color(hex: 0x5EA43E)]
     static let batteryLow = [Color(hex: 0xF0B2A8), Color(hex: 0xE67357), Color(hex: 0xA3300B), Color(hex: 0xB3421C)]
     static let batteryEmpty = [Color(hex: 0x54585B), Color(hex: 0x65676D), Color(hex: 0x717479), Color(hex: 0xA0A4A6)]

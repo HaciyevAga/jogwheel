@@ -24,7 +24,13 @@ extension Player {
         white("green", [0xA6E6B6, 0x9AD6A9, 0x90C89E, 0x75A481], button: [0x8EC69C, 0xA3E3B3], shine: 0.7),
         white("pink", [0xE956A1, 0xD94F95, 0xCB498B, 0xA63A71], button: [0xC9488A, 0xE6549E], shine: 0.5),
         white("red", [0xBB1F48, 0xAE1C42, 0xA3193D, 0x851330], button: [0xA1193C, 0xB91E46], shine: 0.35),
-    ], hold: .bottom) { AnyView(ShortBody(model: $0)) }
+    ], hold: .bottom, screen: screen) { AnyView(ShortBody(model: $0)) }
+
+    /// From the pictures of the screen in the guide (pages 9 and 26). Everything else in them is as on the classic.
+    private static let screen = ScreenStyle(
+        highlight: [Color(hex: 0x3A9DD8), Color(hex: 0x3283D5), Color(hex: 0x236BC4)], highlightLines: [Color(hex: 0x91C7E9), Color(hex: 0x244E7E)],
+        playIcon: [Color(hex: 0x4CBBF1), Color(hex: 0x1F5C96)], barFill: [Color(hex: 0x7D99FC), Color(hex: 0x6185F5), Color(hex: 0x3275EA), Color(hex: 0x62ADF7)],
+        barReflection: Color(hex: 0xD1E6F7), battery: CGSize(width: 13, height: 6.5), centersNowPlaying: true)
 
     /// With a white wheel around a button of the body's own metal.
     private static func white(_ id: String, _ body: [UInt32], button: [UInt32], shine: Double) -> BodyColor {
