@@ -78,9 +78,36 @@ struct DeviceView: View {
     var body: some View { model.player.view(model) }
 }
 
+/// A body's front. Light comes from above, and the bottom edge curves away from it.
+struct Metal: View {
+    let finish: Finish, corner: Double
+    /// How far the front curves away at the sides.
+    var sides = 0.0
+
+    var body: some View {
+        let shell = RoundedRectangle(cornerRadius: corner, style: .continuous)
+        ZStack {
+            LinearGradient(stops: zip(finish.body, [0, 0.5, 0.9, 1]).map { .init(color: $0, location: $1) }, startPoint: .top, endPoint: .bottom)
+            if sides > 0 {
+                HStack {
+                    LinearGradient(colors: [.black.opacity(0.2), .clear], startPoint: .leading, endPoint: .trailing).frame(width: sides)
+                    Spacer()
+                    LinearGradient(colors: [.clear, .black.opacity(0.2)], startPoint: .leading, endPoint: .trailing).frame(width: sides)
+                }
+            }
+            grain.opacity(finish.shine)
+        }
+        .clipShape(shell)
+        .overlay { shell.strokeBorder(vertical(finish.edge), lineWidth: 0.75) }
+        .contentShape(shell)
+    }
+}
+
 /// The screen, set below the metal under a sheet of glass.
 struct Display: View {
     let model: PlayerModel
+    /// The glass beside, and above and below the screen.
+    var border = CGSize(width: 4, height: 4)
 
     var body: some View {
         let glass = RoundedRectangle(cornerRadius: 5.5, style: .continuous)
@@ -88,7 +115,7 @@ struct Display: View {
             .frame(width: ScreenView.size.width, height: ScreenView.size.height)
             .overlay { Rectangle().strokeBorder(.black.opacity(0.5), lineWidth: 1.5).blur(radius: 1.5).allowsHitTesting(false) }
             .clipShape(.rect(cornerRadius: 1.5))
-            .padding(4)
+            .padding(.horizontal, border.width).padding(.vertical, border.height)
             .background(ScreenColor.frame, in: glass)
             .overlay { Gleam(strength: 0.12, spread: 0.15).clipShape(glass).allowsHitTesting(false) }
             // The cut edge of the metal: shaded above, catching light below.
@@ -96,31 +123,51 @@ struct Display: View {
     }
 }
 
-/// The switch on the top edge, seen from the front. Sliding it right uncovers an orange bar.
+extension View {
+    /// Puts the Hold switch on the edge of a player's body.
+    func holdSwitch(_ model: PlayerModel, leading: Double, width: Double) -> some View {
+        let edge = model.player.hold, corner: Alignment = edge == .top ? .topLeading : .bottomLeading
+        return padding(edge == .top ? .top : .bottom, HoldSwitch.lip)
+            .background(alignment: corner) { HoldSwitch(isOn: model.isLocked, finish: model.color.finish, edge: edge, width: width).padding(.leading, leading) }
+            // Easier to hit than the four points you see.
+            .overlay(alignment: corner) {
+                Color.clear.frame(width: width + 12, height: 12).contentShape(.rect).padding(.leading, leading)
+                    .onTapGesture { model.isLocked.toggle() }
+                    .help(model.isLocked ? "Hold is on" : "Hold: switches the wheel and buttons off")
+                    .accessibilityRepresentation { Toggle("Hold", isOn: Bindable(model).isLocked) }
+            }
+    }
+}
+
+/// The switch on the edge, seen from the front. Sliding it right uncovers an orange bar.
 struct HoldSwitch: View {
     /// It sticks out of the edge by this much.
     static let lip = 4.0
     let isOn: Bool
     let finish: Finish
+    let edge: VerticalEdge, width: Double
 
     var body: some View {
-        ZStack(alignment: .bottomLeading) {
+        let isTop = edge == .top, metal = Alignment(horizontal: .leading, vertical: isTop ? .bottom : .top), tip = isTop ? 1.5 : 0, foot = 1.5 - tip
+        ZStack(alignment: metal) {
             ScreenColor.hold.frame(width: 14, height: 2.5).opacity(isOn ? 1 : 0)
-            UnevenRoundedRectangle(topLeadingRadius: 1.5, topTrailingRadius: 1.5)
-                .fill(vertical(finish.body[0], finish.body[3]))
+            UnevenRoundedRectangle(topLeadingRadius: tip, bottomLeadingRadius: foot, bottomTrailingRadius: foot, topTrailingRadius: tip)
+                .fill(vertical(finish.body[isTop ? 0 : 2], finish.body[3]))
                 .strokeBorder(vertical(finish.edge), lineWidth: 0.75)
-                .frame(width: 48, height: Self.lip + 1)  // reaches behind the metal
+                .frame(width: width, height: Self.lip + 1)  // reaches behind the metal
                 .offset(x: isOn ? 9 : 0)
         }
-        .frame(height: Self.lip + 1, alignment: .bottom)
+        .frame(height: Self.lip + 1, alignment: metal)
         .animation(.easeOut(duration: 0.12), value: isOn)
     }
 }
 
 struct WheelView: View {
     let model: PlayerModel, size: Double
-    /// The lettering is laid out for the classic's wheel.
-    private var scale: Double { size / 168 }
+    /// The centre button, as a share of the wheel.
+    var hub = WheelGeometry.hub
+    /// How large the lettering is, next to the classic's.
+    var lettering = 1.0
     private var finish: Finish { model.color.finish }
     @State private var held: WheelButton?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -143,7 +190,7 @@ struct WheelView: View {
             Circle().inset(by: -1.25).stroke(vertical(.black.opacity(0.15), .white.opacity(0.75 * finish.shine)), lineWidth: 0.75)
             wheel.rotation3DEffect(.degrees(held == nil || held == .select || reduceMotion ? 0 : 5), axis: (x: -tilt.y, y: tilt.x, z: 0), perspective: 0.6)
                 .animation(held == nil ? .spring(duration: 0.28, bounce: 0.35) : .easeOut(duration: 0.06), value: held)
-            WheelInput(onTurn: { model.spin($0) }, onPress: model.press, onHold: { held = $0 }, onLongPress: model.hold)
+            WheelInput(hub: hub, onTurn: { model.spin($0) }, onPress: model.press, onHold: { held = $0 }, onLongPress: model.hold)
         }
         .frame(width: size, height: size)
         .accessibilityRepresentation {
@@ -169,19 +216,19 @@ struct WheelView: View {
             Circle().fill(LinearGradient(colors: [.black.opacity(0.16), .clear], startPoint: UnitPoint(x: 0.5 + tilt.x / 2, y: 0.5 + tilt.y / 2), endPoint: .center))
                 .opacity(tilt == (0, 0) ? 0 : 1)
             Group {
-                Text("MENU").font(.custom("Helvetica Neue", fixedSize: 10 * scale).weight(.medium)).kerning(0.5 * scale).offset(y: -70 * scale)
-                Image(systemName: "backward.end.alt.fill").offset(x: -67 * scale)
-                Image(systemName: "forward.end.alt.fill").offset(x: 67 * scale)
-                HStack(spacing: 3.5 * scale) { Image(systemName: "play.fill"); Image(systemName: "pause.fill") }.offset(y: 70 * scale)
+                Text("MENU").font(.custom("Helvetica Neue", fixedSize: 10 * lettering).weight(.medium)).kerning(0.5 * lettering).offset(y: 14 - size / 2)
+                Image(systemName: "backward.end.alt.fill").offset(x: 17 - size / 2)
+                Image(systemName: "forward.end.alt.fill").offset(x: size / 2 - 17)
+                HStack(spacing: 3.5 * lettering) { Image(systemName: "play.fill"); Image(systemName: "pause.fill") }.offset(y: size / 2 - 14)
             }
-            .font(.system(size: 9 * scale, weight: .regular))
+            .font(.system(size: 9 * lettering, weight: .regular))
             .foregroundStyle(finish.labels)
-            hub.frame(width: size * WheelGeometry.hub, height: size * WheelGeometry.hub)
+            button.frame(width: size * hub, height: size * hub)
         }
     }
 
     /// Same metal as the body, but dished, so the light falls the other way.
-    private var hub: some View {
+    private var button: some View {
         let down = held == .select
         return ZStack {
             Circle().fill(vertical(.black.opacity(0.6), .black.opacity(0.3)))

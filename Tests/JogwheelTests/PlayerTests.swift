@@ -84,10 +84,8 @@ extension Player {
     @Test func theWindowFollowsThePlayer() async throws {
         try await fresh {
             let model = PlayerModel(), panel = DevicePanel(model: model), display = try #require(NSScreen.main).visibleFrame
-            defer { panel.orderOut(nil) }
             #expect(panel.frame.size == Player.classic.size)
             panel.setFrameOrigin(NSPoint(x: display.midX, y: display.midY - 200))
-            panel.orderFrontRegardless()
             let before = panel.frame
             for player in [Player.test, .classic] + Player.all {
                 model.player = player
@@ -98,6 +96,46 @@ extension Player {
             panel.setFrameOrigin(NSPoint(x: display.maxX - 275, y: display.minY))
             model.player = .test
             #expect(display.contains(panel.frame))
+        }
+    }
+
+    /// Its centre button is almost half the wheel; the classic's is about a third.
+    @Test func theShortHasALargerButton() async throws {
+        try await fresh {
+            func find(in view: NSView) -> WheelInput.InputView? {
+                if let wheel = view as? WheelInput.InputView { return wheel }
+                return view.subviews.compactMap(find).first
+            }
+            for (player, button) in [(Player.classic, WheelButton.next), (.short, .select)] {
+                let model = PlayerModel()
+                model.player = player
+                let panel = DevicePanel(model: model)
+                try await Task.sleep(for: .milliseconds(100))
+                let wheel = try #require(find(in: panel.contentView!))
+                #expect(WheelGeometry.button(x: 0.45, y: 0, radius: 1, hub: wheel.hub) == button, "\(player.id)")
+            }
+        }
+    }
+
+    @Test func holdNamesItsEdge() async {
+        await fresh {
+            let model = PlayerModel()
+            for (player, edge) in [(Player.classic, "top edge"), (.short, "bottom edge")] {
+                model.player = player
+                model.isLocked = true
+                model.press(.select)
+                #expect(model.message?.contains(edge) == true, "\(player.id)")
+            }
+        }
+    }
+
+    /// The black one's wheel is darker than its body. The others have a white wheel around a button like the body.
+    @Test func theShortComesInSixColors() {
+        #expect(Player.short.colors.map(\.title) == ["Silver", "Black", "Blue", "Green", "Pink", "Red"])
+        func light(_ color: Color) -> Double { let c = NSColor(color).usingColorSpace(.sRGB)!; return 0.2126 * c.redComponent + 0.7152 * c.greenComponent + 0.0722 * c.blueComponent }
+        for color in Player.short.colors {
+            let body = color.finish.body.map(light), wheel = color.finish.wheel.map(light)
+            #expect(color.id == "black" ? wheel.max()! < body.min()! : wheel.min()! > body.max()!, "\(color.id)")
         }
     }
 }

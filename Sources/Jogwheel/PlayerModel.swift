@@ -253,7 +253,7 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle, ratin
 
     func press(_ button: WheelButton) {
         if stopsAlarm(button) { return }
-        guard !isLocked else { return show("Hold is on. Click the switch on the top edge to turn it off.") }
+        guard !isLocked else { return show("Hold is on. Click the switch on the \(player.hold == .top ? "top" : "bottom") edge to turn it off.") }
         if backlight.wakes() { return }
         backlight.light()
         if lockTakes(button) || popupTakes(button) || searchTakes(button) || coverFlowTakes(button) || mediaTakes(button) || extraTakes(button) { return }

@@ -9,9 +9,11 @@ struct Player {
     let size: CGSize
     /// The first is the one it comes in.
     let colors: [BodyColor]
+    /// The edge with the Hold switch.
+    var hold = VerticalEdge.top
     let view: (PlayerModel) -> AnyView
 
-    static let all = [classic]
+    static let all = [classic, short]
 
     static func named(_ id: String?) -> Player { all.first { $0.id == id } ?? classic }
     func color(_ id: String?) -> BodyColor { colors.first { $0.id == id } ?? colors[0] }
