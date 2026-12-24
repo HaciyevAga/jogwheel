@@ -8,6 +8,8 @@ nonisolated enum Media: Hashable, Sendable {
     /// An album's name, or nil for all photos.
     case photos, album(String?), photo(String?), photoSettings, slideTime, slideMusic, transitions
     case notes([String]), note(FoundFile)
+    /// The viewfinder, and what was recorded with it.
+    case camera, cameraRoll
     case brightness, backlight
 
     var title: String {
@@ -22,6 +24,8 @@ nonisolated enum Media: Hashable, Sendable {
         case .album(let name), .photo(let name): name ?? "All Photos"
         case .notes(let folder): folder.last ?? "Notes"
         case .note(let file): file.name
+        case .camera: "Video Camera"
+        case .cameraRoll: "Camera Roll"
         case .brightness: "Brightness"
         case .backlight: "Backlight"
         }
@@ -30,7 +34,7 @@ nonisolated enum Media: Hashable, Sendable {
     /// A picture that fills the whole screen, without a title.
     var isFullScreen: Bool {
         switch self {
-        case .video, .photo: true
+        case .video, .photo, .camera: true
         default: false
         }
     }
@@ -49,7 +53,7 @@ nonisolated enum Media: Hashable, Sendable {
 /// What the media screens show and play.
 @Observable final class MediaCenter {
     let videos = FileLibrary(.videos), photos = FileLibrary(.photos), notes = FileLibrary(.notes)
-    let video = VideoPlayback()
+    let video = VideoPlayback(), camera = VideoCamera()
     /// Three screens of thumbnails and more: 10 MB. The large ones are as wide as the screen, on a sharp display: 5 MB.
     let thumbnails = PhotoPictures(side: 100, keeping: 300), large = PhotoPictures(side: 452, keeping: 8)
     let show: PhotoShow
@@ -82,17 +86,19 @@ extension PlayerModel {
         media.video.onProblem = { [weak self] in self?.leave(.video); self?.show("This video won't play.") }
         media.show.onMove = { [weak self] in self?.move(to: $0) }
         media.show.onEnd = { [weak self] in self?.leavePhoto() }
-        backlight.isNeeded = { [media, extras] in media.video.isPlaying || media.show.isPlaying || extras.needsLight }
+        backlight.isNeeded = { [media, extras] in media.video.isPlaying || media.show.isPlaying || media.camera.isOpen || extras.needsLight }
     }
 
     // MARK: Menus
 
     func rows(for screen: Media) -> [Row] {
         switch screen {
-        case .video, .brightness, .album, .photo, .note: return []
+        case .video, .camera, .brightness, .album, .photo, .note: return []
+        case .cameraRoll: return clipRows
         case .videos(let folder):
             let (folders, files) = media.videos.contents(of: folder)
-            return folders.map { name in Row(title: name, opens: true) { [self] in open(.media(.videos(folder + [name]))) } }
+            let recordings = showsRecordings(in: folder) ? [Row(title: "Camera Videos", opens: true) { [self] in open(.media(.cameraRoll)) }] : []
+            return recordings + folders.map { name in Row(title: name, opens: true) { [self] in open(.media(.videos(folder + [name]))) } }
                 + files.map { file in Row(title: file.name) { [self] in play(file, among: files) } }
                 + (folder.isEmpty ? [settings(for: media.videos, .videoSettings)] : [])
         case .videoSettings:
@@ -122,6 +128,9 @@ extension PlayerModel {
         }
     }
 
+    /// Above the folders in Videos.
+    private func showsRecordings(in folder: [String]) -> Bool { folder.isEmpty && player.isTall && !media.camera.clips.isEmpty }
+
     /// The last row of a menu. Without a folder there is nothing to set yet.
     private func settings(for library: FileLibrary, _ screen: Media) -> Row {
         hasFolder(library) ? Row(title: "Settings", opens: true) { [self] in open(.media(screen)) } : chooseRow(for: library)
@@ -145,6 +154,7 @@ extension PlayerModel {
         switch screen {
         case .videos([]) where media.videos.files.isEmpty: note(for: media.videos, "Choose a folder of videos to watch them here.")
         case .photos where media.photos.albums.isEmpty: note(for: media.photos, "Choose a folder of photos to see them here. Folders inside it become albums.")
+        case .cameraRoll: clipNote
         case .transitions where NSWorkspace.shared.accessibilityDisplayShouldReduceMotion: "Reduce Motion is on in System Settings, so they all fade."
         case .notes([]) where media.notes.files.isEmpty: note(for: media.notes, "Choose a folder of text files (.txt) to read them here.")
         default: nil
@@ -167,6 +177,11 @@ extension PlayerModel {
         case (.video, .playPause): media.video.playPause()
         case (.video, .next): media.video.skip(1, volume: files.volume ?? 70)
         case (.video, .previous): media.video.skip(-1, volume: files.volume ?? 70)
+        case (.camera, .select), (.camera, .playPause):
+            if media.camera.state == .idle { pausePlaying() }  // or it would be recorded too
+            media.camera.startOrStop()
+        case (.camera, .next), (.camera, .previous): break
+        case (.cameraRoll, .playPause): highlighted?.action()
         case (.album(let name), .select):
             let i = path.selected
             open(.media(.photo(name)))
@@ -188,7 +203,7 @@ extension PlayerModel {
         case (.album, .previous), (.photo, .previous): move(to: path.selected - path.fits)
         case (.videos(let folder), .playPause):
             // Play works like the centre button on a video. On other rows it is the music's.
-            let (folders, files) = media.videos.contents(of: folder), i = path.selected - folders.count
+            let (folders, files) = media.videos.contents(of: folder), i = path.selected - (showsRecordings(in: folder) ? 1 : 0) - folders.count
             guard files.indices.contains(i) else { return false }
             play(files[i], among: files)
         default: return false
@@ -202,7 +217,7 @@ extension PlayerModel {
         case (.media(.video), .next), (.media(.video), .previous):
             media.show(.position)
             return media.video.scrub(button == .next ? 1 : -1)
-        case (.media(.photo), .next) where media.show.isOn, (.media(.photo), .previous) where media.show.isOn: return false
+        case (.media(.photo), .next) where media.show.isOn, (.media(.photo), .previous) where media.show.isOn, (.media(.camera), .next), (.media(.camera), .previous): return false
         case (.media(.album), .next), (.media(.photo), .next):
             move(to: count - 1)
             return true
@@ -245,6 +260,7 @@ extension PlayerModel {
     func mediaTurns(_ steps: Int) -> Bool? {
         switch path.screen {
         case .media(.brightness): return backlight.turn(steps)
+        case .media(.camera): return false
         case .media(.photo) where !media.show.isOn: return nil
         case .media(.video), .media(.photo):
             let bar = media.bar ?? .volume
@@ -273,7 +289,7 @@ extension PlayerModel {
         return wanted != before
     }
 
-    private func play(_ file: FoundFile, among others: [FoundFile]) {
+    func play(_ file: FoundFile, among others: [FoundFile]) {
         if pauseMusic() { media.musicWaits = true }
         media.show(nil)
         media.video.play(file, among: others, volume: files.volume ?? 70)
@@ -285,6 +301,8 @@ extension PlayerModel {
 
     /// Called whenever the user has moved on, whichever way that was.
     func mediaMoved() {
+        let films = path.screen == .media(.camera)
+        if films != media.camera.isOpen { if films { media.camera.open() } else { media.camera.close() } }
         if media.video.file != nil, !path.stack.contains(.media(.video)) {
             media.video.stop()
             media.show(nil)
@@ -305,6 +323,7 @@ struct MediaView: View {
     var body: some View {
         switch screen {
         case .video: VideoView(model: model)
+        case .camera: CameraView(model: model)
         case .album: if let album = model.album { PhotoGrid(model: model, album: album) }
         case .photo: if let album = model.album { PhotoView(model: model, album: album) }
         case .note: NoteView(model: model)

@@ -46,7 +46,7 @@ nonisolated enum Screen: Hashable, Sendable {
     var isFullScreen: Bool { if case .media(let screen) = self { screen.isFullScreen } else { false } }
 
     /// Made for a wide screen.
-    var isWide: Bool { self == .media(.video) || self == .extra(.solitaire) }
+    var isWide: Bool { self == .media(.video) || self == .media(.camera) || self == .extra(.solitaire) }
 
     /// Rows on the classic's screen. Those with covers are taller.
     var fits: Int {
@@ -64,10 +64,11 @@ nonisolated enum Screen: Hashable, Sendable {
 
 /// What the main menu can show, in this order. The user picks in Settings > Main Menu.
 nonisolated enum MainItem: String, CaseIterable, Sendable {
-    case music, coverFlow, playlists, artists, albums, songs, genres, composers, compilations, audiobooks, search, videos, photos, appleMusic, spotify, source
+    case music, coverFlow, playlists, artists, albums, songs, genres, composers, compilations, audiobooks, search, videos, photos, videoCamera, appleMusic, spotify, source
     case extras, clocks, calendars, alarms, games, notes, screenLock, stopwatch, voiceMemos, settings, shuffleSongs, nowPlaying
     /// As many as fit without scrolling. Source is in Settings.
-    static let standard: Set = [music, playlists, videos, photos, extras, settings, shuffleSongs, nowPlaying]
+    /// Only the Tall has a Video Camera, and room for one more.
+    static let standard: Set = [music, playlists, videos, photos, videoCamera, extras, settings, shuffleSongs, nowPlaying]
     /// The user's main menu, with the standard items that didn't exist yet when it was saved. Otherwise a new version would hide what it adds.
     static var savedMenu: Set<Self> {
         guard let saved = UserDefaults.standard.stringArray(forKey: "mainMenu") else { return standard }
@@ -95,6 +96,7 @@ nonisolated enum MainItem: String, CaseIterable, Sendable {
         case .search: "Search"
         case .videos: "Videos"
         case .photos: "Photos"
+        case .videoCamera: "Video Camera"
         case .appleMusic: "Apple Music"
         case .spotify: "Spotify"
         case .source: "Source"

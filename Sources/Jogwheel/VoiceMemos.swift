@@ -57,6 +57,14 @@ extension AVAudioRecorder: Recorder {
         isAllowed = await ask()
     }
 
+    /// The date and time. Also for videos.
+    static func newName() -> String {
+        let name = DateFormatter()
+        name.locale = Locale(identifier: "en_US_POSIX")
+        name.dateFormat = "yyyy-MM-dd HH.mm.ss"
+        return name.string(from: .now)
+    }
+
     private func read() {
         let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.creationDateKey], options: .skipsHiddenFiles)) ?? []
         memos = files.filter { $0.pathExtension == "wav" && $0.lastPathComponent != file?.lastPathComponent }.map { file in
@@ -66,10 +74,7 @@ extension AVAudioRecorder: Recorder {
 
     func start() {
         guard state == .idle else { return }
-        let name = DateFormatter()
-        name.locale = Locale(identifier: "en_US_POSIX")
-        name.dateFormat = "yyyy-MM-dd HH.mm.ss"
-        let file = folder.appending(path: name.string(from: .now) + ".wav")
+        let file = folder.appending(path: Self.newName() + ".wav")
         do {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             let recorder = try makeRecorder(file, [AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: isHighQuality ? 44_100 : 22_050, AVNumberOfChannelsKey: 1, AVLinearPCMBitDepthKey: 16])
@@ -170,9 +175,8 @@ extension PlayerModel {
 
     func memoRows(for extra: Extra) -> [Row] {
         let memos = extras.memos
-        func name(_ memo: VoiceMemos.Memo) -> String { "\(memo.date.formatted(Date.FormatStyle(locale: Clocks.locale).month(.abbreviated).day())), \(extras.clocks.time(memo.date))" }
         /// Played like any song, so Now Playing works for it too.
-        func song(_ memo: VoiceMemos.Memo) -> Playable { .files([Track(path: memo.file.path, modified: 0, title: name(memo), artist: "", album: "Voice Memos", number: 0, duration: memo.length)]) }
+        func song(_ memo: VoiceMemos.Memo) -> Playable { .files([Track(path: memo.file.path, modified: 0, title: recorded(memo.date), artist: "", album: "Voice Memos", number: 0, duration: memo.length)]) }
         switch extra {
         case .voiceMemos:
             let record = Row(title: memos.state == .idle ? "Start Recording" : memos.state == .paused ? "Paused" : "Recording", detail: memos.state == .idle ? "" : "Open", opens: true) { [self] in
@@ -180,7 +184,7 @@ extension PlayerModel {
                 if memos.state != .idle { open(.extra(.recording)) }
             }
             return (memos.isAllowed == true && memos.hasMicrophone() || memos.state != .idle ? [record, Row(title: "Quality", detail: memos.isHighQuality ? "High" : "Low") { memos.isHighQuality.toggle() }] : [])
-                + memos.memos.map { memo in Row(title: name(memo), detail: clock(memo.length), opens: true, plays: song(memo)) { [self] in open(.extra(.memo(memo.file))) } }
+                + memos.memos.map { memo in Row(title: recorded(memo.date), detail: clock(memo.length), opens: true, plays: song(memo)) { [self] in open(.extra(.memo(memo.file))) } }
         case .recording:
             return [Row(title: memos.state == .paused ? "Resume" : "Pause") { memos.pauseOrResume() }, Row(title: "Stop and Save") { [self] in memos.save(); back(to: .extra(.voiceMemos)) }]
         case .memo(let file):
@@ -191,6 +195,9 @@ extension PlayerModel {
         default: return []
         }
     }
+
+    /// "Dec 24, 5:30 PM", for what has no other name.
+    func recorded(_ date: Date) -> String { "\(date.formatted(Date.FormatStyle(locale: Clocks.locale).month(.abbreviated).day())), \(extras.clocks.time(date))" }
 
     func memoNote() -> String? {
         let memos = extras.memos

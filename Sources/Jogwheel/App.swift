@@ -36,12 +36,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         panel.show()
     }
 
+    /// A video that is being recorded is finished first.
+    func applicationShouldTerminate(_ app: NSApplication) -> NSApplication.TerminateReply {
+        model.stopFilming()
+        let camera = model.media.camera
+        guard camera.state != .idle else { return .terminateNow }
+        Task {
+            for _ in 0..<50 where camera.state != .idle { try? await Task.sleep(for: .milliseconds(100)) }
+            app.reply(toApplicationShouldTerminate: true)
+        }
+        return .terminateLater
+    }
     func applicationWillTerminate(_ notification: Notification) { model.stop() }
     func applicationShouldHandleReopen(_ app: NSApplication, hasVisibleWindows: Bool) -> Bool { panel?.show(); return false }
 
     func toggle() {
         guard let panel else { return }
-        if panel.isVisible { panel.orderOut(nil) } else { panel.show() }
+        if panel.isVisible { model.stopFilming(); panel.orderOut(nil) } else { panel.show() }
     }
 
     private func chooseFolder() {

@@ -320,7 +320,8 @@ extension CalendarSource {
     @Test func theAppSaysWhyItAsks() throws {
         let folder = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../Resources").standardized
         func read(_ name: String) throws -> [String: Any] { try #require(PropertyListSerialization.propertyList(from: Data(contentsOf: folder.appending(path: name)), format: nil) as? [String: Any]) }
-        for (text, permission) in [("NSCalendarsFullAccessUsageDescription", "com.apple.security.personal-information.calendars"), ("NSMicrophoneUsageDescription", "com.apple.security.device.audio-input")] {
+        for (text, permission) in [("NSCalendarsFullAccessUsageDescription", "com.apple.security.personal-information.calendars"), ("NSMicrophoneUsageDescription", "com.apple.security.device.audio-input"),
+                                   ("NSCameraUsageDescription", "com.apple.security.device.camera")] {
             let why = try read("Info.plist")[text] as? String, isAllowed = try read("Jogwheel.entitlements")[permission] as? Bool
             #expect(why?.isEmpty == false && isAllowed == true)
         }

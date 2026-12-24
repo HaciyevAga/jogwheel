@@ -147,6 +147,9 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle, ratin
         extras.alarms.start()
     }
 
+    /// What the main menu of this player can have.
+    private var mainItems: [MainItem] { MainItem.allCases.filter { $0 != .videoCamera || player.isTall } }
+
     func stop() { extras.alarms.stop(); extras.stopwatch.stop(); extras.memos.save(); files.savePlace(); power.stop(); system.stop(); music.setActive(false); spotify.setActive(false) }
 
     // MARK: Sources
@@ -457,7 +460,7 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle, ratin
 
         switch path.screen {
         case .nowPlaying, .volumeLimit: return []
-        case .main: return MainItem.allCases.filter(mainMenu.contains).map(row)
+        case .main: return mainItems.filter(mainMenu.contains).map(row)
         case .music:
             guard !library.isEmpty else { return [row(.playlists)] + (library.isScanning ? [] : [addFolder]) }
             return MainItem.ofMusic.filter(musicMenu.contains).map(row) + [addFolder]
@@ -498,7 +501,7 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle, ratin
         case .media(let screen): return rows(for: screen)
         case .mainMenu:
             // Settings always stays, or there would be no way back here.
-            return (player.isTall ? [toggle("Preview Panel", previewPanel) { [self] in previewPanel.toggle() }] : []) + MainItem.allCases.filter { $0 != .settings }.map { item in
+            return (player.isTall ? [toggle("Preview Panel", previewPanel) { [self] in previewPanel.toggle() }] : []) + mainItems.filter { $0 != .settings }.map { item in
                 Row(title: item.title, detail: mainMenu.contains(item) ? "✓" : "") { [self] in mainMenu.formSymmetricDifference([item]) }
             }
         case .equalizer: return equalizerRows
@@ -570,8 +573,9 @@ nonisolated enum Bar: Sendable { case progress, volume, position, shuffle, ratin
         case .composers: { [self] in open(.browse(.composers)) }
         case .compilations: { [self] in open(.browse(.compilations)) }
         case .search: { [self] in openSearch() }
-        case .videos: { [self] in open(.media(.videos([]))); media.videos.refresh() }
+        case .videos: { [self] in open(.media(.videos([]))); media.videos.refresh(); if player.isTall { media.camera.read() } }
         case .photos: { [self] in open(.media(.photos)); media.photos.refresh() }
+        case .videoCamera: { [self] in openCamera() }
         case .appleMusic: { [self] in open(.appleMusic); Task { await loadAppleMusic() } }
         case .spotify: { [self] in open(.spotify); Task { await account.loadPlaylists() } }
         case .source: { [self] in open(.source) }

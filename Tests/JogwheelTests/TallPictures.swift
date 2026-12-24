@@ -1,5 +1,6 @@
 import AppKit
 @preconcurrency import ScreenCaptureKit
+import SwiftUI
 import Testing
 @testable import Jogwheel
 
@@ -34,5 +35,43 @@ nonisolated private let pictures = ProcessInfo.processInfo.environment["SNAPSHOT
             try await Task.sleep(for: .milliseconds(1500))
         }
         #expect(panel.frame.size == Player.tall.size)
+    }
+}
+
+extension ExtraPictures {
+    /// Video Camera, without a camera.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["PLAYER"] == "tall")) func videoCamera() async throws {
+        let box = try Box(), camera = model.media.camera
+        try await box.film("clip.mp4", seconds: 3)
+        let film = camera.pretend(in: box.url.appending(path: "Camera Roll"), clip: box.url.appending(path: "clip.mp4"))
+        // Something to look at, as wide as what a Mac's camera sees.
+        let view = ImageRenderer(content: LinearGradient(colors: [.cyan, .white, .orange], startPoint: .top, endPoint: .bottom).overlay { Image(systemName: "sailboat.fill").font(.system(size: 90)).foregroundStyle(.indigo) }.frame(width: 384, height: 216))
+        (film.picture.contents, film.picture.contentsGravity, film.picture.backgroundColor) = (view.cgImage, .resizeAspect, .black)
+
+        camera.ask = { try? await Task.sleep(for: .seconds(1)); return (false, false) }
+        try model.choose("Video Camera")
+        try await shot("camera-asks")
+        try await wait { camera.isAllowed != nil }
+        try await shot("camera-declined")
+        _ = model.hold(.menu)
+        camera.ask = { (true, true) }
+        try model.choose("Video Camera")
+        try await wait { model.path.screen == .media(.camera) }
+        try await shot("camera")
+        for _ in 0..<3 { model.press(.select); model.press(.select) }
+        model.press(.select); film.currentTime = 83
+        try await shot("camera-recording")
+        model.press(.menu)
+        try await wait { camera.clips.allSatisfy { $0.length > 0 } }
+        model.turn(1)
+        try await shot("camera-roll")
+        #expect(model.hold(.select))
+        try await shot("camera-roll-delete")
+        model.turn(1); model.press(.select)
+        try await shot("camera-roll-delete-all")
+        model.press(.menu); _ = model.hold(.menu)
+        try model.choose("Videos")
+        try await shot("camera-in-videos")
+        _ = model.hold(.menu)
     }
 }
