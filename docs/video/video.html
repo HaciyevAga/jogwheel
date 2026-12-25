@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>The video of the README</title>
+<style>
+  @font-face { font-family: Chicago; src: url(../../Resources/ChicagoFLF.ttf); }
+  * { box-sizing: border-box; }
+  body { margin: 0; width: 1920px; height: 1080px; overflow: hidden; position: relative; color: #111; font: 40px/1.2 Chicago;
+    background: #f2b632 conic-gradient(#f6c65c 25%, #0000 0 50%, #f6c65c 0 75%, #0000 0) 0 0 / 8px 8px; }
+  body > * { position: absolute; }
+  #menu { inset: 0 0 auto; height: 52px; padding: 0 28px; display: flex; gap: 16px; align-items: center; background: #fff; border-bottom: 3px solid #111; font-size: 28px; z-index: 8; }
+  #menu i { width: 26px; height: 26px; border-radius: 50%; border: 8px solid #111; }
+  .window { background: #fff; border: 3px solid #111; box-shadow: 9px 9px 0 #1114; }
+  .bar { height: 41px; border-bottom: 3px solid #111; display: flex; justify-content: center; font-size: 25px; line-height: 38px; white-space: nowrap;
+    background: repeating-linear-gradient(#111 0 2px, #fff 2px 6px) 0 8px / 100% 24px no-repeat; }
+  .bar b { font-weight: 400; background: #fff; padding: 0 16px; }
+  .inside { position: relative; overflow: hidden; }
+  .card .inside { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 30px; }
+  .name { font-size: 150px; line-height: 1; }
+  .label { left: 90px; top: 88px; padding: 12px 24px; color: #fff; white-space: nowrap; box-shadow: 6px 6px 0 #1114; border: 3px solid #111; font-size: 46px; }
+  .words { left: 90px; top: 200px; font-size: 64px; line-height: 1.18; white-space: pre; }
+  .player { z-index: 4; filter: drop-shadow(12px 12px 0 #1114); }
+  .player img { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+  #zoom { left: 90px; top: 400px; width: 774px; }
+  #zoom .inside { height: 578px; }
+  #zoom img { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+  .mini { filter: drop-shadow(7px 7px 0 #1114); }
+  .sticker { width: 0; height: 0; z-index: 9; }
+  .sticker svg { position: absolute; overflow: visible; filter: drop-shadow(4px 7px 3px #0006); }
+  .sticker text { font-size: 34px; text-anchor: middle; }
+</style>
+<div id="menu"><i></i><span>Jogwheel</span></div>
+<div id="start" class="window card" style="left:90px;top:300px;width:1090px"><div class="bar"><b>About Jogwheel</b></div>
+  <div class="inside" style="height:430px"><div class="name">Jogwheel</div><div style="font-size:42px">A music player that floats on your Mac</div></div></div>
+<div id="zoom" class="window"><div class="bar"><b></b></div><div class="inside"><img></div></div>
+<div id="classic" class="player"><img></div>
+<div id="tall" class="player"><div><img></div></div>
+<div id="end" class="window card" style="left:360px;top:270px;width:1200px"><div class="bar"><b>Get Jogwheel</b></div>
+  <div class="inside" style="height:500px"><div class="name">Jogwheel</div><div style="font-size:46px">Turn the wheel again</div><div style="font-size:36px">github.com/HaciyevAga/jogwheel</div></div></div>
+<div id="label" class="label"></div><div id="words" class="words"></div>
+<script>
+"use strict";
+// Everything on the screen is a function of the time in seconds. video.mjs gives `films`: when each scene starts in classic.mp4 and tall.mp4.
+const [RED, ORANGE, GREEN, BLUE, PURPLE, PINK] = ["#D62839", "#E0640F", "#14806E", "#2F6FDE", "#7B3FB5", "#D63C87"];
+const FLOW = 2.6, SONG = 9.2, PHOTOS = 13.6, GAME = 18.6, COLOR = 22, TALL = 27.2, ALL = 33.4, LAST = 36.7, END = 40;
+// From when, film, its scene, seconds into it, title of the window, colour, label, words.
+const scenes = [
+  [0, "classic", "menu", 0, "", BLUE, "", ""],
+  [FLOW, "classic", "flow", 0, "Cover Flow", BLUE, "Turn the wheel", "Flip through\nyour albums."],
+  [SONG, "classic", "song", 0, "Now Playing", GREEN, "Play your music", "Your own files, Apple\nMusic or Spotify."],
+  [PHOTOS, "classic", "photos", 0, "Photos", PINK, "Look at your photos", "Pick a folder and\nflip through it."],
+  [GAME, "classic", "game", 0, "Rebound", PURPLE, "Play a game", "The wheel moves\nthe paddle."],
+  [COLOR, "classic", "color", 0, "Settings", ORANGE, "Pick a color", "Silver, black\nor gray."],
+  [TALL, "tall", "menu", 0, "", BLUE, "Lay it on its side", "For Cover Flow\nand videos."],
+  [ALL, "", "", 0, "", RED, "Different models", ""],
+  [LAST, "", "", 0, "", RED, "", ""],
+];
+const stickers = [
+  [0.6, FLOW, 1140, 300, 12, RED, "burst", ["Open", "source"]],
+  [1.0, FLOW, 270, 775, -8, GREEN, "pill", ["No account"]],
+  [SONG + 1.6, PHOTOS, 1080, 880, -10, RED, "burst", ["MP3", "FLAC"]],
+  [GAME + 0.7, COLOR, 1080, 880, 9, ORANGE, "burst", ["3", "games"]],
+  [ALL + 1.4, LAST, 1700, 125, 6, BLUE, "pill", ["Every color"]],
+  [LAST + 0.4, END, 1545, 290, 12, RED, "burst", ["Open", "source"]],
+  [LAST + 0.65, END, 400, 310, -10, GREEN, "pill", ["No account"]],
+  [LAST + 0.9, END, 420, 815, 7, PURPLE, "pill", ["No tracking"]],
+  [LAST + 1.15, END, 1500, 815, -7, BLUE, "pill", ["macOS 15+"]],
+];
+const $ = id => document.getElementById(id);
+const ease = (t, from, length) => { const x = Math.max(0, Math.min(1, (t - from) / length)); return x * x * (3 - 2 * x); };
+const lerp = (a, b, t) => a + (b - a) * t;
+
+function shape(kind, color, lines) {
+  const wide = 50 + 22 * Math.max(...lines.map(l => l.length)), burst = kind === "burst";
+  const points = Array.from({ length: 32 }, (_, i) => { const r = i % 2 ? 84 : 100, a = i * Math.PI / 16; return `${r * Math.cos(a)},${r * Math.sin(a)}`; }).join(" ");
+  const body = extra => burst ? `<polygon points="${points}" ${extra}/>` : `<rect x="${-wide / 2}" y="-38" width="${wide}" height="76" rx="38" ${extra}/>`;
+  return `<svg>${body(`fill="#fff" stroke="#fff" stroke-width="18" stroke-linejoin="round"`)}${body(`fill="${color}"`)}`
+    + lines.map((l, i) => `<text y="${12 + (i - (lines.length - 1) / 2) * 40}" fill="#fff">${l}</text>`).join("") + "</svg>";
+}
+const add = (name, html = "") => document.body.appendChild(Object.assign(document.createElement("div"), { className: name, innerHTML: html }));
+for (const s of stickers) s.node = add("sticker", shape(s[6], s[5], s[7]));
+const minis = [];
+function row(file, count, width, pitch, height, top, from) {
+  for (let i = 0; i < count; i++) {
+    const node = add("mini");
+    Object.assign(node.style, { left: `${110 + i * pitch}px`, top: `${top}px`, width: `${width}px`, height: `${height}px`, backgroundPosition: `${-i * pitch}px 0`, backgroundSize: "1700px" });
+    minis.push({ node, file, from: from + i * 0.06 });
+  }
+}
+row("tall.png", 9, 173, 191, 407, 200, ALL + 0.1);
+row("short.png", 6, 266, 286.9, 357, 658, ALL + 0.5);
+
+// The films are yellow around the players, 4 pixels to a point of the app. This cuts out a body and the Hold switch on its edge, both [x, y, width, height].
+const cut = (body, corner, hold) => {
+  const box = ([x, y, w, h], r) => [x + r, x + w - r, x + w, y + r, y + h - r, y + h, x, y].map(n => n * 4);
+  const path = (part, r) => { const [l, m, right, t, b, bottom, x, y] = box(part, r);
+    return `M${l} ${y}H${m}Q${right} ${y} ${right} ${t}V${b}Q${right} ${bottom} ${m} ${bottom}H${l}Q${x} ${bottom} ${x} ${b}V${t}Q${x} ${y} ${l} ${y}Z`; };
+  return `path("${path(body, corner)}${path(hold, 0)}")`;
+};
+const CLASSIC = cut([0, 4, 275, 460], 21, [37, 0.5, 48, 6]);
+const [UPRIGHT, LYING] = [cut([151.5, 7, 217, 510], 4, [173.5, 3.5, 17, 6]), cut([7, 151.5, 510, 217], 4, [3.5, 329.5, 6, 17])];
+const SCREEN = { x: 24.5, y: 28, width: 226 }; // of the classic
+
+async function show(t, films) {
+  document.querySelector("#classic img").style.clipPath = CLASSIC;
+  const during = (node, from, to) => { node.style.visibility = t >= from && t < to ? "visible" : "hidden"; };
+  during($("start"), 0, FLOW); during($("zoom"), FLOW, TALL); during($("classic"), 0, TALL + 0.35); during($("tall"), TALL, ALL + 0.35); during($("end"), LAST, END + 1);
+  const [from, , , , title, color, label, words] = scenes.findLast(s => s[0] <= t), inn = ease(t, from, 0.3);
+  // Which picture of a film to show: a scene that is over goes on while its player leaves.
+  const frame = film => {
+    const [start, , scene, extra] = scenes.findLast(s => s[0] <= t && s[1] === film) ?? scenes.find(s => s[1] === film), { scenes: marks, count } = films[film];
+    return Math.max(0, Math.min(count - 1, Math.round((marks[scene] + extra + Math.max(0, t - start)) * 30)));
+  };
+  const load = (query, film, transform) => Promise.all([...document.querySelectorAll(query)].map(img => {
+    img.style.transform = transform;
+    img.src = `${films.folder}/${film}/${String(frame(film)).padStart(4, "0")}.jpg`;
+    return img.decode();
+  }));
+  if (t < TALL + 0.35) {
+    await load("#classic img", "classic", "scale(0.5)");
+    await load("#zoom img", "classic", `scale(${768 / SCREEN.width / 4}) translate(${-SCREEN.x * 4}px, ${-SCREEN.y * 4}px)`);
+  }
+  if (t >= TALL && t < ALL + 0.35) await load("#tall img", "tall", "scale(0.46)");
+
+  $("zoom").querySelector("b").textContent = title;
+  $("zoom").style.transform = `scale(${lerp(0.85, 1, ease(t, FLOW, 0.25))})`;
+  $("end").style.transform = `scale(${lerp(0.85, 1, ease(t, LAST, 0.25))})`;
+  Object.assign($("classic").style, { left: "1270px", top: `${lerp(1100, 84, ease(t, -0.35, 0.8)) + 1050 * ease(t, TALL, 0.35)}px` });
+
+  // As in the app: the player lies there at once, still turned the old way, and then turns.
+  const now = frame("tall"), lies = now >= films.tall.lies, turned = ease(now, films.tall.lies, 18), side = 2080 * 0.46;
+  document.querySelector("#tall img").style.clipPath = lies ? LYING : UPRIGHT;
+  // Only the inside turns, because the light stays where it is.
+  Object.assign($("tall").firstChild.style, { width: `${side}px`, height: `${side}px`, transform: `rotate(${lies ? 90 * (1 - turned) : 0}deg)` });
+  Object.assign($("tall").style, { left: `${lerp(1500, 1350, turned) - side / 2}px`,
+    top: `${566 - side / 2 + 1050 * (1 - ease(t, TALL + 0.1, 0.4)) + 1050 * ease(t, ALL, 0.35)}px` });
+
+  Object.assign($("label").style, { visibility: label ? "visible" : "hidden", background: color, left: `${90 + (t >= ALL ? 20 : 0) - 60 * (1 - inn)}px`, opacity: inn });
+  $("label").textContent = label;
+  $("words").style.opacity = ease(t, from + 0.15, 0.3);
+  $("words").textContent = words;
+  for (const { node, file, from } of minis) {
+    node.style.backgroundImage = `url(${films.folder}/${file})`;
+    during(node, from, LAST);
+    const p = ease(t, from, 0.3);
+    node.style.transform = `translateY(${lerp(140, 0, p) - 14 * Math.sin(Math.PI * ease(t, from + 0.2, 0.3))}px)`; node.style.opacity = p;
+  }
+  for (const s of stickers) {
+    const [from, to, x, y, turn] = s, p = ease(t, from, 0.22);
+    during(s.node, from, to);
+    Object.assign(s.node.style, { left: `${x}px`, top: `${y}px`, transform: `rotate(${turn + 14 * (1 - p)}deg) scale(${lerp(1.7, 1, p)})`, opacity: Math.min(1, p * 2) });
+  }
+}
+</script>
