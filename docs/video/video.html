@@ -82,12 +82,12 @@ const minis = [];
 function row(file, count, width, pitch, height, top, from) {
   for (let i = 0; i < count; i++) {
     const node = add("mini");
-    Object.assign(node.style, { left: `${110 + i * pitch}px`, top: `${top}px`, width: `${width}px`, height: `${height}px`, background: `url(../images/${file}) ${-i * pitch}px 0` });
-    minis.push({ node, from: from + i * 0.06 });
+    Object.assign(node.style, { left: `${110 + i * pitch}px`, top: `${top}px`, width: `${width}px`, height: `${height}px`, backgroundPosition: `${-i * pitch}px 0`, backgroundSize: "1700px" });
+    minis.push({ node, file, from: from + i * 0.06 });
   }
 }
-row("tall.webp", 9, 173, 191, 407, 200, ALL + 0.1);
-row("short.webp", 6, 266, 286.9, 357, 658, ALL + 0.5);
+row("tall.png", 9, 173, 191, 407, 200, ALL + 0.1);
+row("short.png", 6, 266, 286.9, 357, 658, ALL + 0.5);
 
 // The films are yellow around the players, 4 pixels to a point of the app. This cuts out a body and the Hold switch on its edge, both [x, y, width, height].
 const cut = (body, corner, hold) => {
@@ -138,7 +138,8 @@ async function show(t, films) {
   $("label").textContent = label;
   $("words").style.opacity = ease(t, from + 0.15, 0.3);
   $("words").textContent = words;
-  for (const { node, from } of minis) {
+  for (const { node, file, from } of minis) {
+    node.style.backgroundImage = `url(${films.folder}/${file})`;
     during(node, from, LAST);
     const p = ease(t, from, 0.3);
     node.style.transform = `translateY(${lerp(140, 0, p) - 14 * Math.sin(Math.PI * ease(t, from + 0.2, 0.3))}px)`; node.style.opacity = p;

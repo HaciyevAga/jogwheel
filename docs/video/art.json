@@ -1,0 +1,305 @@
+{
+ "albums": [
+  {
+   "name": "TIM",
+   "artist": "Avicii",
+   "cover": "File:Avicii - Tim (Cover).jpg",
+   "songs": [
+    {
+     "title": "Peace of Mind",
+     "seconds": 180
+    },
+    {
+     "title": "Heaven",
+     "seconds": 200
+    },
+    {
+     "title": "SOS",
+     "seconds": 200
+    },
+    {
+     "title": "Tough Love",
+     "seconds": 200
+    },
+    {
+     "title": "Bad Reputation",
+     "seconds": 200
+    },
+    {
+     "title": "Ain't a Thing",
+     "seconds": 200
+    }
+   ]
+  },
+  {
+   "name": "Greatest Hits",
+   "artist": "Black Sabbath",
+   "cover": "File:Black Sabbath - Greatest Hits.png",
+   "songs": [
+    {
+     "title": "Paranoid",
+     "seconds": 170
+    },
+    {
+     "title": "N.I.B.",
+     "seconds": 200
+    },
+    {
+     "title": "Changes",
+     "seconds": 200
+    },
+    {
+     "title": "Sabbath Bloody Sabbath",
+     "seconds": 200
+    },
+    {
+     "title": "Iron Man",
+     "seconds": 200
+    },
+    {
+     "title": "Black Sabbath",
+     "seconds": 200
+    }
+   ]
+  },
+  {
+   "name": "Pink",
+   "artist": "Boris",
+   "cover": "File:BorisPinkorig.jpg",
+   "songs": [
+    {
+     "title": "Farewell",
+     "seconds": 453
+    },
+    {
+     "title": "Pink",
+     "seconds": 200
+    },
+    {
+     "title": "Woman on the Screen",
+     "seconds": 200
+    },
+    {
+     "title": "Nothing Special",
+     "seconds": 200
+    },
+    {
+     "title": "Blackout",
+     "seconds": 200
+    },
+    {
+     "title": "Electric",
+     "seconds": 200
+    }
+   ]
+  },
+  {
+   "name": "Brat and It's Completely Different but Also Still Brat",
+   "artist": "Charli xcx",
+   "cover": "File:Brat-remix-cover-art.png",
+   "songs": [
+    {
+     "title": "360",
+     "seconds": 163
+    },
+    {
+     "title": "Club Classics",
+     "seconds": 200
+    },
+    {
+     "title": "Sympathy Is a Knife",
+     "seconds": 200
+    },
+    {
+     "title": "I Might Say Something Stupid",
+     "seconds": 200
+    },
+    {
+     "title": "Talk Talk",
+     "seconds": 200
+    },
+    {
+     "title": "Von Dutch",
+     "seconds": 200
+    }
+   ]
+  },
+  {
+   "name": "Synthesis",
+   "artist": "The Cryan' Shames",
+   "cover": "File:1968BillBinzenCryanShamesAlbum.jpg",
+   "songs": [
+    {
+     "title": "Baltimore Oriole",
+     "seconds": 200
+    },
+    {
+     "title": "It's All Right",
+     "seconds": 200
+    },
+    {
+     "title": "Your Love",
+     "seconds": 200
+    },
+    {
+     "title": "A Master's Fool",
+     "seconds": 200
+    },
+    {
+     "title": "First Train to California",
+     "seconds": 200
+    }
+   ]
+  },
+  {
+   "name": "Autobahn",
+   "artist": "Kraftwerk",
+   "cover": "File:Autobahn 2009.jpg",
+   "songs": [
+    {
+     "title": "Autobahn",
+     "seconds": 1363
+    },
+    {
+     "title": "Kometenmelodie 1",
+     "seconds": 200
+    },
+    {
+     "title": "Kometenmelodie 2",
+     "seconds": 200
+    },
+    {
+     "title": "Mitternacht",
+     "seconds": 200
+    },
+    {
+     "title": "Morgenspaziergang",
+     "seconds": 200
+    }
+   ]
+  },
+  {
+   "name": "Die Mensch-Maschine",
+   "artist": "Kraftwerk",
+   "cover": "File:Die Mensch-Maschine cover 2009.jpg",
+   "songs": [
+    {
+     "title": "Die Roboter",
+     "seconds": 371
+    },
+    {
+     "title": "Spacelab",
+     "seconds": 351
+    },
+    {
+     "title": "Metropolis",
+     "seconds": 359
+    },
+    {
+     "title": "Das Model",
+     "seconds": 218
+    },
+    {
+     "title": "Neonlicht",
+     "seconds": 543
+    },
+    {
+     "title": "Die Mensch-Maschine",
+     "seconds": 328
+    }
+   ]
+  },
+  {
+   "name": "Radio-Activity",
+   "artist": "Kraftwerk",
+   "cover": "File:Radio-Activity 2009.jpeg",
+   "songs": [
+    {
+     "title": "Geiger Counter",
+     "seconds": 67
+    },
+    {
+     "title": "Radioactivity",
+     "seconds": 402
+    },
+    {
+     "title": "Radioland",
+     "seconds": 200
+    },
+    {
+     "title": "Airwaves",
+     "seconds": 200
+    },
+    {
+     "title": "Intermission",
+     "seconds": 200
+    },
+    {
+     "title": "News",
+     "seconds": 200
+    }
+   ]
+  },
+  {
+   "name": "Neu!",
+   "artist": "Neu!",
+   "cover": "File:Neu! (1972 album cover).png",
+   "songs": [
+    {
+     "title": "Hallogallo",
+     "seconds": 607
+    },
+    {
+     "title": "Sonderangebot",
+     "seconds": 200
+    },
+    {
+     "title": "Weissensee",
+     "seconds": 200
+    },
+    {
+     "title": "Im Glück",
+     "seconds": 200
+    },
+    {
+     "title": "Negativland",
+     "seconds": 200
+    },
+    {
+     "title": "Lieber Honig",
+     "seconds": 200
+    }
+   ]
+  }
+ ],
+ "photos": [
+  "File:Colorful hot air balloon in flight (Unsplash).jpg",
+  "File:Cat in a sunny patch (Unsplash).jpg",
+  "File:Beautiful NYC skyline (Unsplash).jpg",
+  "File:Box of Strawberries (Unsplash).jpg",
+  "File:Colorful aurora borealis (Unsplash).jpg",
+  "File:Boathouse on a mountain lake (Unsplash).jpg",
+  "File:Bee on a sunflower (Unsplash).jpg",
+  "File:Big ocean surf wave (Unsplash).jpg",
+  "File:A well garnished pizza (Unsplash).jpg",
+  "File:Big turtle on sand beach (Unsplash).jpg",
+  "File:Caltagirone Vespa (Unsplash).jpg",
+  "File:Burano, Venice, Italy (Unsplash).jpg",
+  "File:Dog in car (Unsplash).jpg",
+  "File:Arctic fox in snow (Unsplash).jpg",
+  "File:Antelope Canyon (Unsplash sO-JmQj95ec).jpg",
+  "File:Colorful beach huts on beach (Unsplash).jpg",
+  "File:Bicycle with a flower box (Unsplash).jpg",
+  "File:A little-big Jellyfish (Unsplash).jpg",
+  "File:Canal in Venice (Unsplash).jpg",
+  "File:Beach pineapple (Unsplash).jpg",
+  "File:Breakfast table with pancakes (Unsplash).jpg",
+  "File:Desert Dunes (Unsplash).jpg",
+  "File:Cheerful baby elephant (Unsplash).jpg",
+  "File:A cabin among the snowy forest (Unsplash).jpg",
+  "File:Cat napping by the window (Unsplash).jpg",
+  "File:Coffee art and iphone (Unsplash).jpg",
+  "File:Balloons over Bagan (Unsplash).jpg",
+  "File:Autumn road from above (Unsplash).jpg"
+ ]
+}

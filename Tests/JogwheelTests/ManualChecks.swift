@@ -160,10 +160,10 @@ nonisolated private func folder(_ name: String) -> URL? { ProcessInfo.processInf
     }
 
     /// A silent song with a cover next to it, both made here, so no one else's files are needed.
-    func silentSong(in folder: URL) throws -> Track {
+    func silentSong(in folder: URL, seconds: Int = 213) throws -> Track {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let format = AVAudioFormat(standardFormatWithSampleRate: 8000, channels: 1)!
-        let song = folder.appending(path: "song.wav"), seconds = 213
+        let song = folder.appending(path: "song.wav")
         let silence = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 8000)!
         silence.frameLength = 8000
         let file = try AVAudioFile(forWriting: song, settings: [AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: 8000, AVNumberOfChannelsKey: 1, AVLinearPCMBitDepthKey: 16])
@@ -574,10 +574,11 @@ extension ManualChecks {
     }
 }
 
-/// Remakes the pictures and the silent videos in the README, with made-up songs. The player is on the screen for about 100 seconds meanwhile.
+/// Remakes the pictures and the silent videos in the README, with silent songs. The player is on the screen for about 100 seconds meanwhile.
 /// For one of them, add its name to the filter, as in ReadmePictures/photo:
 ///
-///     README_DIR=/tmp/readme scripts/test.sh --filter ReadmePictures && cd /tmp/readme
+///     mkdir -p /tmp/readme && cd /tmp/readme && node ~/ipod/docs/video/art.mjs   # real album covers and photos. Without them it draws some
+///     README_DIR=/tmp/readme ~/ipod/scripts/test.sh --filter ReadmePictures
 ///     magick photo.png -resize 1300x -quality 88 jogwheel.webp
 ///     for f in short tall tall-side; do magick $f.png -resize '1700x>' -quality 88 $f.webp; done
 ///     for f in screen-*.png; do magick $f -quality 88 ${f%.png}.webp; done
@@ -599,7 +600,21 @@ extension ManualChecks {
         nonisolated func recordingOutput(_ output: SCRecordingOutput, didFailWithError error: any Error) { finished.continuation.finish() }
     }
 
-    static let albums: [(name: String, artist: String, song: String, sky: [Color], sun: Color, sea: Color)] = [
+    struct Album: Decodable {
+        struct Song: Decodable { let title: String; let seconds: Int }
+        let name: String, artist: String, songs: [Song]
+    }
+    private struct Art: Decodable { let albums: [Album] }
+
+    /// What docs/video/art.mjs downloaded.
+    static let art = folder("README_DIR")?.appending(path: "art")
+    static let albums: [Album] = (try? art.map { try JSONDecoder().decode(Art.self, from: Data(contentsOf: $0.appending(path: "art.json"))).albums }) ?? drawn.map { album in
+        Album(name: album.name, artist: album.artist, songs: [.init(title: album.song, seconds: 213)] + (2...9).map { .init(title: "Track \($0)", seconds: 200) })
+    }
+    /// The one that the video turns around and plays.
+    static let star = albums[min(6, albums.count - 3)]
+
+    private static let drawn: [(name: String, artist: String, song: String, sky: [Color], sun: Color, sea: Color)] = [
         ("After the Rain", "Lena Voss", "Puddles", [.mint, .teal], .white, .blue), ("City Lamps", "The Pilots", "Last Tram", [.black, .indigo, .purple], .orange, .black),
         ("Low Tide", "Mara Quill", "Harbour Lights", [.orange, .pink, .indigo], .yellow, .indigo), ("North", "The Pilots", "Fog Signal", [.black, .indigo, .green], .mint, .black),
         ("Paper Boats", "Lena Voss", "Downstream", [.yellow, .orange], .red, .brown), ("Salt", "Mara Quill", "Drift", [.white, .gray], .red, .black),
@@ -607,16 +622,28 @@ extension ManualChecks {
 
     /// Every album has one real, silent song and a few that are only listed.
     private func library(in folder: URL) throws -> [Track] {
-        try Self.albums.flatMap { album in
-            let place = folder.appending(path: album.name)
-            var first = try ManualChecks().silentSong(in: place)
-            try ManualChecks().drawCover(sky: album.sky, sun: album.sun, sea: album.sea, in: place)
-            (first.title, first.artist, first.album) = (album.song, album.artist, album.name)
-            return [first] + (2...9).map { Track(path: place.appending(path: "\($0).wav").path, modified: 0, title: "Track \($0)", artist: album.artist, album: album.name, number: $0, duration: 200) }
+        try Self.albums.enumerated().flatMap { i, album in
+            let place = folder.appending(path: album.name), picture = Self.art?.appending(path: "covers/\(i).png")
+            let first = try ManualChecks().silentSong(in: place, seconds: album.songs[0].seconds), cover = place.appending(path: "cover.png")
+            if let picture, FileManager.default.fileExists(atPath: picture.path) {
+                try FileManager.default.removeItem(at: cover)
+                try FileManager.default.copyItem(at: picture, to: cover)
+            } else {
+                try ManualChecks().drawCover(sky: Self.drawn[i].sky, sun: Self.drawn[i].sun, sea: Self.drawn[i].sea, in: place)
+            }
+            return album.songs.enumerated().map { n, song in
+                Track(path: n == 0 ? first.path : place.appending(path: "\(n + 1).wav").path, modified: 0, title: song.title, artist: album.artist, album: album.name, number: n + 1, duration: Double(song.seconds))
+            }
         }
     }
 
-    private func model(_ songs: [Track], _ color: String, loaded: String, as player: Player = .classic) -> PlayerModel {
+    private func photos(in box: Box) throws -> [FoundFile] {
+        var place = box.url.appending(path: "Pictures")
+        if let real = Self.art?.appending(path: "photos"), FileManager.default.fileExists(atPath: real.path) { place = real } else { try ManualChecks().drawPhotos(in: box) }
+        return try #require(FileLibrary.scan(place, for: FileKind.photos.extensions))
+    }
+
+    private func model(_ songs: [Track], _ color: String, loaded: Int, as player: Player = .classic) -> PlayerModel {
         let model = PlayerModel(music: AppleMusicApp(bundleID: "io.github.haciyevaga.not-an-app"))
         model.player = player
         (model.choice, model.typeface, model.colors, model.mainMenu) = (.auto, .chicago, [player.id: color], MainItem.standard)
@@ -624,7 +651,7 @@ extension ManualChecks {
         model.power.battery = Battery([["Type": "InternalBattery", "Current Capacity": 80, "Max Capacity": 100, "Power Source State": "Battery Power"]])
         model.library.show(songs)
         model.files.setVolume(50)
-        model.files.play(model.library.songs(on: loaded, by: nil))
+        model.files.play(model.library.songs(on: Self.albums[loaded].name, by: nil))
         return model
     }
 
@@ -674,7 +701,7 @@ extension ManualChecks {
     @Test func photo() async throws {
         let (songs, cleanUp) = try start()
         defer { cleanUp() }
-        let menu = model(songs, "silver", loaded: "Low Tide"), list = model(songs, "black", loaded: "North"), playing = model(songs, "gray", loaded: "Paper Boats")
+        let menu = model(songs, "silver", loaded: 2), list = model(songs, "black", loaded: 3), playing = model(songs, "gray", loaded: 4)
         defer { [menu, list, playing].forEach { $0.files.stop() } }
         list.open(.albums); list.move(to: 2)
         playing.files.seek(to: 74); playing.open(.nowPlaying)
@@ -700,16 +727,16 @@ extension ManualChecks {
         }
         for player in [Player.short, .tall] {
             try await shot(player.id, player.colors.enumerated().map { i, color in
-                let model = model(songs, color.id, loaded: Self.albums[i % Self.albums.count].name, as: player)
+                let model = model(songs, color.id, loaded: i % Self.albums.count, as: player)
                 switch i % 3 {
                 case 0: break  // the main menu
-                case 1: model.files.seek(to: 74); model.open(.nowPlaying)
+                case 1: model.files.seek(to: 50); model.open(.nowPlaying)  // some songs are short
                 default: model.open(.albums); model.move(to: 2)
                 }
                 return model
             })
         }
-        let side = model(songs, "blue", loaded: "Low Tide", as: .tall)
+        let side = model(songs, "blue", loaded: 2, as: .tall)
         side.open(.browse(.coverFlow)); side.turn(3)
         try await shot("tall-side", [side])
     }
@@ -717,7 +744,7 @@ extension ManualChecks {
     @Test func video() async throws {
         let (songs, cleanUp) = try start()
         defer { cleanUp() }
-        let model = model(songs, "silver", loaded: "Low Tide"), finger = Finger()
+        let model = model(songs, "silver", loaded: 2), finger = Finger()
         defer { model.files.stop() }
         let window = open(DeviceView(model: model)
             // From a shape behind the player, or its wheel and screen would cast shadows too.
@@ -734,8 +761,9 @@ extension ManualChecks {
             try await hand.press(0, 0); try await wait(0.8)  // Albums
             #expect(model.path.screen == .albums)
             try await hand.turn(4, from: 40, in: 1.2); try await wait(0.5)
+            let title = model.rows[4].title
             try await hand.press(180); try await wait(1.6)  // Play
-            #expect(model.path.screen == .nowPlaying && model.nowPlaying?.title == "Downstream" && model.nowPlaying?.isPlaying == true)
+            #expect(model.path.screen == .nowPlaying && Self.albums.first { $0.name == title }?.songs[0].title == model.nowPlaying?.title && model.nowPlaying?.isPlaying == true)
             try await hand.turn(9, from: 20, in: 1.3); try await wait(2.4)  // volume
             #expect(model.volume == 77)
             try await hand.press(0, for: 0.75); try await wait(2)  // keep Menu down to go home
@@ -747,11 +775,10 @@ extension ManualChecks {
     @Test func classicFilm() async throws {
         let (songs, cleanUp) = try start(), box = try Box(keeping: "reboundBest", "clicks")
         defer { cleanUp() }
-        try ManualChecks().drawPhotos(in: box)
-        let model = model(songs, "silver", loaded: "Low Tide")
+        let model = model(songs, "silver", loaded: 2)
         defer { model.files.stop() }
         model.clicks = false
-        model.media.photos.show(try #require(FileLibrary.scan(box.url.appending(path: "Pictures"), for: FileKind.photos.extensions)))
+        model.media.photos.show(try photos(in: box))
         let game = startedGame(model)
         try await film(model, on: Player.classic.size, as: "classic") { hand, scene in
             scene("menu")
@@ -761,8 +788,9 @@ extension ManualChecks {
             try await wait(0.6)
             scene("flow")
             try await wait(0.4)
-            try await hand.turn(5, from: 30, in: 2); try await wait(0.5)
-            try await hand.turn(-3, from: 100, in: 1.2); try await wait(0.5)
+            let star = try #require(model.rows.firstIndex { $0.title == Self.star.name })
+            try await hand.turn(star + 2, from: 30, in: 2.2); try await wait(0.5)
+            try await hand.turn(-2, from: 100, in: 1); try await wait(0.5)
             try await hand.press(0, 0); try await wait(1.6)
             scene("song")
             try await wait(0.3)
@@ -799,7 +827,7 @@ extension ManualChecks {
     @Test func tallFilm() async throws {
         let (songs, cleanUp) = try start()
         defer { cleanUp() }
-        let model = model(songs, "blue", loaded: "Low Tide", as: .tall)
+        let model = model(songs, "blue", loaded: 2, as: .tall)
         defer { model.files.stop() }
         model.clicks = false
         try await film(model, on: CGSize(width: 520, height: 520), as: "tall") { hand, scene in
@@ -835,10 +863,9 @@ extension ManualChecks {
     @Test func screens() async throws {
         let (songs, cleanUp) = try start(), box = try Box(keeping: "reboundBest", "clocks", "ratings")
         defer { cleanUp() }
-        try ManualChecks().drawPhotos(in: box)
-        let model = model(songs, "black", loaded: "Low Tide")
+        let model = model(songs, "black", loaded: 2)
         defer { model.files.stop() }
-        model.media.photos.show(try #require(FileLibrary.scan(box.url.appending(path: "Pictures"), for: FileKind.photos.extensions)))
+        model.media.photos.show(try photos(in: box))
         model.extras.clocks.zones = ["America/New_York", "Asia/Tokyo", "Europe/London", "Australia/Sydney"]
         _ = startedGame(model)
         let window = open(DeviceView(model: model))
