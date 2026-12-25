@@ -18,7 +18,7 @@
 
 </div>
 
-https://github.com/user-attachments/assets/c42be6de-1f21-4585-8130-5e4d5e23e2c4
+https://github.com/user-attachments/assets/7c2e27d5-8716-4a9c-9373-aafd8eefa8fa
 
 ## Features
 
