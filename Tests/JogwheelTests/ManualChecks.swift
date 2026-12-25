@@ -575,13 +575,13 @@ extension ManualChecks {
 }
 
 /// Remakes the pictures and the silent videos in the README, with made-up songs. The player is on the screen for about 100 seconds meanwhile.
-/// For one of them, add its name to the filter, as in ReadmePictures/tour:
+/// For one of them, add its name to the filter, as in ReadmePictures/photo:
 ///
 ///     README_DIR=/tmp/readme scripts/test.sh --filter ReadmePictures && cd /tmp/readme
 ///     magick photo.png -resize 1300x -quality 88 jogwheel.webp
 ///     for f in short tall tall-side; do magick $f.png -resize '1700x>' -quality 88 $f.webp; done
 ///     for f in screen-*.png; do magick $f -quality 88 ${f%.png}.webp; done
-///     ffmpeg -i tour.mp4 -an -c:v libx264 -crf 20 -preset slow -pix_fmt yuv420p -movflags +faststart jogwheel.mp4
+///     npm install playwright && npx playwright install chromium && node ~/ipod/docs/video/video.mjs   # jogwheel.mp4
 ///     ffmpeg -i video.mp4 -vf "fps=20,scale=460:-1:flags=lanczos,split[a][b];[a]palettegen=stats_mode=full[p];[b][p]paletteuse=dither=none:diff_mode=rectangle" jogwheel.gif
 ///
 /// Then move the .webp files and jogwheel.gif to docs/images. GitHub only plays videos that were attached to a pull request or an issue, so
@@ -628,16 +628,24 @@ extension ManualChecks {
         return model
     }
 
-    /// A plain window, because the player's own would take the keyboard from whoever is typing.
-    private func open(_ view: some View) -> NSWindow {
-        let content = NSHostingView(rootView: view), size = content.fittingSize
+    /// Draws for a display twice as sharp as this one, so that what is enlarged stays sharp.
+    private final class SharpWindow: NSWindow { override var backingScaleFactor: CGFloat { super.backingScaleFactor * 2 } }
+
+    /// A plain window, because the player's own would take the keyboard from whoever is typing. `twice` shows everything twice as large.
+    private func open(_ view: some View, twice: Bool = false) -> NSWindow {
+        let content = NSHostingView(rootView: view), zoom = twice ? 2.0 : 1
+        content.frame.size = content.fittingSize
+        let size = CGSize(width: content.frame.width * zoom, height: content.frame.height * zoom), room = NSView(frame: CGRect(origin: .zero, size: size))
+        room.wantsLayer = true
+        room.layer!.sublayerTransform = CATransform3DMakeScale(zoom, zoom, 1)
+        room.addSubview(content)
         let screen = NSScreen.screens.max { $0.backingScaleFactor < $1.backingScaleFactor }!.visibleFrame
-        let window = NSWindow(contentRect: NSRect(x: screen.midX - size.width / 2, y: screen.midY - size.height / 2, width: size.width, height: size.height), styleMask: .borderless, backing: .buffered, defer: false)
+        let window = (twice ? SharpWindow.self : NSWindow.self).init(contentRect: NSRect(x: (screen.midX - size.width / 2).rounded(), y: (screen.midY - size.height / 2).rounded(), width: size.width, height: size.height), styleMask: .borderless, backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.isOpaque = false
         window.backgroundColor = .clear
         window.level = .floating
-        window.contentView = content
+        window.contentView = room
         window.orderFrontRegardless()
         return window
     }
@@ -712,10 +720,10 @@ extension ManualChecks {
         let model = model(songs, "silver", loaded: "Low Tide"), finger = Finger()
         defer { model.files.stop() }
         let window = open(DeviceView(model: model)
-            .overlay(alignment: .topLeading) { Dot(finger: finger) }
             // From a shape behind the player, or its wheel and screen would cast shadows too.
             .background { RoundedRectangle(cornerRadius: 24, style: .continuous).fill(.black).padding(.top, HoldSwitch.lip).shadow(color: .black.opacity(0.4), radius: 14, y: 8) }
-            .padding(32).background(Color(hex: 0xF2B632)))
+            .padding(32).background(Color(hex: 0xF2B632))
+            .overlay(alignment: .topLeading) { Dot(finger: finger) })
         defer { window.orderOut(nil) }
         try await Task.sleep(for: .seconds(1))  // SwiftUI makes the wheel a moment later, and covers load in the background
         let hand = try Hand(on: window, finger)
@@ -735,85 +743,92 @@ extension ManualChecks {
         }
     }
 
-    /// The video at the top of the README: what Jogwheel can do, with a line of text beside the player.
-    @Test func tour() async throws {
+    /// The classic in the video at the top of the README. docs/video cuts it into scenes and adds the rest.
+    @Test func classicFilm() async throws {
         let (songs, cleanUp) = try start(), box = try Box(keeping: "reboundBest", "clicks")
         defer { cleanUp() }
         try ManualChecks().drawPhotos(in: box)
-        let model = model(songs, "silver", loaded: "Low Tide"), finger = Finger(), caption = Caption()
+        let model = model(songs, "silver", loaded: "Low Tide")
         defer { model.files.stop() }
         model.clicks = false
         model.media.photos.show(try #require(FileLibrary.scan(box.url.appending(path: "Pictures"), for: FileKind.photos.extensions)))
         let game = startedGame(model)
-        caption.say("Jogwheel", "A small music player that floats on your Mac.")
-        let window = open(HStack(spacing: 60) {
-            CaptionView(caption: caption).frame(width: 440, alignment: .leading)
-            DeviceView(model: model)
-                .overlay(alignment: .topLeading) { Dot(finger: finger) }
-                .background { RoundedRectangle(cornerRadius: 24, style: .continuous).fill(.black).padding(.top, HoldSwitch.lip).shadow(color: .black.opacity(0.4), radius: 14, y: 8) }
-        }.frame(width: 960, height: 540).background(Color(hex: 0xF2B632)))
-        defer { window.orderOut(nil) }
-        try await wait(1.5)
-        let hand = try Hand(on: window, finger)
-
-        /// Turns to a row and presses the centre button.
-        func choose(_ title: String) async throws {
-            let rows = try #require(model.rows.firstIndex { $0.title == title }, "\(title)") - model.path.selected
-            if rows != 0 { try await hand.turn(rows, from: rows > 0 ? 40 : 140, in: 0.35 + 0.12 * Double(abs(rows))); try await wait(0.35) }
-            #expect(model.rows[model.path.selected].title == title)
-            try await hand.press(0, 0); try await wait(0.6)
-        }
-        func home() async throws { try await hand.press(0, for: 0.75); try await wait(0.6); #expect(model.path.screen == .main) }
-
-        try await record(window, as: "tour.mp4") {
+        try await film(model, on: Player.classic.size, as: "classic") { hand, scene in
+            scene("menu")
             try await wait(3)
-            caption.say("Turn the wheel", "It works like the one you remember.")
-            try await wait(0.5)
-            try await hand.turn(5, from: 30, in: 0.9); try await wait(0.3)
-            try await hand.turn(-5, from: 110, in: 0.9); try await wait(0.5)
-            try await choose("Music")
-            caption.say("Cover Flow", "Flip through your albums. Turn a cover around to see its songs.")
-            try await choose("Cover Flow")
+            try await hand.choose("Music", in: model); try await hand.choose("Cover Flow", in: model)
             #expect(model.path.screen == .browse(.coverFlow))
-            try await wait(0.8)
-            try await hand.turn(5, from: 30, in: 2); try await wait(0.7)
-            try await hand.turn(-3, from: 100, in: 1.2); try await wait(0.7)
-            try await hand.press(0, 0); try await wait(1.6)
-            caption.say("Play your music", "Your own files, or whatever is on in Apple Music, Spotify or your browser.")
-            try await hand.press(0, 0); try await wait(1.8)
-            #expect(model.path.screen == .nowPlaying && model.nowPlaying?.isPlaying == true)
-            try await hand.turn(8, from: 20, in: 1.3); try await wait(2.4)
-
-            caption.say("Photos and videos", "Choose a folder and flip through it.")
-            try await home()
-            try await choose("Photos"); try await choose("All Photos")
             try await wait(0.6)
-            try await hand.turn(9, from: 20, in: 1.4); try await wait(0.4)
-            try await hand.press(0, 0); try await wait(0.8)
-            for _ in 0..<3 { try await hand.turn(1, from: 40, in: 0.4); try await wait(0.7) }
+            scene("flow")
+            try await wait(0.4)
+            try await hand.turn(5, from: 30, in: 2); try await wait(0.5)
+            try await hand.turn(-3, from: 100, in: 1.2); try await wait(0.5)
+            try await hand.press(0, 0); try await wait(1.6)
+            scene("song")
+            try await wait(0.3)
+            try await hand.press(0, 0); try await wait(1.2)
+            #expect(model.path.screen == .nowPlaying && model.nowPlaying?.isPlaying == true)
+            try await hand.turn(8, from: 20, in: 1.3); try await wait(2.6)
+
+            try await hand.home(in: model)
+            try await hand.choose("Photos", in: model); try await hand.choose("All Photos", in: model)
+            scene("photos")
+            try await wait(0.3)
+            try await hand.turn(9, from: 20, in: 1.3); try await wait(0.3)
+            try await hand.press(0, 0); try await wait(0.7)
+            for _ in 0..<3 { try await hand.turn(1, from: 40, in: 0.3); try await wait(0.5) }
             #expect(model.path.screen == .media(.photo(nil)))
 
-            caption.say("Extras", "Clocks, alarms, calendars, voice memos. And games.")
-            try await home()
-            try await choose("Extras"); try await wait(0.4)
-            try await choose("Games"); try await choose("Rebound")
+            try await hand.home(in: model)
+            for title in ["Extras", "Games", "Rebound"] { try await hand.choose(title, in: model) }
             #expect(model.path.screen == .extra(.rebound))
-            try await wait(0.4)
             try await hand.press(0, 0)
+            scene("game")
             try await hand.play(game, for: 5)
             #expect(game.state == .playing && game.lives == 3)
 
-            caption.say("Pick a color", "Silver, black or gray.")
-            try await home()
-            try await choose("Settings"); try await choose("Color")
-            try await choose("Black"); try await wait(0.7)
-            try await choose("Gray"); try await wait(0.7)
-            try await choose("Silver"); try await wait(0.5)
-
-            caption.say("Free and open source", "github.com/HaciyevAga/jogwheel")
-            try await home()
-            try await wait(3)
+            try await hand.home(in: model)
+            try await hand.choose("Settings", in: model); try await hand.choose("Color", in: model)
+            scene("color")
+            for title in ["Black", "Gray", "Silver"] { try await hand.choose(title, in: model); try await wait(0.4) }
+            scene("end")
         }
+    }
+
+    /// The Tall in the same video. It isn't turned here, only laid out anew: docs/video turns it.
+    @Test func tallFilm() async throws {
+        let (songs, cleanUp) = try start()
+        defer { cleanUp() }
+        let model = model(songs, "blue", loaded: "Low Tide", as: .tall)
+        defer { model.files.stop() }
+        model.clicks = false
+        try await film(model, on: CGSize(width: 520, height: 520), as: "tall") { hand, scene in
+            scene("menu")
+            try await wait(0.5)
+            try await hand.choose("Music", in: model); try await wait(0.2)
+            try await hand.press(0, 0)  // Cover Flow
+            scene("lies")
+            try await wait(0.9)
+            #expect(model.layout == .side)
+            try await hand.turn(5, from: 30, in: 1.8); try await wait(0.4)
+            try await hand.turn(-2, from: 100, in: 0.9); try await wait(1)
+            scene("end")
+        }
+    }
+
+    /// Films a player at twice its size, and saves when each scene starts.
+    private func film(_ model: PlayerModel, on stage: CGSize, as name: String, _ script: @MainActor (Hand, _ scene: @MainActor (String) -> Void) async throws -> Void) async throws {
+        let finger = Finger()
+        let window = open(DeviceView(model: model).frame(width: stage.width, height: stage.height).background(Color(hex: 0xF2B632)).overlay(alignment: .topLeading) { Dot(finger: finger) }, twice: true)
+        defer { window.orderOut(nil) }
+        try await wait(1.5)
+        let hand = try Hand(on: window, finger)
+        var scenes: [String: Double] = [:]
+        try await record(window, as: "\(name).mp4") {
+            let begin = ContinuousClock.now
+            try await script(hand) { scenes[$0] = (ContinuousClock.now - begin) / .seconds(1) }
+        }
+        try JSONEncoder().encode(scenes).write(to: folder("README_DIR")!.appending(path: "\(name).json"))
     }
 
     /// The small pictures in the README: only the player's screen, in its black frame.
@@ -865,7 +880,7 @@ extension ManualChecks {
     }
 
     /// Films a window while `script` runs.
-    private func record(_ window: NSWindow, as name: String, _ script: () async throws -> Void) async throws {
+    private func record(_ window: NSWindow, as name: String, _ script: @MainActor () async throws -> Void) async throws {
         let (filter, settings) = try await camera(window), file = SCRecordingOutputConfiguration(), recording = Recording()
         file.outputURL = folder("README_DIR")!.appending(path: name)
         try? FileManager.default.removeItem(at: file.outputURL)
@@ -879,19 +894,37 @@ extension ManualChecks {
 
     /// Touches the wheel with real mouse events.
     private struct Hand {
-        let window: NSWindow, wheel: WheelInput.InputView, finger: Finger
+        let window: NSWindow, content: NSView, finger: Finger
 
         init(on window: NSWindow, _ finger: Finger) throws {
+            (self.window, self.finger, content) = (window, finger, try #require(window.contentView?.subviews.first))
+        }
+
+        /// The Tall gets a new one when it lies down.
+        private var wheel: WheelInput.InputView {
             func find(in view: NSView) -> WheelInput.InputView? { view as? WheelInput.InputView ?? view.subviews.lazy.compactMap(find).first }
-            (self.window, self.finger, wheel) = (window, finger, try #require(find(in: window.contentView!)))
+            return find(in: content)!
+        }
+
+        /// Turns to a row and presses the centre button.
+        func choose(_ title: String, in model: PlayerModel) async throws {
+            let rows = try #require(model.rows.firstIndex { $0.title == title }, "\(title)") - model.path.selected
+            if rows != 0 { try await turn(rows, from: rows > 0 ? 40 : 140, in: 0.35 + 0.12 * Double(abs(rows))); try await Task.sleep(for: .seconds(0.35)) }
+            #expect(model.rows[model.path.selected].title == title)
+            try await press(0, 0); try await Task.sleep(for: .seconds(0.6))
+        }
+
+        /// Keeps Menu down.
+        func home(in model: PlayerModel) async throws {
+            try await press(0, for: 0.75); try await Task.sleep(for: .seconds(0.6))
+            #expect(model.path.screen == .main)
         }
 
         /// Degrees go clockwise from the top; `reach` is a share of the wheel's radius.
         func touch(_ type: NSEvent.EventType, _ degrees: Double, _ reach: Double) {
-            let a = degrees * .pi / 180, r = wheel.bounds.width / 2 * reach
-            let place = wheel.convert(NSPoint(x: wheel.bounds.midX + sin(a) * r, y: wheel.bounds.midY - cos(a) * r), to: nil)
-            // The wheel's middle in ClassicBody.
-            finger.place = CGPoint(x: Player.classic.size.width / 2 + sin(a) * r, y: HoldSwitch.lip + 241 + wheel.bounds.height / 2 - cos(a) * r)
+            let wheel = wheel, a = degrees * .pi / 180, r = wheel.bounds.width / 2 * reach
+            let spot = NSPoint(x: wheel.bounds.midX + sin(a) * r, y: wheel.bounds.midY - cos(a) * r), place = wheel.convert(spot, to: nil)
+            finger.place = wheel.convert(spot, to: content)
             let event = NSEvent.mouseEvent(with: type, location: place, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
             switch type {
             case .leftMouseDown: finger.isDown = true; wheel.mouseDown(with: event)
@@ -927,26 +960,6 @@ extension ManualChecks {
                 try await Task.sleep(for: .seconds(1 / 60.0))
             }
             touch(.leftMouseUp, angle, 0.7)
-        }
-    }
-
-    @Observable final class Caption {
-        private(set) var title = ""
-        private(set) var text = ""
-        func say(_ title: String, _ text: String) { withAnimation(.easeInOut(duration: 0.35)) { (self.title, self.text) = (title, text) } }
-    }
-
-    private struct CaptionView: View {
-        let caption: Caption
-        var body: some View {
-            ZStack(alignment: .leading) {
-                VStack(alignment: .leading, spacing: 14) {
-                    Text(caption.title).font(Font(CTFontCreateCopyWithAttributes(Typeface.chicagoFont!, 40, nil, nil)))
-                    Text(caption.text).font(.system(size: 21, weight: .medium)).opacity(0.75)
-                }
-                .id(caption.title).transition(.opacity)
-            }
-            .foregroundStyle(.black)
         }
     }
 
